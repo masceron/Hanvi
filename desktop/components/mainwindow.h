@@ -5,6 +5,7 @@
 #include <memory>
 #include <vector>
 #include "app/appearance.h"
+#include "app/recent_novels.h"
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -20,8 +21,10 @@ using hanvi::AlignedDocument;
 using hanvi::Rule;
 using hanvi::TokenOverride;
 class DocumentSession;
+class QCloseEvent;
 class QDragEnterEvent;
 class QDropEvent;
+class QMenu;
 class QTabBar;
 class QPushButton;
 class findbar;
@@ -35,15 +38,12 @@ namespace Ui {
 
 QT_END_NAMESPACE
 
-struct SavedScroll {
-    int cn = 0;
-    int sv = 0;
-    int vn = 0;
-};
-
 struct NovelTab {
     QString title = "Untitled";
     QString file_name;
+    QString source_path;
+    QByteArray text_signature;
+    bool skipped_saved_fixes = false;
     bool is_saved_file = false;
     QString input_text;
     QList<QStringView> pages;
@@ -52,7 +52,7 @@ struct NovelTab {
     int name_set_id = -1;
 
     // Translations picked for single occurrences in input_text, kept until the text is replaced.
-    // Every conversion applies them; one whose word a dictionary edit re-segmented is dropped.
+    // Keep fixes whose token boundary changed in case it matches again later.
     std::vector<TokenOverride> overrides;
 
     std::shared_ptr<AlignedDocument> current_doc = nullptr;
@@ -83,6 +83,7 @@ public:
     void switch_to_tab(int index);
 
 protected:
+    void closeEvent(QCloseEvent *event) override;
     void changeEvent(QEvent *event) override;
 
     void dragEnterEvent(QDragEnterEvent *event) override;
@@ -114,12 +115,12 @@ private:
     DocumentSession *session = nullptr;
     QFutureWatcher<std::shared_ptr<AlignedDocument> > watcher;
     QFutureWatcher<QString> plain_watcher;
+    QString export_path;
 
     std::vector<std::unique_ptr<NovelTab> > tabs;
     int active_tab_index = -1;
     int converting_tab_index = -1;
-    // The overrides the running conversion was given, which its stale_overrides index.
-    std::vector<TokenOverride> converting_overrides;
+    bool conversion_in_progress = false;
 
     [[nodiscard]] NovelTab *current_tab() noexcept;
 
@@ -127,7 +128,7 @@ private:
 
     void save_current_tab_state();
 
-    void convert_and_display(bool scroll_back);
+    void convert_and_display(bool scroll_back, SavedScroll initial_scroll = {});
 
     void update_pagination_controls() const;
 
@@ -145,9 +146,13 @@ private:
 
     void update_chrome_icons() const;
 
-    void open_file_path(const QString &name);
+    bool open_file_path(const QString &name, const QString &previous_path = {});
 
     void open_dropped_text(const QString &text);
+    int add_novel_tab(std::unique_ptr<NovelTab> tab, bool reuse_empty_tab);
+    void setup_recent_novels_menu(QMenu *menu);
+    void rebuild_recent_novels();
+    void open_recent_novel(const QString &path);
 
 #ifdef Q_OS_WIN
     void triggerDpiRecovery();

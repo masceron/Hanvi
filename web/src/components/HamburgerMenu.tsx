@@ -6,6 +6,7 @@ interface HamburgerMenuProps {
   onToggle: () => void
   onClose: () => void
   onOpenFile: () => void
+  onOpenRecentNovels: () => void
   onReadClipboard: () => void
   onSaveToFile: () => void
   onCopyVietnamese: () => void
@@ -29,6 +30,7 @@ export function HamburgerMenu({
   onToggle,
   onClose,
   onOpenFile,
+  onOpenRecentNovels,
   onReadClipboard,
   onSaveToFile,
   onCopyVietnamese,
@@ -83,6 +85,13 @@ export function HamburgerMenu({
           >
             <span>Open File…</span>
             <span className="shortcut">Ctrl+O</span>
+          </button>
+
+          <button className="menu-item" onClick={() => {
+            onOpenRecentNovels()
+            onClose()
+          }}>
+            <span>Recent Novels…</span>
           </button>
 
           <button

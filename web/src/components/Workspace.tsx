@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DocumentState, Paragraph, Token } from '../core/types'
 import { SearchIcon } from '../icons/SvgIcons'
 import { FindBar } from './FindBar'
@@ -63,6 +63,7 @@ interface WorkspaceProps {
   ) => void
   onEditRequest: (target: EditTarget) => void
   onPageChange: (page: number) => void
+  onReadingScroll: (role: Role, top: number) => void
   onCopyVietnamese: () => void
   onPaste: () => void
   onOpenFile: () => void
@@ -84,6 +85,7 @@ export function Workspace({
   onClickToken,
   onEditRequest,
   onPageChange,
+  onReadingScroll,
   onCopyVietnamese,
   onPaste,
   onOpenFile,
@@ -129,12 +131,15 @@ export function Workspace({
     setCurrentMatchIndex((prev) => (prev - 1 + matchCount) % matchCount)
   }
 
-  // A new page starts at the top in every pane. currentPage changes together with the
-  // converted document, so this runs once the new page is rendered.
+  // Restore the reading position after the converted page is rendered.
   const workspaceRef = useRef<HTMLElement>(null)
-  useEffect(() => {
-    workspaceRef.current?.querySelectorAll('.pane-content').forEach((pane) => pane.scrollTo(0, 0))
-  }, [doc.currentPage])
+  const pageReady = rawDocs !== null
+  useLayoutEffect(() => {
+    if (!pageReady) return
+    for (const role of ['cn', 'sv', 'vn'] as const) {
+      workspaceRef.current?.querySelector(`.pane-${role} .pane-content`)?.scrollTo(0, doc.initialScroll[role] ?? 0)
+    }
+  }, [doc.currentPage, doc.pages, doc.initialScroll, pageReady])
 
   // The highlighted token (clicked, or moved to with the arrow keys) is kept in view in every
   // pane: a pane where it is not comfortably visible scrolls to centre it.
@@ -179,7 +184,7 @@ export function Workspace({
             <span className="pane-title">Chinese Source</span>
           </div>
 
-          <div className="pane-content">
+          <div className="pane-content" onScroll={(e) => onReadingScroll('cn', e.currentTarget.scrollTop)}>
             <TokenView
               paragraphs={paragraphs}
               role="cn"
@@ -198,7 +203,7 @@ export function Workspace({
             <span className="pane-title">Sino-Vietnamese (Hán Việt)</span>
           </div>
 
-          <div className="pane-content">
+          <div className="pane-content" onScroll={(e) => onReadingScroll('sv', e.currentTarget.scrollTop)}>
             <TokenView
               paragraphs={paragraphs}
               role="sv"
@@ -263,7 +268,7 @@ export function Workspace({
             </div>
           </div>
 
-          <div className="pane-content relative-container">
+          <div className="pane-content relative-container" onScroll={(e) => onReadingScroll('vn', e.currentTarget.scrollTop)}>
             <FindBar
               isOpen={isFindBarOpen}
               searchQuery={searchQuery}

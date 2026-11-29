@@ -2,11 +2,15 @@
 #include <QFontDatabase>
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonObject>
+#include <QSaveFile>
 #include <QStandardPaths>
+#include <algorithm>
 
 #include "app.h"
 #include "appearance.h"
+#include "recent_novels.h"
 
 QString dict_db_path() {
     const QString path = QCoreApplication::applicationDirPath() + "/dict.db";
@@ -14,6 +18,8 @@ QString dict_db_path() {
 }
 
 namespace {
+    constexpr qsizetype recent_novel_limit = 10;
+
     // Conversion settings, beside appearance.json.
     QString settings_file_path() {
         const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
@@ -25,6 +31,75 @@ namespace {
         if (!file.open(QIODevice::ReadOnly)) return {};
         return QJsonDocument::fromJson(file.readAll()).object();
     }
+
+    bool write_settings(const QJsonObject &settings) {
+        const auto path = settings_file_path();
+        if (!QDir().mkpath(QFileInfo(path).absolutePath())) return false;
+        QSaveFile file(path);
+        const auto data = QJsonDocument(settings).toJson(QJsonDocument::Compact);
+        return file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit();
+    }
+
+    QList<RecentNovel> recent_novels_of(const QJsonObject &settings) {
+        QList<RecentNovel> novels;
+        for (const auto &entry: settings.value("recentNovels").toArray()) {
+            const auto saved = entry.toObject();
+            const auto path = entry.isString() ? entry.toString() : saved.value("path").toString();
+            if (path.isEmpty() || std::ranges::any_of(novels, [&](const RecentNovel &n) { return same_novel_path(n.path, path); }))
+                continue;
+            RecentNovel novel;
+            novel.path = path;
+            novel.page = std::max(0, saved.value("page").toInt());
+            novel.page_length = saved.value("pageLength").toInt();
+            novel.name_set_id = saved.value("nameSet").toInt(-1);
+            const auto scroll = saved.value("scroll").toObject();
+            novel.scroll = {
+                .cn = std::max(0, scroll.value("cn").toInt()),
+                .sv = std::max(0, scroll.value("sv").toInt()),
+                .vn = std::max(0, scroll.value("vn").toInt())
+            };
+            novel.text_signature = QByteArray::fromHex(saved.value("textSignature").toString().toLatin1());
+            for (const auto &value: saved.value("overrides").toArray()) {
+                const auto fix = value.toObject();
+                const auto offset = fix.value("offset").toInteger(-1);
+                const auto cn = fix.value("cn").toString();
+                const auto vn = fix.value("vn");
+                if (offset >= 0 && !cn.isEmpty() && vn.isString()) {
+                    novel.overrides.push_back({
+                        .offset = static_cast<size_t>(offset), .cn = cn.toStdU16String(), .vn = vn.toString().toStdU16String()
+                    });
+                }
+            }
+            novels.append(std::move(novel));
+            if (novels.size() == recent_novel_limit) break;
+        }
+        return novels;
+    }
+
+    bool write_recent_novels(QJsonObject &settings, const QList<RecentNovel> &novels) {
+        QJsonArray entries;
+        for (const auto &novel: novels) {
+            QJsonObject saved{
+                {"path", novel.path}, {"page", novel.page}, {"pageLength", novel.page_length}, {"nameSet", novel.name_set_id},
+                {"scroll", QJsonObject{{"cn", novel.scroll.cn}, {"sv", novel.scroll.sv}, {"vn", novel.scroll.vn}}}
+            };
+            if (!novel.text_signature.isEmpty())
+                saved.insert("textSignature", QString::fromLatin1(novel.text_signature.toHex()));
+            if (!novel.overrides.empty()) {
+                QJsonArray overrides;
+                for (const auto &fix: novel.overrides) {
+                    overrides.append(QJsonObject{
+                        {"offset", static_cast<qint64>(fix.offset)}, {"cn", QString::fromStdU16String(fix.cn)},
+                        {"vn", QString::fromStdU16String(fix.vn)}
+                    });
+                }
+                saved.insert("overrides", overrides);
+            }
+            entries.append(saved);
+        }
+        settings.insert("recentNovels", entries);
+        return write_settings(settings);
+    }
 }
 
 bool load_frequency_segmentation() {
@@ -34,11 +109,47 @@ bool load_frequency_segmentation() {
 void save_frequency_segmentation(const bool enabled) {
     QJsonObject settings = read_settings();
     settings.insert(QStringLiteral("segmentation"), enabled ? QStringLiteral("frequency") : QStringLiteral("greedy"));
-    const QString path = settings_file_path();
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    if (QFile file(path); file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        file.write(QJsonDocument(settings).toJson(QJsonDocument::Compact));
-    }
+    write_settings(settings);
+}
+
+bool same_novel_path(const QString &first, const QString &second) {
+#ifdef Q_OS_WIN
+    return first.compare(second, Qt::CaseInsensitive) == 0;
+#else
+    return first == second;
+#endif
+}
+
+QList<RecentNovel> load_recent_novels() {
+    return recent_novels_of(read_settings());
+}
+
+bool remember_recent_novel(const RecentNovel &novel, const QString &previous_path) {
+    auto settings = read_settings();
+    auto novels = recent_novels_of(settings);
+    novels.removeIf([&](const RecentNovel &n) {
+        return same_novel_path(n.path, novel.path) || same_novel_path(n.path, previous_path);
+    });
+    novels.prepend(novel);
+    if (novels.size() > recent_novel_limit) novels.removeLast();
+    return write_recent_novels(settings, novels);
+}
+
+bool update_recent_novel(const RecentNovel &novel) {
+    auto settings = read_settings();
+    auto novels = recent_novels_of(settings);
+    const auto found = std::ranges::find_if(novels, [&](const RecentNovel &n) { return same_novel_path(n.path, novel.path); });
+    // Saving progress must neither reorder history nor add back removed or evicted entries.
+    if (found == novels.end()) return true;
+    *found = novel;
+    return write_recent_novels(settings, novels);
+}
+
+bool remove_recent_novel(const QString &path) {
+    auto settings = read_settings();
+    auto novels = recent_novels_of(settings);
+    novels.removeIf([&](const RecentNovel &n) { return same_novel_path(n.path, path); });
+    return write_recent_novels(settings, novels);
 }
 
 void init_style(QApplication &app) {

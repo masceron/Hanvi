@@ -372,8 +372,21 @@
      </layout>
     </item>
    </layout>
+   <widget class="QMenu" name="recent_novels_menu">
+    <property name="title">
+     <string>Recent Novels</string>
+    </property>
+    <property name="toolTipsVisible">
+     <bool>true</bool>
+    </property>
+   </widget>
   </widget>
   <widget class="QStatusBar" name="statusbar"/>
+  <action name="remove_recent_novel">
+   <property name="text">
+    <string>Remove from Recent Novels...</string>
+   </property>
+  </action>
   <action name="read_from_clipboard">
    <property name="text">
     <string>From clipboard</string>

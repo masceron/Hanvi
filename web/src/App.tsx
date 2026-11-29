@@ -18,6 +18,7 @@ import { Header } from './components/Header'
 import { NamesetChooser } from './components/NamesetChooser'
 import { NamesetsManager } from './components/NamesetsManager'
 import { PasteDialog } from './components/PasteDialog'
+import { RecentNovelsDialog } from './components/RecentNovelsDialog'
 import { RulePopup } from './components/RulePopup'
 import { Workspace } from './components/Workspace'
 import { convert, core } from './core/client'
@@ -27,6 +28,10 @@ import type { DocumentState, NameSet, Rule, Token, TokenOverride } from './core/
 import { readClipboard, writeClipboard } from './clipboard'
 import { download } from './download'
 import { useIsMobileBrowser, type FlatToken, type TokenSelection } from './mobile'
+import {
+  fingerprintText, loadNovelHandles, loadRecentNovels, pickNovelHandle, rememberRecentNovel,
+  removeRecentNovel, saveReadingProgress, storeNovelHandle, type RecentNovel,
+} from './recentNovels'
 import { loadFrequencySegmentation, saveFrequencySegmentation } from './segmentation'
 import { describeStorage, requestPersistence } from './storage'
 
@@ -41,6 +46,7 @@ type Dialog =
   | { kind: 'entries'; source: EntriesSource }
   | { kind: 'namesets' }
   | { kind: 'history' }
+  | { kind: 'recentNovels' }
   | { kind: 'appearance' }
   | { kind: 'import'; file: File }
   | { kind: 'reset' }
@@ -86,6 +92,7 @@ const INITIAL_DOCUMENT: DocumentState = {
   text: '',
   pages: [],
   currentPage: 0,
+  initialScroll: {},
   pageLength: 5000,
   nameSetId: -1,
   document: null,
@@ -177,11 +184,47 @@ export default function App() {
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dbInputRef = useRef<HTMLInputElement>(null)
+  const [recentNovels, setRecentNovels] = useState<RecentNovel[]>([])
+  const [recentHandles, setRecentHandles] = useState<Awaited<ReturnType<typeof loadNovelHandles>> | null>(null)
+  const [recentProblem, setRecentProblem] = useState<{ fingerprint: string; message: string } | null>(null)
+  const fileToLocate = useRef<RecentNovel | null>(null)
+  const activeReading = useRef<RecentNovel | null>(null)
+  const saveReadingTimer = useRef<number | undefined>(undefined)
+  const openRequest = useRef(0)
   // Only the latest conversion request may update the document.
   const conversionId = useRef(0)
-  // Translations picked for single occurrences in the loaded text, kept until another text is
-  // loaded. Every conversion applies them; one whose word a dictionary edit re-segmented is dropped.
+  // Every conversion tries the occurrence fixes anchored to this text.
   const overrides = useRef<TokenOverride[]>([])
+
+  const saveReading = useCallback(() => {
+    window.clearTimeout(saveReadingTimer.current)
+    saveReadingTimer.current = undefined
+    if (activeReading.current) saveReadingProgress({ ...activeReading.current, overrides: overrides.current })
+  }, [])
+
+  useEffect(() => {
+    const savePending = () => {
+      if (saveReadingTimer.current !== undefined) saveReading()
+    }
+    const saveOnHide = () => {
+      if (document.visibilityState === 'hidden') savePending()
+    }
+    window.addEventListener('pagehide', savePending)
+    document.addEventListener('visibilitychange', saveOnHide)
+    return () => {
+      window.removeEventListener('pagehide', savePending)
+      document.removeEventListener('visibilitychange', saveOnHide)
+      window.clearTimeout(saveReadingTimer.current)
+    }
+  }, [saveReading])
+
+  const handleReadingScroll = (role: Role, top: number) => {
+    const novel = activeReading.current
+    if (!doc.document || !novel || novel.page !== doc.currentPage || (novel.scroll[role] ?? 0) === top) return
+    novel.scroll = { ...novel.scroll, [role]: top }
+    window.clearTimeout(saveReadingTimer.current)
+    saveReadingTimer.current = window.setTimeout(saveReading, 200)
+  }
 
   useEffect(() => {
     document.title = doc.title ? `${doc.title} – Hanvi` : 'Hanvi'
@@ -242,17 +285,24 @@ export default function App() {
       const pageStart = pages.slice(0, pageIdx).reduce((sum, page) => sum + page.length, 0)
       const { paragraphs, stale } = await convert(text, overrides.current, pageStart)
       if (id !== conversionId.current) return
-      setDoc((d) => ({ ...d, currentPage: pageIdx, document: paragraphs }))
+      const novel = activeReading.current
+      if (novel && novel.page !== pageIdx) {
+        novel.page = pageIdx
+        novel.scroll = {}
+        saveReading()
+      }
+      setDoc((d) => ({
+        ...d, currentPage: pageIdx, initialScroll: pageIdx === d.currentPage ? d.initialScroll : {}, document: paragraphs,
+      }))
       setProgressPercent(100)
       const cnChars = countChineseChars(text)
       const countSuffix =
         cnChars === 1 ? ' (1 character)' : ` (${cnChars} characters)`
       if (stale.length > 0) {
-        overrides.current = overrides.current.filter((o) => !stale.includes(o))
         setStatusMessage(
           stale.length === 1
-            ? `Conversion completed${countSuffix}. A translation picked for one occurrence no longer fits the text and was dropped.`
-            : `Conversion completed${countSuffix}. ${stale.length} translations picked for single occurrences no longer fit the text and were dropped.`,
+            ? `Conversion completed${countSuffix}. One saved occurrence fix did not match this page.`
+            : `Conversion completed${countSuffix}. ${stale.length} saved occurrence fixes did not match this page.`,
         )
       } else {
         setStatusMessage(`Conversion completed${countSuffix}.`)
@@ -262,22 +312,43 @@ export default function App() {
     } finally {
       if (id === conversionId.current) setIsBusy(false)
     }
-  }, [])
+  }, [saveReading])
 
-  // Replaces the whole text (file, clipboard) and shows its first page. The Chinese pane is not
-  // editable, as on the desktop: text only comes in whole, which keeps all panes token-aligned.
-  // The text is normalized here, once, so that offsets into it (tokens', overrides') stay valid.
-  const loadText = useCallback(
-    async (raw: string, title: string, fromFile = false) => {
-      const text = await core.normalize(raw)
-      const pages = paginate(text, doc.pageLength)
-      overrides.current = []
+  const showText = useCallback(
+    async (text: string, title: string, fromFile: boolean, novel: RecentNovel | null, request: number) => {
+      const pageLength = novel?.pageLength ?? doc.pageLength
+      const pages = paginate(text, pageLength)
+      const currentPage = Math.min(novel?.page ?? 0, Math.max(0, pages.length - 1))
+      const initialScroll = currentPage === novel?.page ? novel.scroll : {}
+      let nameSetId = novel?.nameSetId ?? doc.nameSetId
+      if (novel) {
+        const active = await core.activeNameSet()
+        if (nameSetId !== -1 && nameSetId !== active && !(await core.nameSets()).some((set) => set.id === nameSetId)) {
+          nameSetId = -1
+        }
+        if (request !== openRequest.current) return false
+        if (active !== nameSetId) await core.loadNameSet(nameSetId)
+      }
+      if (request !== openRequest.current) return false
+      activeReading.current = novel && { ...novel, page: currentPage, nameSetId, scroll: initialScroll }
+      overrides.current = novel?.overrides ?? []
+      if (activeReading.current) rememberRecentNovel(activeReading.current)
       setActiveTokenId(null)
-      setDoc((d) => ({ ...d, title, fromFile, text, pages, currentPage: 0, document: null }))
-      await convertPage(pages, 0)
+      setDoc({ title, fromFile, text, pages, pageLength, currentPage, initialScroll, nameSetId, document: null })
+      await convertPage(pages, currentPage)
+      return request === openRequest.current
     },
-    [doc.pageLength, convertPage],
+    [doc.pageLength, doc.nameSetId, convertPage],
   )
+
+  // Normalize once so the offsets for reading and occurrence fixes stay valid.
+  const loadText = useCallback(async (raw: string, title: string) => {
+    const request = ++openRequest.current
+    const text = await core.normalize(raw)
+    if (request !== openRequest.current) return
+    saveReading()
+    await showText(text, title, false, null, request)
+  }, [saveReading, showText])
 
   // Ctrl+V anywhere but a text field reads the pasted text, like the desktop's Paste shortcut.
   useEffect(() => {
@@ -293,22 +364,104 @@ export default function App() {
     return () => window.removeEventListener('paste', handlePaste)
   }, [loadText])
 
-  // File picker handler
-  const handleOpenFile = useCallback(() => {
-    fileInputRef.current?.click()
-  }, [])
+  const openLocalNovel = useCallback(async (
+    file: File, expected: RecentNovel | null = null, handle?: FileSystemFileHandle,
+  ) => {
+    const request = ++openRequest.current
+    const report = (message: string) => {
+      if (request !== openRequest.current) return
+      if (expected) setRecentProblem({ fingerprint: expected.fingerprint, message })
+      else setStatusMessage(message)
+    }
+    try {
+      const text = await core.normalize(await file.text())
+      if (!text.trim()) {
+        report(`“${file.name}” is empty.`)
+        return
+      }
+      const fingerprint = globalThis.crypto?.subtle ? await fingerprintText(text) : null
+      if (request !== openRequest.current) return
+      if (expected && fingerprint !== expected.fingerprint) {
+        report('The selected file does not match this novel. Its saved position is unchanged.')
+        return
+      }
+      saveReading()
+      const saved = fingerprint ? loadRecentNovels().find((entry) => entry.fingerprint === fingerprint) : null
+      if (expected && !saved) {
+        report('This novel was removed from Recents.')
+        return
+      }
+      const novel = fingerprint ? {
+        page: 0, pageLength: doc.pageLength, nameSetId: doc.nameSetId, scroll: {}, overrides: [],
+        ...saved, fingerprint, name: file.name,
+      } : null
+      if (await showText(text, file.name, true, novel, request)) {
+        if (fingerprint && handle) void storeNovelHandle(fingerprint, handle)
+        else if (expected) void storeNovelHandle(expected.fingerprint)
+        if (expected) setDialog((current) => current?.kind === 'recentNovels' ? null : current)
+      }
+    } catch {
+      report(`Could not read “${file.name}”.`)
+    }
+  }, [doc.pageLength, doc.nameSetId, saveReading, showText])
+
+  const pickLocalNovel = useCallback((expected: RecentNovel | null = null) => {
+    const browse = () => {
+      fileToLocate.current = expected
+      fileInputRef.current?.click()
+    }
+    try {
+      const picker = pickNovelHandle()
+      if (!picker) {
+        browse()
+        return
+      }
+      void picker.then(async ([handle]) => {
+        if (handle) await openLocalNovel(await handle.getFile(), expected, handle)
+      }).catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        browse()
+      })
+    } catch {
+      browse()
+    }
+  }, [openLocalNovel])
+
+  const handleOpenFile = useCallback(() => pickLocalNovel(), [pickLocalNovel])
 
   function handleFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
-    if (!file) return
-
-    const reader = new FileReader()
-    reader.onload = async (evt) => {
-      const content = evt.target?.result as string
-      if (content) await loadText(content, file.name, true)
-    }
-    reader.readAsText(file)
+    const expected = fileToLocate.current
     e.target.value = ''
+    fileToLocate.current = null
+    if (file) void openLocalNovel(file, expected)
+  }
+
+  function handleOpenRecentNovels() {
+    saveReading()
+    setRecentNovels(loadRecentNovels())
+    setRecentProblem(null)
+    setRecentHandles(null)
+    setDialog({ kind: 'recentNovels' })
+    void loadNovelHandles().then(setRecentHandles)
+  }
+
+  async function openRecentNovel(novel: RecentNovel) {
+    const handle = recentHandles?.get(novel.fingerprint)
+    if (handle) {
+      try {
+        if (handle.requestPermission && await handle.requestPermission({ mode: 'read' }) !== 'granted') {
+          setRecentProblem({ fingerprint: novel.fingerprint, message: 'Hanvi needs access to the file.' })
+          return
+        }
+        await openLocalNovel(await handle.getFile(), novel, handle)
+        return
+      } catch {
+        setRecentProblem({ fingerprint: novel.fingerprint, message: 'Hanvi could not reopen the file.' })
+        return
+      }
+    }
+    setRecentProblem({ fingerprint: novel.fingerprint, message: 'Select the original file to resume reading.' })
   }
 
   // Reads the clipboard, or opens a paste box where the page may not (phones need a way to
@@ -387,9 +540,13 @@ export default function App() {
     ])
     setNameSets(sets)
     setDoc((d) => ({ ...d, nameSetId: active }))
+    if (activeReading.current && activeReading.current.nameSetId !== active) {
+      activeReading.current.nameSetId = active
+      saveReading()
+    }
     setSegmentationAvailable(available)
     await handleReconvert()
-  }, [handleReconvert])
+  }, [handleReconvert, saveReading])
 
   const handleSetSegmentation = useCallback(
     async (enabled: boolean) => {
@@ -488,7 +645,8 @@ export default function App() {
             text: target.text,
             token: target.token,
             // As picked, not as shown: the token's vn may carry a sentence's capital.
-            picked: target.token && (overrides.current.find((o) => o.offset === target.token!.offset)?.vn ?? null),
+            picked: target.token && (overrides.current.find((o) => o.offset === target.token!.offset &&
+              o.cn === target.token!.cn)?.vn ?? null),
           },
     )
   }, [])
@@ -496,9 +654,10 @@ export default function App() {
   // Picks a translation for one occurrence of a word, or (null) goes back to the dictionary's. The
   // popup reports a change when it closes, which re-converts the page.
   const handleOverride = useCallback((token: Token, vn: string | null) => {
-    const rest = overrides.current.filter((o) => o.offset !== token.offset)
+    const rest = overrides.current.filter((o) => o.offset !== token.offset || (vn === null && o.cn !== token.cn))
     overrides.current = vn === null ? rest : [...rest, { offset: token.offset, cn: token.cn, vn }]
-  }, [])
+    saveReading()
+  }, [saveReading])
 
   // Touch screens have no right-click (iOS fires no contextmenu at all), so tapping inside the
   // selection edits it. A ref keeps the callbacks below, and so the panes, from changing on
@@ -595,7 +754,11 @@ export default function App() {
   async function handleCharPerPageChange(newChars: number) {
     const pages = paginate(doc.text, newChars)
     setActiveTokenId(null)
-    setDoc((d) => ({ ...d, pageLength: newChars, pages, currentPage: 0 }))
+    if (activeReading.current) {
+      activeReading.current = { ...activeReading.current, pageLength: newChars, page: 0, scroll: {} }
+      saveReading()
+    }
+    setDoc((d) => ({ ...d, pageLength: newChars, pages, currentPage: 0, initialScroll: {}, document: null }))
     await convertPage(pages, 0)
   }
 
@@ -603,6 +766,10 @@ export default function App() {
   async function handleSelectNameset(id: number) {
     await core.loadNameSet(id)
     setDoc((d) => ({ ...d, nameSetId: id }))
+    if (activeReading.current) {
+      activeReading.current.nameSetId = id
+      saveReading()
+    }
     await handleReconvert()
   }
 
@@ -850,12 +1017,10 @@ export default function App() {
         setDialog({ kind: 'import', file })
         return
       }
-      const content = await file.text()
-      if (content.trim()) {
-        await loadText(content, file.name, true)
-      } else {
-        setStatusMessage(`“${file.name}” is empty.`)
-      }
+      const item = Array.from(e.dataTransfer.items).find((item) => item.kind === 'file') as
+        (DataTransferItem & { getAsFileSystemHandle?: () => Promise<FileSystemHandle | null> }) | undefined
+      const handle = await item?.getAsFileSystemHandle?.().catch(() => null)
+      await openLocalNovel(file, null, handle?.kind === 'file' ? handle as FileSystemFileHandle : undefined)
       return
     }
 
@@ -903,6 +1068,7 @@ export default function App() {
         onToggleMenu={() => setIsMenuOpen((prev) => !prev)}
         onCloseMenu={() => setIsMenuOpen(false)}
         onOpenFile={handleOpenFile}
+        onOpenRecentNovels={handleOpenRecentNovels}
         onReadClipboard={handleReadClipboard}
         onSaveToFile={handleSaveToFile}
         onCopyVietnamese={handleCopyVietnamese}
@@ -937,6 +1103,7 @@ export default function App() {
         onClickToken={handleClickToken}
         onEditRequest={handleEditRequest}
         onPageChange={handlePageChange}
+        onReadingScroll={handleReadingScroll}
         onCopyVietnamese={handleCopyVietnamese}
         onPaste={handleReadClipboard}
         onOpenFile={handleOpenFile}
@@ -967,6 +1134,20 @@ export default function App() {
       )}
       {dialog?.kind === 'namesets' && <NamesetsManager activeNameSet={activeNameset} onClose={dialogClosed} />}
       {dialog?.kind === 'history' && <HistoryDialog nameSets={nameSets} onClose={dialogClosed} />}
+      {dialog?.kind === 'recentNovels' && (
+        <RecentNovelsDialog
+          novels={recentNovels}
+          problem={recentProblem}
+          isBusy={recentHandles === null || isBusy}
+          onOpen={(novel) => void openRecentNovel(novel)}
+          onLocate={pickLocalNovel}
+          onRemove={(fingerprint) => {
+            removeRecentNovel(fingerprint)
+            setRecentNovels(loadRecentNovels())
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog?.kind === 'appearance' && (
         <AppearanceDialog
           settings={appearance}

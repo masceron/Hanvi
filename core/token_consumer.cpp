@@ -431,7 +431,10 @@ namespace hanvi::detail {
         }
         if (match.length > 0 && match.priority == PHRASE) {
             if (!by_frequency_) match = shorten_greedy_phrase(input_, pos, match);
-            if (match.length > 0) return consume(SourceTokenKind::Phrase, match.length, match.translation);
+            if (match.length > 0) {
+                const auto kind = match.priority == NAME ? SourceTokenKind::Name : SourceTokenKind::Phrase;
+                return consume(kind, match.length, match.translation);
+            }
         }
 
         if (is_digit(ch) || number_signs.contains(ch)) {

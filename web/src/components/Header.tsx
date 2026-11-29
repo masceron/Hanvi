@@ -10,6 +10,7 @@ interface HeaderProps {
   onToggleMenu: () => void
   onCloseMenu: () => void
   onOpenFile: () => void
+  onOpenRecentNovels: () => void
   onReadClipboard: () => void
   onSaveToFile: () => void
   onCopyVietnamese: () => void
@@ -40,6 +41,7 @@ export function Header({
   onToggleMenu,
   onCloseMenu,
   onOpenFile,
+  onOpenRecentNovels,
   onReadClipboard,
   onSaveToFile,
   onCopyVietnamese,
@@ -64,6 +66,7 @@ export function Header({
         onToggle={onToggleMenu}
         onClose={onCloseMenu}
         onOpenFile={onOpenFile}
+        onOpenRecentNovels={onOpenRecentNovels}
         onReadClipboard={onReadClipboard}
         onSaveToFile={onSaveToFile}
         onCopyVietnamese={onCopyVietnamese}

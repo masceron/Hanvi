@@ -79,6 +79,8 @@ export interface Lookup {
   phrases: string[]
 }
 
+export type ReadingScroll = Partial<Record<'cn' | 'sv' | 'vn', number>>
+
 export interface DocumentState {
   // Shown in the browser tab; empty for text typed or pasted into the source box.
   title: string
@@ -90,6 +92,7 @@ export interface DocumentState {
   // Consecutive slices of text.
   pages: string[]
   currentPage: number
+  initialScroll: ReadingScroll
   pageLength: number
   nameSetId: number
   document: Paragraph[] | null

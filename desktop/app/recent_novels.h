@@ -1,0 +1,29 @@
+#pragma once
+
+#include <QByteArray>
+#include <QList>
+#include <QString>
+
+#include "core/aligned_document.h"
+
+struct SavedScroll {
+    int cn = 0;
+    int sv = 0;
+    int vn = 0;
+};
+
+struct RecentNovel {
+    QString path;
+    int page = 0;
+    int page_length = 0;
+    SavedScroll scroll;
+    int name_set_id = -1;
+    QByteArray text_signature;
+    std::vector<hanvi::TokenOverride> overrides;
+};
+
+[[nodiscard]] bool same_novel_path(const QString &first, const QString &second);
+[[nodiscard]] QList<RecentNovel> load_recent_novels();
+[[nodiscard]] bool remember_recent_novel(const RecentNovel &novel, const QString &previous_path = {});
+[[nodiscard]] bool update_recent_novel(const RecentNovel &novel);
+[[nodiscard]] bool remove_recent_novel(const QString &path);
