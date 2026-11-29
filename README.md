@@ -34,4 +34,4 @@ Put UTF-8 `.txt` files in `train/` (ignored by git, any folder depth) and Clang 
 Configuring trains again when the texts or `dict.db` change, which rebuilds everything. Code changes keep the old profile; delete `<build>/pgo` to retrain after changing the core. `-DHANVI_PGO=OFF` turns it off.
 
 ## Data sources
-`dict.db`'s `segment_weights` table, used by the optional *Segment by Word Frequency* mode, is derived from the word frequencies in [jieba](https://github.com/fxsjy/jieba)'s `dict.txt` (MIT License, Copyright (c) 2013 Sun Junyi) by `tools/import_segment_weights.py`.
+`dict.db`'s `segment_weights` table, used by *Segment by Word Frequency* mode, is built by `tools/build_segment_list.py` and `tools/import_segment_weights.py` from [jieba](https://github.com/fxsjy/jieba)'s `dict.txt` (MIT License, Copyright (c) 2013 Sun Junyi) re-scored and supplemented with high-PMI words from [jnext/chinese_word_frequency](https://huggingface.co/datasets/jnext/chinese_word_frequency) (Apache-2.0 License).
