@@ -64,6 +64,7 @@ endif ()
 # ---- CoreLogic ---------------------------------------------------------------
 add_library(CoreLogic STATIC
         converter.h          converter.cpp
+        token_consumer.h     token_consumer.cpp
         db.h                 db.cpp
         dict.h               dict.cpp
         history.h            history.cpp
