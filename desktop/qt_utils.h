@@ -32,7 +32,7 @@ inline std::vector<std::u16string> to_u16_vector(const QStringList& list) {
 }
 
 inline QList<QStringView> paginate_q(const QString& input_text, const int min_length) {
-    auto pages = hanvi::paginate(q_to_u16(input_text), min_length);
+    const auto pages = hanvi::paginate(q_to_u16(input_text), min_length);
     QList<QStringView> qpages;
     qpages.reserve(static_cast<qsizetype>(pages.size()));
     for (const auto& p : pages) {

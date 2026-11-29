@@ -19,7 +19,7 @@ namespace hanvi {
                       ? "SELECT translated FROM names WHERE original = ?1"
                       : "SELECT translated FROM name_set_entries WHERE original = ?1 AND set_id = ?2";
         }
-        SqliteStmt q(db, sql);
+        const SqliteStmt q(db, sql);
         q.bind_text16(1, original);
         if (kind == HistoryKind::Name && set_id != -1) q.bind_int(2, set_id);
         if (!q.step()) return std::nullopt;
@@ -27,7 +27,7 @@ namespace hanvi {
     }
 
     static bool name_set_exists(sqlite3 *db, const int set_id) {
-        SqliteStmt q(db, "SELECT 1 FROM name_sets WHERE id = ?");
+        const SqliteStmt q(db, "SELECT 1 FROM name_sets WHERE id = ?");
         q.bind_int(1, set_id);
         return q.step();
     }
@@ -110,7 +110,7 @@ namespace hanvi {
         sqlite3 *db = get_db_handle();
         if (!db) return actions;
 
-        SqliteStmt q(db, (std::string(SELECT_ACTIONS) + "ORDER BY id DESC LIMIT ?").c_str());
+        const SqliteStmt q(db, (std::string(SELECT_ACTIONS) + "ORDER BY id DESC LIMIT ?").c_str());
         q.bind_int(1, limit);
         // Newest first, so the latest later action on each key is known when an action is reached.
         std::map<std::tuple<HistoryKind, int, std::u16string>, int> latest;
@@ -127,12 +127,12 @@ namespace hanvi {
         sqlite3 *db = get_db_handle();
         if (!db) return std::nullopt;
 
-        SqliteStmt q(db, (std::string(SELECT_ACTIONS) + "WHERE id = ?").c_str());
+        const SqliteStmt q(db, (std::string(SELECT_ACTIONS) + "WHERE id = ?").c_str());
         q.bind_int(1, id);
         if (!q.step()) return std::nullopt;
         HistoryAction action = read_action(q);
 
-        SqliteStmt later(db, "SELECT MAX(id) FROM history "
+        const SqliteStmt later(db, "SELECT MAX(id) FROM history "
                          "WHERE id > ? AND kind = ? AND set_id = ? AND original = ? AND NOT undone");
         later.bind_int(1, id);
         later.bind_int(2, static_cast<int>(action.kind));
@@ -146,7 +146,7 @@ namespace hanvi {
         sqlite3 *db = get_db_handle();
         if (!db) return;
 
-        SqliteStmt q(db, "UPDATE history SET undone = 1 WHERE id = ?");
+        const SqliteStmt q(db, "UPDATE history SET undone = 1 WHERE id = ?");
         q.bind_int(1, id);
         q.exec();
     }
@@ -178,7 +178,7 @@ namespace hanvi {
     HistoryRecord::~HistoryRecord() {
         if (!db_) return;
         if (const auto after = stored_value(db_, kind_, set_id_, original_); after != before_) {
-            SqliteStmt insert(db_, "INSERT INTO history (time, kind, set_id, original, before, after) "
+            const SqliteStmt insert(db_, "INSERT INTO history (time, kind, set_id, original, before, after) "
                               "VALUES (unixepoch(), ?, ?, ?, ?, ?)");
             insert.bind_int(1, static_cast<int>(kind_));
             insert.bind_int(2, set_id_);
@@ -187,7 +187,7 @@ namespace hanvi {
             if (after) insert.bind_text16(5, *after);
             insert.exec();
 
-            SqliteStmt trim(db_, "DELETE FROM history WHERE id <= (SELECT MAX(id) FROM history) - ?");
+            const SqliteStmt trim(db_, "DELETE FROM history WHERE id <= (SELECT MAX(id) FROM history) - ?");
             trim.bind_int(1, HISTORY_LIMIT);
             trim.exec();
         }

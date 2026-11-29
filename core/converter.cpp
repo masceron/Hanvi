@@ -518,8 +518,8 @@ namespace hanvi {
             }
 
             auto [length, priority, rules, translation] = planned
-                                                               ? planned_match(segmenter, input, i)
-                                                               : dictionary.find(input, static_cast<int>(i));
+                                                              ? planned_match(segmenter, input, i)
+                                                              : dictionary.find(input, static_cast<int>(i));
 
             if (length > 0 && priority == NAME) {
                 std::u16string sv = get_sv(input.substr(i, length));
@@ -879,8 +879,8 @@ namespace hanvi {
             }
 
             auto [length, priority, rules, translation] = planned
-                                                               ? planned_match(segmenter, input, i)
-                                                               : dictionary.find(input, static_cast<int>(i));
+                                                              ? planned_match(segmenter, input, i)
+                                                              : dictionary.find(input, static_cast<int>(i));
 
             if (length > 0 && priority == NAME) {
                 std::u16string trans = translation.str();
@@ -925,7 +925,8 @@ namespace hanvi {
 
                         auto [text, _] = convert_recursive_plain(input.substr(inner_start_idx, inner_len),
                                                                  start_offset + inner_start_idx, cap_next,
-                                                                 progress, overrides, in_quote, in_single_quote, planned);
+                                                                 progress, overrides, in_quote, in_single_quote,
+                                                                 planned);
 
                         progress.update(end_len);
 
@@ -1144,7 +1145,8 @@ namespace hanvi {
                     }
                 } else if (!translated_text.empty() && should_append_space(
                                input, i, last_char, in_quote,
-                               in_single_quote) && (out.text.empty() || (out.text.back() != u' ' && out.text.back() != u'\n'))) {
+                               in_single_quote) && (
+                               out.text.empty() || (out.text.back() != u' ' && out.text.back() != u'\n'))) {
                     out.text += u' ';
                 }
 

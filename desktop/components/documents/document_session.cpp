@@ -105,14 +105,14 @@ void DocumentSession::clear_selection()
 QString DocumentSession::selected_text(const LanguageRole role) const
 {
     if (!doc_ || selection_.is_empty()) return {};
-    auto res = doc_->get_text_range(selection_, role);
+    const auto res = doc_->get_text_range(selection_, role);
     return QString::fromUtf16(res.data(), static_cast<qsizetype>(res.size()));
 }
 
 QString DocumentSession::selected_chinese_text() const
 {
     if (!doc_ || selection_.is_empty()) return {};
-    auto res = doc_->get_chinese_for_range(selection_);
+    const auto res = doc_->get_chinese_for_range(selection_);
     return QString::fromUtf16(res.data(), static_cast<qsizetype>(res.size()));
 }
 

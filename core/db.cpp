@@ -87,7 +87,7 @@ namespace hanvi {
         if (!db) return;
 
         const std::u16string joined = join_u16(new_order, u'\x1F');
-        SqliteStmt q(db, "INSERT OR REPLACE INTO phrases (original, translated) VALUES (?, ?)");
+        const SqliteStmt q(db, "INSERT OR REPLACE INTO phrases (original, translated) VALUES (?, ?)");
         q.bind_text16(1, key);
         q.bind_text16(2, joined);
         q.exec();
@@ -100,7 +100,7 @@ namespace hanvi {
 
         const char *table = get_table_name(priority);
         const std::string sql = std::string("DELETE FROM ") + table + " WHERE original = ?";
-        SqliteStmt q(db, sql.c_str());
+        const SqliteStmt q(db, sql.c_str());
         q.bind_text16(1, key);
         q.exec();
     }
@@ -109,7 +109,7 @@ namespace hanvi {
         sqlite3 *db = get_db_handle();
         if (!db) return;
 
-        SqliteStmt q(db, "SELECT translated FROM phrases WHERE original = ?");
+        const SqliteStmt q(db, "SELECT translated FROM phrases WHERE original = ?");
         q.bind_text16(1, key);
 
         if (q.step()) {
@@ -125,12 +125,12 @@ namespace hanvi {
             }
 
             if (remaining.empty()) {
-                SqliteStmt del(db, "DELETE FROM phrases WHERE original = ?");
+                const SqliteStmt del(db, "DELETE FROM phrases WHERE original = ?");
                 del.bind_text16(1, key);
                 del.exec();
             } else {
                 const std::u16string joined = join_u16(remaining, u'\x1F');
-                SqliteStmt update(db, "UPDATE phrases SET translated = ? WHERE original = ?");
+                const SqliteStmt update(db, "UPDATE phrases SET translated = ? WHERE original = ?");
                 update.bind_text16(1, joined);
                 update.bind_text16(2, key);
                 update.exec();
@@ -153,7 +153,7 @@ namespace hanvi {
         if (!filter.empty()) sql += " AND (original LIKE ?2 OR translated LIKE ?2)";
         sql += " ORDER BY original LIMIT ?3 OFFSET ?4";
 
-        SqliteStmt q(db, sql.c_str());
+        const SqliteStmt q(db, sql.c_str());
         if (set_id != -1) q.bind_int(1, set_id);
         if (!filter.empty()) {
             std::u16string pattern = u"%";
@@ -178,7 +178,7 @@ namespace hanvi {
         if (!db) return 0;
 
         const std::string sql = "SELECT COUNT(*) FROM " + entries_source(set_id, priority);
-        SqliteStmt q(db, sql.c_str());
+        const SqliteStmt q(db, sql.c_str());
         if (set_id != -1) q.bind_int(1, set_id);
         return q.step() ? q.column_int(0) : 0;
     }
@@ -190,7 +190,7 @@ namespace hanvi {
 
         const std::string sql = std::string("SELECT translated FROM ") + get_table_name(priority) +
                                 " WHERE original = ?";
-        SqliteStmt q(db, sql.c_str());
+        const SqliteStmt q(db, sql.c_str());
         q.bind_text16(1, key);
         if (!q.step()) return std::nullopt;
         return std::u16string(q.column_text16(0));
@@ -201,7 +201,7 @@ namespace hanvi {
         if (!db) return std::nullopt;
 
         // Absent in dictionaries from before segment_weights: preparing the query fails.
-        SqliteStmt q(db, "SELECT weight FROM segment_weights WHERE original = ?");
+        const SqliteStmt q(db, "SELECT weight FROM segment_weights WHERE original = ?");
         if (!q.is_valid()) return std::nullopt;
         q.bind_text16(1, key);
         if (!q.step()) return std::nullopt;
@@ -218,7 +218,7 @@ namespace hanvi {
                 "ON CONFLICT (set_id, original) "
                 "DO UPDATE SET translated = excluded.translated";
 
-        SqliteStmt q(db, sql);
+        const SqliteStmt q(db, sql);
         q.bind_text16(1, key);
         q.bind_int(2, set_id);
         q.bind_text16(3, value);
@@ -229,7 +229,7 @@ namespace hanvi {
         sqlite3 *db = get_db_handle();
         if (!db) return;
 
-        SqliteStmt q(db, "DELETE FROM name_set_entries WHERE set_id = ? AND original = ?");
+        const SqliteStmt q(db, "DELETE FROM name_set_entries WHERE set_id = ? AND original = ?");
         q.bind_int(1, set_id);
         q.bind_text16(2, key);
         q.exec();
@@ -240,7 +240,7 @@ namespace hanvi {
         sqlite3 *db = get_db_handle();
         if (!db) return counts;
 
-        SqliteStmt q(db, "SELECT set_id, COUNT(*) FROM name_set_entries GROUP BY set_id");
+        const SqliteStmt q(db, "SELECT set_id, COUNT(*) FROM name_set_entries GROUP BY set_id");
         while (q.step()) {
             counts.emplace(q.column_int(0), q.column_int(1));
         }
@@ -251,7 +251,7 @@ namespace hanvi {
         sqlite3 *db = get_db_handle();
         if (!db) return std::nullopt;
 
-        SqliteStmt q(db, "INSERT INTO name_sets (title) VALUES (?)");
+        const SqliteStmt q(db, "INSERT INTO name_sets (title) VALUES (?)");
         q.bind_text16(1, title);
         if (q.exec() != SQLITE_DONE) return std::nullopt;
         return static_cast<int>(sqlite3_last_insert_rowid(db));
@@ -265,7 +265,7 @@ namespace hanvi {
         const auto set_id = nameset_db_create(title);
         bool ok = set_id.has_value();
         if (ok) {
-            SqliteStmt q(db, "INSERT INTO name_set_entries (original, translated, set_id) VALUES (?, ?, ?)");
+            const SqliteStmt q(db, "INSERT INTO name_set_entries (original, translated, set_id) VALUES (?, ?, ?)");
             for (const auto &[original, translated]: entries) {
                 q.bind_text16(1, original);
                 q.bind_text16(2, translated);
@@ -285,7 +285,7 @@ namespace hanvi {
         sqlite3 *db = get_db_handle();
         if (!db) return false;
 
-        SqliteStmt q(db, "UPDATE name_sets SET title = ? WHERE id = ?");
+        const SqliteStmt q(db, "UPDATE name_sets SET title = ? WHERE id = ?");
         q.bind_text16(1, title);
         q.bind_int(2, set_id);
         return q.exec() == SQLITE_DONE;
@@ -296,7 +296,7 @@ namespace hanvi {
         if (!db) return;
 
         // name_set_entries rows go with it through ON DELETE CASCADE.
-        SqliteStmt q(db, "DELETE FROM name_sets WHERE id = ?");
+        const SqliteStmt q(db, "DELETE FROM name_sets WHERE id = ?");
         q.bind_int(1, set_id);
         q.exec();
     }
@@ -305,7 +305,7 @@ namespace hanvi {
         sqlite3 *db = get_db_handle();
         if (!db) return;
 
-        SqliteStmt q(db, "INSERT OR REPLACE INTO variants (original, canonical) VALUES (?, ?)");
+        const SqliteStmt q(db, "INSERT OR REPLACE INTO variants (original, canonical) VALUES (?, ?)");
         q.bind_text16(1, original);
         q.bind_text16(2, canonical);
         q.exec();
@@ -315,7 +315,7 @@ namespace hanvi {
         sqlite3 *db = get_db_handle();
         if (!db) return;
 
-        SqliteStmt q(db, "DELETE FROM variants WHERE original = ?");
+        const SqliteStmt q(db, "DELETE FROM variants WHERE original = ?");
         q.bind_text16(1, original);
         q.exec();
     }

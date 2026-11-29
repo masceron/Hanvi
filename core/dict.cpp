@@ -80,7 +80,7 @@ namespace hanvi {
         if (vacuum.exec() != SQLITE_DONE) return false;
 
         sqlite3 *copy = nullptr;
-        bool ok = sqlite3_open_v2(path.c_str(), &copy, SQLITE_OPEN_READWRITE, nullptr) == SQLITE_OK &&
+        const bool ok = sqlite3_open_v2(path.c_str(), &copy, SQLITE_OPEN_READWRITE, nullptr) == SQLITE_OK &&
                   sqlite3_exec(copy, "PRAGMA secure_delete = ON; DELETE FROM history;", nullptr, nullptr,
                                nullptr) == SQLITE_OK;
         sqlite3_close(copy);
@@ -105,7 +105,7 @@ namespace hanvi {
             ok = ok && SqliteStmt(db, sql).is_valid();
         }
         if (ok) {
-            SqliteStmt check(db, "PRAGMA quick_check(1)");
+            const SqliteStmt check(db, "PRAGMA quick_check(1)");
             ok = check.step() && check.column_text(0) == "ok";
         }
         sqlite3_close(db);
@@ -122,7 +122,7 @@ namespace hanvi {
         sqlite3 *db = get_db_handle();
         if (!db) return;
 
-        SqliteStmt stmt(db, "SELECT id, title FROM name_sets");
+        const SqliteStmt stmt(db, "SELECT id, title FROM name_sets");
         while (stmt.step()) {
             int id = stmt.column_int(0);
             auto title = stmt.column_text16(1);
@@ -131,7 +131,7 @@ namespace hanvi {
     }
 
     static void load_sv_readings(sqlite3 *db) {
-        SqliteStmt stmt(db, "SELECT original, translated FROM sv_readings");
+        const SqliteStmt stmt(db, "SELECT original, translated FROM sv_readings");
         while (stmt.step()) {
             auto orig = stmt.column_text16(0);
             if (!orig.empty()) {
@@ -151,7 +151,7 @@ namespace hanvi {
     }
 
     static void load_punctuations(sqlite3 *db) {
-        SqliteStmt stmt(db, "SELECT original, normalized FROM punctuations");
+        const SqliteStmt stmt(db, "SELECT original, normalized FROM punctuations");
         while (stmt.step()) {
             auto orig = stmt.column_text16(0);
             auto norm = stmt.column_text16(1);
@@ -180,11 +180,11 @@ namespace hanvi {
         {
             // Optional: a dictionary from before segment_weights converts with greedy segmentation.
             // segment_settings says what the weights were computed with; without it, jieba's.
-            if (SqliteStmt setting(db, "SELECT value FROM segment_settings WHERE name = 'unseen_weight'");
+            if (const SqliteStmt setting(db, "SELECT value FROM segment_settings WHERE name = 'unseen_weight'");
                 setting.is_valid() && setting.step()) {
                 dictionary.set_unseen_weight(static_cast<int16_t>(setting.column_int(0)));
             }
-            SqliteStmt stmt(db, "SELECT original, weight FROM segment_weights");
+            const SqliteStmt stmt(db, "SELECT original, weight FROM segment_weights");
             if (stmt.is_valid()) {
                 while (stmt.step()) {
                     dictionary.set_weight(stmt.column_text16(0), static_cast<int16_t>(stmt.column_int(1)));
@@ -193,7 +193,7 @@ namespace hanvi {
             dictionary.compose_weights();
         }
         {
-            SqliteStmt stmt(
+            const SqliteStmt stmt(
                 db, "SELECT original_start, original_end, translated_start, translated_end FROM grammar_rules");
             while (stmt.step()) {
                 dictionary.insert_rule(stmt.column_text16(0), stmt.column_text16(1),
@@ -203,7 +203,7 @@ namespace hanvi {
     }
 
     static void load_variants(sqlite3 *db) {
-        SqliteStmt stmt(db, "SELECT original, canonical FROM variants");
+        const SqliteStmt stmt(db, "SELECT original, canonical FROM variants");
         if (stmt.is_valid()) {
             while (stmt.step()) {
                 auto orig = stmt.column_text16(0);
