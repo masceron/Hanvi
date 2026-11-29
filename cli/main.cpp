@@ -43,8 +43,8 @@ int main(int argc, char *argv[]) {
     parser.addOption(job_number);
 
     const QCommandLineOption segmentation_option(QStringList() << "s" << "segmentation",
-                                                 "Word segmentation: greedy (default) or frequency.", "mode",
-                                                 "greedy");
+                                                 "Word segmentation: frequency (default) or greedy.", "mode",
+                                                 "frequency");
     parser.addOption(segmentation_option);
 
     if (!parser.parse(QCoreApplication::arguments())) {
@@ -102,12 +102,10 @@ int main(int argc, char *argv[]) {
     std::println(" {}s.", static_cast<double>(timer_dict.elapsed()) / 1000);
     std::fflush(stdout);
 
-    if (segmentation_mode == "frequency") {
-        if (frequency_segmentation_available()) {
-            hanvi::segmentation = Segmentation::Frequency;
-        } else {
-            std::println(stderr, "This dictionary has no segment weights; segmenting greedily.");
-        }
+    if (segmentation_mode == "greedy") {
+        hanvi::segmentation = Segmentation::Greedy;
+    } else if (!frequency_segmentation_available()) {
+        std::println(stderr, "This dictionary has no segment weights; segmenting greedily.");
     }
 
     if (const int jobs = parser.value(job_number).toInt(); jobs > 0) {

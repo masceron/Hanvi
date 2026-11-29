@@ -250,7 +250,7 @@ namespace hanvi {
         // Gives every entry still unweighted the weight of its likeliest cut into weighted entries,
         // a character no such entry covers weighing unseen_weight() (non-Han characters nothing).
         // Does nothing in a dictionary without weights.
-        void compose_weights();
+        void compose_weights() const;
 
         // Whether any entry has a weight from segment_weights.
         [[nodiscard]] bool has_weights() const noexcept { return weighted; }

@@ -3,7 +3,6 @@
 #include <QByteArray>
 #include <QDir>
 #include <QFile>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QFileInfo>
 #include <QPixmap>
@@ -63,7 +62,7 @@ namespace {
 
     using ColorMap = std::array<std::pair<const char *, const char *>, 30>;
 
-    // Remaps every colour in a single pass, so one entry's output is never remapped again by a
+    // Remaps every color in a single pass, so one entry's output is never remapped again by a
     // later entry (e.g. #2d2d2d -> #ffffff must not then become #ffffff -> #18181b).
     QString remap_colors(const QString &text, const ColorMap &map) {
         static const QRegularExpression token(

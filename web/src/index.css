@@ -947,6 +947,47 @@ body {
   color: var(--text-primary);
 }
 
+.seg-pill {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--btn-border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--btn-bg);
+}
+
+.seg-pill-btn {
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--btn-border);
+  color: var(--text-secondary);
+  padding: 3px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.seg-pill-btn:last-child {
+  border-right: none;
+}
+
+.seg-pill-btn:hover:not(:disabled):not(.active) {
+  background: var(--btn-hover-bg);
+  color: var(--text-primary);
+}
+
+.seg-pill-btn.active {
+  background: var(--accent-purple);
+  color: #ffffff;
+}
+
+.seg-pill-btn:disabled {
+  color: var(--text-muted);
+  opacity: 0.45;
+  cursor: default;
+}
+
 /* ---- Modals & Popups ---- */
 .modal-backdrop {
   position: fixed;
@@ -1785,9 +1826,17 @@ body.resizing-rows * {
     padding: 12px 14px;
   }
 
-  /* The pane's own header holds Find, Paste and Copy: the short title keeps it on one line. */
+  /* The pane's own header holds the mode pill, Find, Paste and Copy: keep them on one line. */
   .pane-title-extra {
     display: none;
+  }
+
+  .pane-header-actions {
+    gap: 5px;
+  }
+
+  .seg-pill-btn {
+    padding: 3px 6px;
   }
 
   .bottom-bar {

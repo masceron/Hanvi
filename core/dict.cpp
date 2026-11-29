@@ -75,7 +75,7 @@ namespace hanvi {
         // secure_delete then zeroes the history's pages rather than just freeing them.
         std::error_code error;
         std::filesystem::remove(path, error);
-        SqliteStmt vacuum(db, "VACUUM INTO ?");
+        const SqliteStmt vacuum(db, "VACUUM INTO ?");
         vacuum.bind_text(1, path);
         if (vacuum.exec() != SQLITE_DONE) return false;
 

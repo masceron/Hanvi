@@ -48,6 +48,9 @@ interface WorkspaceProps {
   selection: TokenSelection | null
   flatTokens: FlatToken[]
   isMobile: boolean
+  frequencySegmentation: boolean
+  segmentationAvailable: boolean
+  onSetSegmentation: (enabled: boolean) => void
   onExpand: (step: -1 | 1) => void
   onEditSelection: () => void
   onClearSelection: () => void
@@ -72,6 +75,9 @@ export function Workspace({
   selection,
   flatTokens,
   isMobile,
+  frequencySegmentation,
+  segmentationAvailable,
+  onSetSegmentation,
   onExpand,
   onEditSelection,
   onClearSelection,
@@ -214,6 +220,31 @@ export function Workspace({
               Vietnamese<span className="pane-title-extra"> Translation</span>
             </span>
             <div className="pane-header-actions">
+              <div className="seg-pill" role="group" aria-label="Word segmentation mode">
+                <button
+                  type="button"
+                  className={`seg-pill-btn ${frequencySegmentation && segmentationAvailable ? 'active' : ''}`}
+                  disabled={!segmentationAvailable}
+                  aria-pressed={frequencySegmentation && segmentationAvailable}
+                  onClick={() => onSetSegmentation(true)}
+                  title={
+                    segmentationAvailable
+                      ? 'Segment by word frequency: picks the likeliest word split across each line'
+                      : 'Unavailable: this dictionary has no segment weights'
+                  }
+                >
+                  Freq
+                </button>
+                <button
+                  type="button"
+                  className={`seg-pill-btn ${!(frequencySegmentation && segmentationAvailable) ? 'active' : ''}`}
+                  aria-pressed={!(frequencySegmentation && segmentationAvailable)}
+                  onClick={() => onSetSegmentation(false)}
+                  title="Segment greedily: matches the longest dictionary entry from left to right"
+                >
+                  Greedy
+                </button>
+              </div>
               <button
                 className="btn-icon-label"
                 onClick={() => setIsFindBarOpen((prev) => !prev)}

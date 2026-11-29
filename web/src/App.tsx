@@ -359,13 +359,16 @@ export default function App() {
     await handleReconvert()
   }, [handleReconvert])
 
-  const handleToggleSegmentation = useCallback(async () => {
-    const enabled = !frequencySegmentation
-    setFrequencySegmentation(enabled)
-    saveFrequencySegmentation(enabled)
-    await core.setFrequencySegmentation(enabled)
-    await handleReconvert()
-  }, [frequencySegmentation, handleReconvert])
+  const handleSetSegmentation = useCallback(
+    async (enabled: boolean) => {
+      if (enabled === frequencySegmentation) return
+      setFrequencySegmentation(enabled)
+      saveFrequencySegmentation(enabled)
+      await core.setFrequencySegmentation(enabled)
+      await handleReconvert()
+    },
+    [frequencySegmentation, handleReconvert],
+  )
 
   // Reload dictionaries
   const handleReloadDict = useCallback(async () => {
@@ -879,9 +882,6 @@ export default function App() {
         onOpenHistory={() => setDialog({ kind: 'history' })}
         onOpenAppearance={() => setDialog({ kind: 'appearance' })}
         onReconvert={handleReconvert}
-        frequencySegmentation={frequencySegmentation}
-        segmentationAvailable={segmentationAvailable}
-        onToggleSegmentation={() => void handleToggleSegmentation()}
         onReloadDict={handleReloadDict}
         onExportDict={handleExportDict}
         onImportDict={() => dbInputRef.current?.click()}
@@ -896,6 +896,9 @@ export default function App() {
         selection={dialog ? null : selection}
         flatTokens={flatTokens}
         isMobile={isMobile}
+        frequencySegmentation={frequencySegmentation}
+        segmentationAvailable={segmentationAvailable}
+        onSetSegmentation={(enabled) => void handleSetSegmentation(enabled)}
         onExpand={handleExpand}
         onEditSelection={editSelection}
         onClearSelection={handleClearSelection}

@@ -641,7 +641,7 @@ namespace hanvi {
     template<typename F>
     static void walk_keys(TrieNode *root, F &&f) {
         std::u16string key;
-        const auto visit = [&](auto &self, TrieNode *node) -> void {
+        const auto visit = [&](auto &self, const TrieNode *node) -> void {
             const auto each_child = [&](const char16_t ch, TrieNode *child) {
                 key.push_back(ch);
                 f(std::u16string_view(key), child);
@@ -659,7 +659,7 @@ namespace hanvi {
         visit(visit, root);
     }
 
-    void Dictionary::compose_weights() {
+    void Dictionary::compose_weights() const {
         if (!weighted) return;
         // The weighted entries alone, in a trie of their own: the cursors below die within a few
         // characters there, where most would live on in this dictionary's long phrases.
@@ -670,7 +670,7 @@ namespace hanvi {
         });
         {
             DictionaryLoader loader(words);
-            for (const auto &[key, weight]: weights) loader.add(to_utf8(key), PHRASE, {});
+            for (const auto &key: weights | std::views::keys) loader.add(to_utf8(key), PHRASE, {});
         }
         for (const auto &[key, weight]: weights) words.walk_node(key)->weight = weight;
         weights = {};
@@ -680,7 +680,7 @@ namespace hanvi {
         // characters, and cursors[n] holds, for each j < n with one, the node of words for key[j, n).
         // So the cut of key[0, n) ends in an unseen character or in a weighted entry key[j, n) after
         // best[j]. Cuts read words only, so weights set on the way do not change later cuts.
-        std::vector<int32_t> best{0};
+        std::vector best{0};
         std::vector<std::vector<std::pair<int, const TrieNode *> > > cursors(1);
         const auto visit = [&](auto &self, TrieNode *node, const size_t n) -> void {
             if (n > 0 && node->weight == UNWEIGHTED && node->has_value()) {

@@ -4,9 +4,9 @@ const STORAGE_KEY = 'hanvi.segmentation'
 
 export function loadFrequencySegmentation(): boolean {
   try {
-    return localStorage.getItem(STORAGE_KEY) === 'frequency'
+    return localStorage.getItem(STORAGE_KEY) !== 'greedy'
   } catch {
-    return false
+    return true
   }
 }
 

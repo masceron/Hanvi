@@ -742,8 +742,7 @@ namespace hanvi {
                     static constexpr std::u16string_view punctuators(u".!?…:;");
                     static constexpr std::u16string_view comma(u",");
 
-                    // An opening quote starts a sentence; a closing one leaves that to the
-                    // punctuation inside it ("Cho." Nguyên…, but "đồ uống," Nguyên cảnh…).
+                    // An opening quote starts a sentence; a closing one leaves that to the punctuation inside it.
                     if (translated_text == u"\"") {
                         if (!in_quote) cap_next = true;
                         in_quote = !in_quote;

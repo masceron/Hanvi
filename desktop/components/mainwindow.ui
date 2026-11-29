@@ -47,17 +47,95 @@
         <item>
          <layout class="QHBoxLayout" name="page_control" stretch="2,1,2,1,2">
           <item>
-           <spacer name="spacer">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
+           <layout class="QHBoxLayout" name="seg_mode_layout">
+            <property name="spacing">
+             <number>0</number>
             </property>
-            <property name="sizeHint" stdset="0">
-             <size>
-              <width>40</width>
-              <height>20</height>
-             </size>
-            </property>
-           </spacer>
+            <item>
+             <widget class="QPushButton" name="seg_freq_btn">
+              <property name="sizePolicy">
+               <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+                <horstretch>0</horstretch>
+                <verstretch>0</verstretch>
+               </sizepolicy>
+              </property>
+              <property name="font">
+               <font>
+                <pointsize>9</pointsize>
+                <bold>true</bold>
+               </font>
+              </property>
+              <property name="focusPolicy">
+               <enum>Qt::FocusPolicy::NoFocus</enum>
+              </property>
+              <property name="toolTip">
+               <string>Segment by word frequency: picks the likeliest word split across each line</string>
+              </property>
+              <property name="styleSheet">
+               <string notr="true">border-top-right-radius: 0px; border-bottom-right-radius: 0px; padding: 4px 10px;</string>
+              </property>
+              <property name="text">
+               <string>Freq</string>
+              </property>
+              <property name="checkable">
+               <bool>true</bool>
+              </property>
+              <property name="checked">
+               <bool>true</bool>
+              </property>
+              <property name="autoExclusive">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="seg_greedy_btn">
+              <property name="sizePolicy">
+               <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+                <horstretch>0</horstretch>
+                <verstretch>0</verstretch>
+               </sizepolicy>
+              </property>
+              <property name="font">
+               <font>
+                <pointsize>9</pointsize>
+                <bold>true</bold>
+               </font>
+              </property>
+              <property name="focusPolicy">
+               <enum>Qt::FocusPolicy::NoFocus</enum>
+              </property>
+              <property name="toolTip">
+               <string>Segment greedily: matches the longest dictionary entry from left to right</string>
+              </property>
+              <property name="styleSheet">
+               <string notr="true">border-top-left-radius: 0px; border-bottom-left-radius: 0px; border-left: none; padding: 4px 10px;</string>
+              </property>
+              <property name="text">
+               <string>Greedy</string>
+              </property>
+              <property name="checkable">
+               <bool>true</bool>
+              </property>
+              <property name="autoExclusive">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <spacer name="spacer">
+              <property name="orientation">
+               <enum>Qt::Orientation::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>40</width>
+                <height>20</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+           </layout>
           </item>
           <item>
            <widget class="QPushButton" name="previous_page">

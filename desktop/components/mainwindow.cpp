@@ -16,6 +16,7 @@
 #include <QMimeData>
 #include <QWindow>
 #include <QMenu>
+#include <QButtonGroup>
 
 #ifdef Q_OS_WIN
 #include <windowsx.h>
@@ -476,6 +477,22 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         }
     });
 
+    auto *seg_group = new QButtonGroup(this);
+    seg_group->setExclusive(true);
+    seg_group->addButton(ui->seg_freq_btn, static_cast<int>(Segmentation::Frequency));
+    seg_group->addButton(ui->seg_greedy_btn, static_cast<int>(Segmentation::Greedy));
+    update_segmentation_controls();
+    connect(seg_group, &QButtonGroup::idClicked, this, [this](const int id) {
+        const auto mode = static_cast<Segmentation>(id);
+        if (hanvi::segmentation == mode) return;
+        hanvi::segmentation = mode;
+        save_frequency_segmentation(mode == Segmentation::Frequency);
+        if (auto *cur = current_tab(); cur && !cur->input_text.isEmpty()) {
+            cur->current_doc = nullptr;
+            convert_and_display(true);
+        }
+    });
+
     const auto *previous_key = new QShortcut(QKeySequence(Qt::Key_Left), this);
     connect(previous_key, &QShortcut::activated, this, [this]() {
         const QWidget *fw = QApplication::focusWidget();
@@ -669,25 +686,6 @@ void MainWindow::setup_hamburger_menu(QPushButton *btn) {
         }
     });
 
-    // Off: the longest entry from the left. On: the likeliest cut of each line, which needs the
-    // dictionary's segment weights; without them the item is greyed out and conversion stays greedy.
-    auto *segmentation_action = menu->addAction("Segment by Word Frequency");
-    segmentation_action->setCheckable(true);
-    segmentation_action->setChecked(hanvi::segmentation == Segmentation::Frequency);
-    connect(menu, &QMenu::aboutToShow, segmentation_action, [segmentation_action] {
-        const bool available = frequency_segmentation_available();
-        segmentation_action->setEnabled(available);
-        segmentation_action->setToolTip(available ? QString() : "This dictionary has no segment weights.");
-    });
-    connect(segmentation_action, &QAction::toggled, this, [this](const bool enabled) {
-        hanvi::segmentation = enabled ? Segmentation::Frequency : Segmentation::Greedy;
-        save_frequency_segmentation(enabled);
-        if (auto *cur = current_tab(); cur && !cur->input_text.isEmpty()) {
-            cur->current_doc = nullptr;
-            convert_and_display(true);
-        }
-    });
-
     auto *reload_dict_action = menu->addAction("Reload Dictionary");
     reload_dict_action->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_R));
     reload_dict_action->setShortcutContext(Qt::WindowShortcut);
@@ -698,11 +696,14 @@ void MainWindow::setup_hamburger_menu(QPushButton *btn) {
         reload_dict_action->setEnabled(false);
         QCoreApplication::processEvents();
         reload_dict([this, reload_dict_action] {
-            if (auto *cur = current_tab()) {
-                cur->current_doc = nullptr;
-            }
-            convert_and_display(true);
-            reload_dict_action->setEnabled(true);
+            QMetaObject::invokeMethod(this, [this, reload_dict_action] {
+                update_segmentation_controls();
+                if (auto *cur = current_tab()) {
+                    cur->current_doc = nullptr;
+                }
+                convert_and_display(true);
+                reload_dict_action->setEnabled(true);
+            }, Qt::QueuedConnection);
         });
     });
 
@@ -1370,6 +1371,8 @@ void MainWindow::save_current_tab_state() {
 }
 
 void MainWindow::load_data() {
+    update_segmentation_controls();
+
     const auto *cur = current_tab();
     const int active_set_id = cur ? cur->name_set_id : current_name_set_id;
 
@@ -1390,6 +1393,17 @@ void MainWindow::load_data() {
             convert_and_display(true);
         }
     }
+}
+
+void MainWindow::update_segmentation_controls() const {
+    const bool available = frequency_segmentation_available();
+    ui->seg_freq_btn->setEnabled(available);
+    ui->seg_freq_btn->setToolTip(
+        available
+            ? QStringLiteral("Segment by word frequency: picks the likeliest word split across each line")
+            : QStringLiteral("Unavailable: this dictionary has no segment weights."));
+    const bool freq_active = available && hanvi::segmentation == Segmentation::Frequency;
+    (freq_active ? ui->seg_freq_btn : ui->seg_greedy_btn)->setChecked(true);
 }
 
 void MainWindow::update_pagination_controls() const {

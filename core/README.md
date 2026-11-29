@@ -322,13 +322,12 @@ bool is_lower  = hanvi::is_lower_char16(u'â'); // Returns true
 
 How a line is cut into dictionary entries before translating:
 
-- **Greedy** (default): the longest entry from the left, with a one-word lookahead for names and longer overlapping entries.
-- **Frequency**: the likeliest cut of the whole line. Each entry scores its segment weight, minus a fixed penalty per word, so fewer and longer entries win unless the word frequencies say otherwise: an entry's translation was chosen for the whole of it. Name set entries always win. Ties go the greedy way.
+- **Greedy**: the longest entry from the left, with a one-word lookahead for names and longer overlapping entries.
+- **Frequency** (default): the likeliest cut of the whole line. Each entry scores its segment weight, minus a fixed penalty per word, so fewer and longer entries win unless the word frequencies say otherwise: an entry's translation was chosen for the whole of it. Name set entries always win. Ties go the greedy way.
 
 ```cpp
-if (hanvi::frequency_segmentation_available()) {   // the dictionary has segment_weights
-    hanvi::segmentation = hanvi::Segmentation::Frequency;
-}
+// Frequency is the default when the dictionary has segment_weights; switch to Greedy if needed:
+hanvi::segmentation = hanvi::Segmentation::Greedy;
 ```
 
 Each conversion reads `segmentation` once, when it starts. Only common words carry a weight in `segment_weights`. When it loads, the core gives every other entry the weight of its likeliest cut into weighted words (`Dictionary::compose_weights`). An entry added later (`io_insert`, or undoing a removal) takes its word's weight from the table when it has one, and is composed the same way otherwise. So `手紧握` weighs as `手` + `紧握`, and between overlapping cuts made of the same words, the greedy one stays.

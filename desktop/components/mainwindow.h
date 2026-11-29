@@ -130,6 +130,8 @@ private:
 
     void update_pagination_controls() const;
 
+    void update_segmentation_controls() const;
+
     void convert_to_file();
 
     void setup_tab_close_button(int index);

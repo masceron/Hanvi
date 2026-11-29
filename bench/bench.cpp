@@ -149,7 +149,7 @@ namespace {
         std::vector<Text> texts;
         for (const auto &file: files) {
             std::ifstream in(file, std::ios::binary);
-            std::string bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+            std::string bytes{std::istreambuf_iterator(in), std::istreambuf_iterator<char>()};
             if (!in.good() && !in.eof()) {
                 std::println(stderr, "Skipped {}: could not read it.", display(file));
                 continue;

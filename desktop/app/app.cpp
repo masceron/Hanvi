@@ -1,10 +1,7 @@
 #include <QStyleFactory>
-#include <QIcon>
 #include <QFontDatabase>
-#include <QFile>
 #include <QDir>
 #include <QFileInfo>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QStandardPaths>
 
@@ -31,7 +28,7 @@ namespace {
 }
 
 bool load_frequency_segmentation() {
-    return read_settings().value(QStringLiteral("segmentation")).toString() == QStringLiteral("frequency");
+    return read_settings().value(QStringLiteral("segmentation")).toString() != QLatin1String("greedy");
 }
 
 void save_frequency_segmentation(const bool enabled) {
@@ -49,8 +46,7 @@ void init_style(QApplication &app) {
     QApplication::setStyle(QStyleFactory::create("Fusion"));
 
     for (const auto *font_file : {"NotoSansSC.ttf", "NotoSans-Regular.ttf", "NotoSans-Bold.ttf"}) {
-        const QString font_path = QCoreApplication::applicationDirPath() + "/" + font_file;
-        if (QFile::exists(font_path)) {
+        if (const QString font_path = QCoreApplication::applicationDirPath() + "/" + font_file; QFile::exists(font_path)) {
             QFontDatabase::addApplicationFont(font_path);
         } else if (const QString desktop_res = QStringLiteral("desktop/resources/") + font_file; QFile::exists(desktop_res)) {
             QFontDatabase::addApplicationFont(desktop_res);
