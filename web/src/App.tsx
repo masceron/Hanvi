@@ -82,12 +82,44 @@ async function consumeShareTarget(): Promise<{ title: string; text: string } | n
 
 const INITIAL_DOCUMENT: DocumentState = {
   title: '',
+  fromFile: false,
   text: '',
   pages: [],
   currentPage: 0,
   pageLength: 5000,
   nameSetId: -1,
   document: null,
+}
+
+function sanitizeFileNamePart(name: string): string {
+  let cleaned = ''
+  for (const ch of name) {
+    const code = ch.charCodeAt(0)
+    if (code < 0x20 || code === 0x7f || '<>:"/\\|?*'.includes(ch)) {
+      cleaned += ' '
+    } else {
+      cleaned += ch
+    }
+  }
+  return cleaned.replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '')
+}
+
+async function suggestSaveFileName(title: string, fromFile: boolean): Promise<string> {
+  if (!fromFile || !title) {
+    const baseName = (title || 'hanvi').replace(/\.txt$/i, '')
+    return `${baseName}_vietnamese.txt`
+  }
+
+  const lastDot = title.lastIndexOf('.')
+  const stem = lastDot > 0 ? title.slice(0, lastDot) : lastDot === 0 ? '' : title
+  const ext = lastDot >= 0 && lastDot < title.length - 1 ? title.slice(lastDot + 1) : 'txt'
+  if (!stem) return `hanvi_vietnamese.${ext}`
+  if (countChineseChars(stem) === 0) return `${stem}_vietnamese.${ext}`
+
+  const normalized = await core.normalize(stem)
+  const converted = await core.convertPlain(normalized, [])
+  const safe = sanitizeFileNamePart(converted) || sanitizeFileNamePart(stem) || 'hanvi'
+  return `${safe}.${ext}`
 }
 
 export default function App() {
@@ -236,12 +268,12 @@ export default function App() {
   // editable, as on the desktop: text only comes in whole, which keeps all panes token-aligned.
   // The text is normalized here, once, so that offsets into it (tokens', overrides') stay valid.
   const loadText = useCallback(
-    async (raw: string, title: string) => {
+    async (raw: string, title: string, fromFile = false) => {
       const text = await core.normalize(raw)
       const pages = paginate(text, doc.pageLength)
       overrides.current = []
       setActiveTokenId(null)
-      setDoc((d) => ({ ...d, title, text, pages, currentPage: 0, document: null }))
+      setDoc((d) => ({ ...d, title, fromFile, text, pages, currentPage: 0, document: null }))
       await convertPage(pages, 0)
     },
     [doc.pageLength, convertPage],
@@ -273,7 +305,7 @@ export default function App() {
     const reader = new FileReader()
     reader.onload = async (evt) => {
       const content = evt.target?.result as string
-      if (content) await loadText(content, file.name)
+      if (content) await loadText(content, file.name, true)
     }
     reader.readAsText(file)
     e.target.value = ''
@@ -307,8 +339,8 @@ export default function App() {
 
     try {
       const plainVn = await core.convertPlain(doc.text, overrides.current)
-      const baseName = (doc.title || 'hanvi').replace(/\.txt$/i, '')
-      download(`${baseName}_vietnamese.txt`, plainVn)
+      const fileName = await suggestSaveFileName(doc.title, doc.fromFile)
+      download(fileName, plainVn)
 
       setProgressPercent(100)
       setStatusMessage('Saved to file.')
@@ -317,7 +349,7 @@ export default function App() {
     } finally {
       setIsBusy(false)
     }
-  }, [doc.text, doc.title])
+  }, [doc.text, doc.title, doc.fromFile])
 
   // Copy Vietnamese text
   const handleCopyVietnamese = useCallback(() => {
@@ -820,7 +852,7 @@ export default function App() {
       }
       const content = await file.text()
       if (content.trim()) {
-        await loadText(content, file.name)
+        await loadText(content, file.name, true)
       } else {
         setStatusMessage(`“${file.name}” is empty.`)
       }

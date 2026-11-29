@@ -44,6 +44,7 @@ struct SavedScroll {
 struct NovelTab {
     QString title = "Untitled";
     QString file_name;
+    bool is_saved_file = false;
     QString input_text;
     QList<QStringView> pages;
     int current_page = 0;

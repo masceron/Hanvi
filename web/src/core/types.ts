@@ -82,6 +82,8 @@ export interface Lookup {
 export interface DocumentState {
   // Shown in the browser tab; empty for text typed or pasted into the source box.
   title: string
+  // True when loaded from an input file (e.g. Ctrl+O), false for pasted or shared text.
+  fromFile: boolean
   // The whole text, normalized (simplified, canonical punctuation) when it was loaded; token and
   // override offsets refer to it.
   text: string

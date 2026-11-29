@@ -1,16 +1,60 @@
-#include <print>
+#include <algorithm>
+#include <cctype>
 #include <iostream>
-#include <QElapsedTimer>
+#include <print>
+#include <vector>
 #include <QCommandLineParser>
 #include <QDir>
+#include <QElapsedTimer>
+#include <QSet>
 #include <QtConcurrentMap>
 
 #include "core/converter.h"
 #include "core/dict.h"
 #include "core/structures.h"
+#include "core/unicode_utils.h"
 #ifdef Q_OS_WIN
 #include <windows.h>
 #endif
+
+namespace {
+    QString sanitize_filename_part(const QString &name) {
+        QString cleaned;
+        cleaned.reserve(name.size());
+        static constexpr QStringView invalid_chars = uR"(<>:"/\|?*)";
+        for (const QChar ch : name) {
+            if (ch.unicode() < 0x20 || ch.unicode() == 0x7F || invalid_chars.contains(ch)) {
+                cleaned.append(u' ');
+            } else {
+                cleaned.append(ch);
+            }
+        }
+        cleaned = cleaned.simplified();
+        while (!cleaned.isEmpty() && (cleaned.back() == u'.' || cleaned.back() == u' ')) {
+            cleaned.chop(1);
+        }
+        return cleaned;
+    }
+
+    QString convert_filename_stem(const QString &stem) {
+        if (stem.isEmpty()) return QStringLiteral("converted");
+        const std::u16string stem_u16 = stem.toStdU16String();
+        if (hanvi::count_chinese_chars(stem_u16) == 0) return stem;
+
+        const QString converted = QString::fromStdU16String(convert_plain(normalize_text(stem_u16)));
+        if (QString safe = sanitize_filename_part(converted); !safe.isEmpty()) return safe;
+        if (QString fallback = sanitize_filename_part(stem); !fallback.isEmpty()) return fallback;
+        return stem;
+    }
+
+    QString filename_key(const QString &name) {
+#ifdef Q_OS_WIN
+        return name.toLower();
+#else
+        return name;
+#endif
+    }
+}
 
 int main(int argc, char *argv[]) {
 #ifdef Q_OS_WIN
@@ -128,19 +172,127 @@ int main(int argc, char *argv[]) {
     QStringList filters;
     filters << "*.txt";
     inDir.setNameFilters(filters);
-    const QFileInfoList files = inDir.entryInfoList(QDir::Files | QDir::NoDotAndDotDot);
+    const QFileInfoList files = inDir.entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
 
     if (files.isEmpty()) {
         std::println("Warning: No .txt files found in {}", inDir.absolutePath().toStdString());
         return 0;
     }
 
-    std::println("Processing {} files.", files.size());
+    struct ConversionJob {
+        QFileInfo input;
+        QString stem;
+        QString out_name;
+        bool batch_duplicate = false;
+        bool exists_on_disk = false;
+    };
+
+    std::vector<ConversionJob> conversion_jobs;
+    conversion_jobs.reserve(static_cast<size_t>(files.size()));
+    QSet<QString> seen_names;
+    bool has_batch_duplicates = false;
+    bool has_existing_conflicts = false;
+
+    for (const QFileInfo &file_info : files) {
+        const QString stem = convert_filename_stem(file_info.completeBaseName());
+        const QString out_name = stem + QStringLiteral(".txt");
+        const QString key = filename_key(out_name);
+
+        const bool batch_dup = seen_names.contains(key);
+        if (!batch_dup) seen_names.insert(key);
+        const bool exists = QFileInfo::exists(out_dir.filePath(out_name));
+
+        has_batch_duplicates |= batch_dup;
+        has_existing_conflicts |= exists;
+        conversion_jobs.push_back({
+            .input = file_info,
+            .stem = stem,
+            .out_name = out_name,
+            .batch_duplicate = batch_dup,
+            .exists_on_disk = exists,
+        });
+    }
+
+    if (has_batch_duplicates || has_existing_conflicts) {
+        std::println(stderr, "Duplicate output filenames detected:");
+        constexpr size_t max_listed = 25;
+        size_t listed = 0;
+        size_t total_conflicts = 0;
+        for (const auto &job : conversion_jobs) {
+            if (!job.batch_duplicate && !job.exists_on_disk) continue;
+            total_conflicts++;
+            if (listed >= max_listed) continue;
+            listed++;
+            const char *reason = (job.batch_duplicate && job.exists_on_disk)
+                                     ? "duplicate in batch and already exists in output"
+                                     : job.batch_duplicate
+                                           ? "duplicate in batch"
+                                           : "already exists in output";
+            std::println(stderr, "  {} -> {} ({})",
+                         job.input.fileName().toStdString(),
+                         job.out_name.toStdString(),
+                         reason);
+        }
+        if (total_conflicts > max_listed) {
+            std::println(stderr, "  ... and {} more.", total_conflicts - max_listed);
+        }
+
+        if (!has_batch_duplicates) {
+            std::print(stderr, "Choose action: [o]verwrite existing, [r]ename (add suffix), [s]kip existing, [a]bort (default: a): ");
+        } else {
+            std::print(stderr, "Choose action: [r]ename duplicates (add suffix), [s]kip duplicates, [a]bort (default: a): ");
+        }
+        std::fflush(stdout);
+        std::fflush(stderr);
+
+        std::string line;
+        std::getline(std::cin, line);
+        char choice = 'a';
+        for (const unsigned char ch : line) {
+            if (!std::isspace(ch)) {
+                choice = static_cast<char>(std::tolower(ch));
+                break;
+            }
+        }
+
+        if (choice == 'o' && !has_batch_duplicates) {
+            // Proceed and overwrite existing files.
+        } else if (choice == 'r') {
+            QSet<QString> used_keys;
+            for (auto &job : conversion_jobs) {
+                QString candidate = job.stem + QStringLiteral(".txt");
+                if (used_keys.contains(filename_key(candidate)) ||
+                    QFileInfo::exists(out_dir.filePath(candidate))) {
+                    int suffix = 1;
+                    do {
+                        candidate = job.stem + QStringLiteral("_%1.txt").arg(suffix++);
+                    } while (used_keys.contains(filename_key(candidate)) ||
+                             QFileInfo::exists(out_dir.filePath(candidate)));
+                }
+                used_keys.insert(filename_key(candidate));
+                job.out_name = candidate;
+            }
+        } else if (choice == 's') {
+            std::erase_if(conversion_jobs, [](const ConversionJob &job) {
+                return job.batch_duplicate || job.exists_on_disk;
+            });
+            if (conversion_jobs.empty()) {
+                std::println("No files left to process.");
+                return 0;
+            }
+        } else {
+            std::println("Aborted.");
+            return 0;
+        }
+    }
+
+    std::println("Processing {} files.", conversion_jobs.size());
     std::fflush(stdout);
 
     QMutex console_mutex;
 
-    auto process_file = [&](const QFileInfo &file_info) {
+    auto process_file = [&](const ConversionJob &job) {
+        const QFileInfo &file_info = job.input;
         QElapsedTimer timer;
         timer.start();
 
@@ -157,7 +309,7 @@ int main(int argc, char *argv[]) {
         in_file.close();
 
         const QString result = QString::fromStdU16String(convert_plain(normalize_text(content.toStdU16String())));
-        const QString out_name = file_info.baseName() + "_converted.txt";
+        const QString &out_name = job.out_name;
         const QString out_path = out_dir.filePath(out_name);
 
         QFile out_file(out_path);
@@ -180,7 +332,7 @@ int main(int argc, char *argv[]) {
         std::fflush(stdout);
     };
 
-    QtConcurrent::blockingMap(files, process_file);
+    QtConcurrent::blockingMap(conversion_jobs, process_file);
 
     return 0;
 }

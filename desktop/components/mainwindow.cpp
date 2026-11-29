@@ -1,4 +1,5 @@
 #include <QFileDialog>
+#include <QDir>
 #include <QMessageBox>
 #include <QDesktopServices>
 #include <QUrl>
@@ -113,6 +114,47 @@ namespace {
         return count == 1
                    ? QStringLiteral(" (1 character)")
                    : QStringLiteral(" (%1 characters)").arg(count);
+    }
+
+    QString sanitize_filename_part(const QString &name) {
+        QString cleaned;
+        cleaned.reserve(name.size());
+        static constexpr QStringView invalid_chars = uR"(<>:"/\|?*)";
+        for (const QChar ch : name) {
+            if (ch.unicode() < 0x20 || ch.unicode() == 0x7F || invalid_chars.contains(ch)) {
+                cleaned.append(u' ');
+            } else {
+                cleaned.append(ch);
+            }
+        }
+        cleaned = cleaned.simplified();
+        while (!cleaned.isEmpty() && (cleaned.back() == u'.' || cleaned.back() == u' ')) {
+            cleaned.chop(1);
+        }
+        return cleaned;
+    }
+
+    QString suggested_save_path(const QString &input_path) {
+        const QFileInfo fi(input_path);
+        const QString stem = fi.completeBaseName();
+        if (stem.isEmpty()) return input_path;
+
+        const std::u16string_view stem_u16 = q_to_u16(stem);
+        if (hanvi::count_chinese_chars(stem_u16) == 0) {
+            return input_path;
+        }
+
+        const QString converted = to_qstring(convert_plain(normalize_text(stem_u16)));
+        QString safe = sanitize_filename_part(converted);
+        if (safe.isEmpty()) {
+            safe = sanitize_filename_part(stem);
+        }
+        if (safe.isEmpty()) {
+            return input_path;
+        }
+
+        const QString ext = fi.suffix().isEmpty() ? QStringLiteral("txt") : fi.suffix();
+        return QDir(fi.absolutePath()).filePath(safe + QLatin1Char('.') + ext);
     }
 }
 
@@ -317,6 +359,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
             }
             cur->title = "Clipboard";
             cur->file_name.clear();
+            cur->is_saved_file = false;
             cur->current_page = 0;
             cur->current_doc = nullptr;
             cur->set_text(input.value());
@@ -366,11 +409,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         auto *cur = current_tab();
         if (!cur || cur->input_text.isEmpty()) return;
 
-        const QString initial_dir = cur->file_name.isEmpty() ? "/" : cur->file_name;
+        const QString initial_dir = cur->file_name.isEmpty()
+            ? QStringLiteral("/")
+            : (cur->is_saved_file ? cur->file_name : suggested_save_path(cur->file_name));
         const QString name = QFileDialog::getSaveFileName(this, "Save to...", initial_dir, "Text files (*.txt)");
         if (name.isEmpty()) return;
 
         cur->file_name = name;
+        cur->is_saved_file = true;
         convert_to_file();
     });
 
@@ -813,6 +859,7 @@ void MainWindow::open_file_path(const QString &name) {
         if (auto *cur = current_tab(); cur && cur->input_text.isEmpty()) {
             cur->title = title;
             cur->file_name = name;
+            cur->is_saved_file = false;
             cur->current_page = 0;
             cur->current_doc = nullptr;
             cur->set_text(input.value());
@@ -877,6 +924,7 @@ void MainWindow::open_dropped_text(const QString &text) {
     if (auto *cur = current_tab(); cur && cur->input_text.isEmpty()) {
         cur->title = QStringLiteral("Dropped");
         cur->file_name.clear();
+        cur->is_saved_file = false;
         cur->current_page = 0;
         cur->current_doc = nullptr;
         cur->set_text(text);
