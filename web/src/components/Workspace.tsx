@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { DocumentState, Paragraph, Token } from '../core/types'
 import { SearchIcon } from '../icons/SvgIcons'
 import { FindBar } from './FindBar'
 import { MobileSelectionToolbar } from './MobileSelectionToolbar'
+import { findPageMatches } from './pageSearch'
 import { PageControls } from './PageControls'
 import { Splitter } from './Splitter'
 import { TokenView } from './TokenView'
@@ -10,6 +11,7 @@ import type { EditTarget, Role } from './editTarget'
 import type { FlatToken, TokenSelection } from '../mobile'
 
 const NO_PARAGRAPHS: Paragraph[] = []
+const PANE_ROLES = ['cn', 'sv', 'vn'] as const
 
 // Pane proportions. The desktop splits extra width 1:4 on top of each side's preferred size,
 // which leaves the left column at about 30% of a typical window; Chinese and Hán Việt share it evenly.
@@ -90,8 +92,8 @@ export function Workspace({
   onPaste,
   onOpenFile,
 }: WorkspaceProps) {
-  const [isFindBarOpen, setIsFindBarOpen] = useState(false)
-  const [searchQuery, setSearchQuery] = useState('')
+  const [findRole, setFindRole] = useState<Role | null>(null)
+  const [searchQueries, setSearchQueries] = useState<Partial<Record<Role, string>>>({})
   const [currentMatchIndex, setCurrentMatchIndex] = useState(0)
   const [hoveredTokenId, setHoveredTokenId] = useState<number | null>(null)
   const [layout, setLayout] = useState(loadLayout)
@@ -106,37 +108,74 @@ export function Workspace({
 
   const rawDocs = doc.document
 
-  // Count matches in Vietnamese view
-  const matchCount = useMemo(() => {
-    if (!searchQuery.trim() || !rawDocs || rawDocs.length === 0) return 0
-    const query = searchQuery.trim().toLowerCase()
-    let count = 0
-    for (const para of rawDocs) {
-      for (const tok of para) {
-        if (tok.vn && tok.vn.toLowerCase().includes(query)) {
-          count++
-        }
-      }
+  const searchQuery = findRole ? searchQueries[findRole] ?? '' : ''
+  const matches = useMemo(
+    () => rawDocs && findRole ? findPageMatches(rawDocs, findRole, searchQuery) : [],
+    [rawDocs, findRole, searchQuery],
+  )
+  const matchIndex = matches.length ? currentMatchIndex % matches.length : 0
+  const searchHighlights = useMemo(() => {
+    const highlights = new Map<Token, boolean>()
+    for (const [index, tokens] of matches.entries()) {
+      for (const token of tokens) highlights.set(token, index === matchIndex || highlights.get(token) === true)
     }
-    return count
-  }, [searchQuery, rawDocs])
+    return highlights
+  }, [matches, matchIndex])
 
   function handleNextMatch() {
-    if (matchCount === 0) return
-    setCurrentMatchIndex((prev) => (prev + 1) % matchCount)
+    if (matches.length) setCurrentMatchIndex((matchIndex + 1) % matches.length)
   }
 
   function handlePrevMatch() {
-    if (matchCount === 0) return
-    setCurrentMatchIndex((prev) => (prev - 1 + matchCount) % matchCount)
+    if (matches.length) setCurrentMatchIndex((matchIndex - 1 + matches.length) % matches.length)
   }
 
   // Restore the reading position after the converted page is rendered.
   const workspaceRef = useRef<HTMLElement>(null)
+  const openFind = useCallback((role: Role) => {
+    if (findRole === role) {
+      const input = workspaceRef.current?.querySelector<HTMLInputElement>(`.pane-${role} .findbar input`)
+      input?.focus({ preventScroll: true })
+      input?.select()
+      return
+    }
+    setCurrentMatchIndex(0)
+    setFindRole(role)
+  }, [findRole])
+
+  const closeFind = useCallback(() => {
+    if (findRole) {
+      workspaceRef.current?.querySelector<HTMLElement>(`.pane-${findRole} .pane-content`)
+        ?.focus({ preventScroll: true })
+      setFindRole(null)
+    }
+  }, [findRole])
+
+  useEffect(() => {
+    function handleFindShortcut(e: KeyboardEvent) {
+      if (document.querySelector('.modal-backdrop')) return
+      if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') {
+        const focused = document.activeElement
+        const role = PANE_ROLES.find((role) => {
+          const pane = workspaceRef.current?.querySelector(`.pane-${role}`)
+          return pane?.contains(focused) && pane.getClientRects().length > 0
+        })
+        e.preventDefault()
+        openFind(role ?? 'vn')
+      } else if (findRole && e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        closeFind()
+      }
+    }
+    window.addEventListener('keydown', handleFindShortcut, true)
+    return () => window.removeEventListener('keydown', handleFindShortcut, true)
+  }, [findRole, openFind, closeFind])
+
   const pageReady = rawDocs !== null
   useLayoutEffect(() => {
     if (!pageReady) return
-    for (const role of ['cn', 'sv', 'vn'] as const) {
+    for (const role of PANE_ROLES) {
       workspaceRef.current?.querySelector(`.pane-${role} .pane-content`)?.scrollTo(0, doc.initialScroll[role] ?? 0)
     }
   }, [doc.currentPage, doc.pages, doc.initialScroll, pageReady])
@@ -158,6 +197,12 @@ export function Workspace({
     })
   }, [activeTokenId])
 
+  useEffect(() => {
+    if (!findRole || !matches.length) return
+    workspaceRef.current?.querySelector(`.pane-${findRole} .search-match-active`)
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [findRole, matches, matchIndex])
+
   const paragraphs = rawDocs ?? NO_PARAGRAPHS
 
   // Highlights the hovered and selected tokens in every pane. Only this rule changes on hover:
@@ -168,10 +213,57 @@ export function Workspace({
   const highlighted = [
     ...(hoveredTokenId !== null ? [hoveredTokenId] : []),
     ...allSelectedIds,
-  ].map((id) => `.token-canvas .token[data-tid="${id}"]`)
+  ].map((id) => `.token-canvas .token[data-tid="${id}"]:not(.search-match)`)
   const highlightCss = highlighted.length
     ? `${highlighted.join(', ')} { color: var(--accent-hover-token); background-color: var(--highlight-token-bg); }`
     : ''
+
+  function findButton(role: Role) {
+    return (
+      <button
+        type="button"
+        className="btn-icon-label"
+        onClick={() => findRole === role ? closeFind() : openFind(role)}
+        title="Find in page (Ctrl+F)"
+        aria-expanded={findRole === role}
+      >
+        <SearchIcon />
+        <span>Find</span>
+      </button>
+    )
+  }
+
+  function readingPane(role: Role, empty?: ReactNode) {
+    return (
+      <div className="pane-reading">
+        <div className="pane-content" tabIndex={0} onScroll={(e) => onReadingScroll(role, e.currentTarget.scrollTop)}>
+          <TokenView
+            paragraphs={paragraphs}
+            role={role}
+            empty={empty}
+            searchHighlights={findRole === role ? searchHighlights : undefined}
+            onHoverToken={setHoveredTokenId}
+            onClickToken={onClickToken}
+            onEditRequest={onEditRequest}
+          />
+        </div>
+        {findRole === role && (
+          <FindBar
+            searchQuery={searchQuery}
+            onSearchChange={(query) => {
+              setSearchQueries((previous) => ({ ...previous, [role]: query }))
+              setCurrentMatchIndex(0)
+            }}
+            matchCount={matches.length}
+            currentMatchIndex={matchIndex}
+            onNext={handleNextMatch}
+            onPrevious={handlePrevMatch}
+            onClose={closeFind}
+          />
+        )}
+      </div>
+    )
+  }
 
   return (
     <main className="workspace-splitter" ref={workspaceRef}>
@@ -182,17 +274,10 @@ export function Workspace({
         <div className="pane-container pane-cn" style={{ flexBasis: `calc((100% - 6px) * ${layout.top})` }}>
           <div className="pane-header">
             <span className="pane-title">Chinese Source</span>
+            {findButton('cn')}
           </div>
 
-          <div className="pane-content" onScroll={(e) => onReadingScroll('cn', e.currentTarget.scrollTop)}>
-            <TokenView
-              paragraphs={paragraphs}
-              role="cn"
-              onHoverToken={setHoveredTokenId}
-              onClickToken={onClickToken}
-              onEditRequest={onEditRequest}
-            />
-          </div>
+          {readingPane('cn')}
         </div>
 
         <Splitter direction="rows" minSize={MIN_ROW} onResize={(top) => resize({ top })} />
@@ -201,17 +286,10 @@ export function Workspace({
         <div className="pane-container pane-sv">
           <div className="pane-header">
             <span className="pane-title">Sino-Vietnamese (Hán Việt)</span>
+            {findButton('sv')}
           </div>
 
-          <div className="pane-content" onScroll={(e) => onReadingScroll('sv', e.currentTarget.scrollTop)}>
-            <TokenView
-              paragraphs={paragraphs}
-              role="sv"
-              onHoverToken={setHoveredTokenId}
-              onClickToken={onClickToken}
-              onEditRequest={onEditRequest}
-            />
-          </div>
+          {readingPane('sv')}
         </div>
       </section>
 
@@ -250,14 +328,7 @@ export function Workspace({
                   Greedy
                 </button>
               </div>
-              <button
-                className="btn-icon-label"
-                onClick={() => setIsFindBarOpen((prev) => !prev)}
-                title="Find in page (Ctrl+F)"
-              >
-                <SearchIcon />
-                <span>Find</span>
-              </button>
+              {findButton('vn')}
               {/* Phones have no Ctrl+V: this replaces the text once the empty page's buttons are gone. */}
               <button className="btn-sm" onClick={onPaste} title="Replace the text with the clipboard's">
                 Paste
@@ -268,45 +339,20 @@ export function Workspace({
             </div>
           </div>
 
-          <div className="pane-content relative-container" onScroll={(e) => onReadingScroll('vn', e.currentTarget.scrollTop)}>
-            <FindBar
-              isOpen={isFindBarOpen}
-              searchQuery={searchQuery}
-              onSearchChange={(q) => {
-                setSearchQuery(q)
-                setCurrentMatchIndex(0)
-              }}
-              matchCount={matchCount}
-              currentMatchIndex={currentMatchIndex}
-              onNext={handleNextMatch}
-              onPrevious={handlePrevMatch}
-              onClose={() => setIsFindBarOpen(false)}
-            />
-
-            <TokenView
-              paragraphs={paragraphs}
-              role="vn"
-              empty={
-                <div className="empty-actions">
-                  <p>Paste Chinese text or open a text file to start.</p>
-                  <div className="empty-buttons">
-                    <button className="btn btn-primary" onClick={onPaste}>
-                      Paste text
-                    </button>
-                    <button className="btn" onClick={onOpenFile}>
-                      Open file
-                    </button>
-                  </div>
-                  <p className="empty-shortcuts">or press Ctrl+V / Ctrl+O</p>
-                </div>
-              }
-              searchQuery={searchQuery}
-              currentMatchIndex={currentMatchIndex}
-              onHoverToken={setHoveredTokenId}
-              onClickToken={onClickToken}
-              onEditRequest={onEditRequest}
-            />
-          </div>
+          {readingPane('vn', (
+            <div className="empty-actions">
+              <p>Paste Chinese text or open a text file to start.</p>
+              <div className="empty-buttons">
+                <button className="btn btn-primary" onClick={onPaste}>
+                  Paste text
+                </button>
+                <button className="btn" onClick={onOpenFile}>
+                  Open file
+                </button>
+              </div>
+              <p className="empty-shortcuts">or press Ctrl+V / Ctrl+O</p>
+            </div>
+          ))}
 
           {/* Page navigation controls right under Vietnamese output */}
           <PageControls

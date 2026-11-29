@@ -12,7 +12,7 @@
   </property>
   <property name="minimumSize">
    <size>
-    <width>320</width>
+    <width>0</width>
     <height>36</height>
    </size>
   </property>
@@ -175,7 +175,7 @@ QPushButton#close:pressed {
         </font>
        </property>
        <property name="placeholderText">
-        <string>Find in document...</string>
+        <string>Find in page...</string>
        </property>
       </widget>
      </item>

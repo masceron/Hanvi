@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from '../icons/SvgIcons'
 
 interface FindBarProps {
-  isOpen: boolean
   searchQuery: string
   onSearchChange: (q: string) => void
   matchCount: number
@@ -13,7 +12,6 @@ interface FindBarProps {
 }
 
 export function FindBar({
-  isOpen,
   searchQuery,
   onSearchChange,
   matchCount,
@@ -25,27 +23,9 @@ export function FindBar({
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    if (isOpen) {
-      inputRef.current?.focus()
-      inputRef.current?.select()
-    }
-  }, [isOpen])
-
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (!isOpen) return
-      if (e.key === 'Escape') {
-        onClose()
-      } else if (e.key === 'Enter') {
-        if (e.shiftKey) onPrevious()
-        else onNext()
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, onClose, onNext, onPrevious])
-
-  if (!isOpen) return null
+    inputRef.current?.focus({ preventScroll: true })
+    inputRef.current?.select()
+  }, [])
 
   const matchText =
     searchQuery === ''
@@ -62,6 +42,13 @@ export function FindBar({
         placeholder="Find in page..."
         value={searchQuery}
         onChange={(e) => onSearchChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+          e.preventDefault()
+          e.stopPropagation()
+          if (e.shiftKey) onPrevious()
+          else onNext()
+        }}
       />
       <span className="matches-label">{matchText}</span>
       <button

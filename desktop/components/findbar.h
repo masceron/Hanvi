@@ -20,6 +20,7 @@ public:
     void set_matches_count(int current, int total) const;
 
     void focus_input() const;
+    void dismiss();
 
     void set_search_text(const QString &text) const;
 

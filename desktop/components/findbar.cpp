@@ -19,10 +19,7 @@ findbar::findbar(QWidget *parent) : QWidget(parent), ui(new Ui::findbar) {
         emit search_requested(ui->search_box->text());
     });
 
-    connect(ui->close, &QPushButton::clicked, this, [this] {
-        hide();
-        emit closed();
-    });
+    connect(ui->close, &QPushButton::clicked, this, &findbar::dismiss);
 
     set_matches_count(-1, 0);
 }
@@ -48,6 +45,11 @@ void findbar::focus_input() const {
     ui->search_box->selectAll();
 }
 
+void findbar::dismiss() {
+    hide();
+    emit closed();
+}
+
 void findbar::set_search_text(const QString &text) const {
     ui->search_box->setText(text);
     ui->search_box->selectAll();
@@ -61,8 +63,7 @@ bool findbar::eventFilter(QObject *watched, QEvent *event) {
     if (watched == ui->search_box && event->type() == QEvent::KeyPress) {
         const auto *ke = dynamic_cast<QKeyEvent *>(event);
         if (ke->key() == Qt::Key_Escape) {
-            hide();
-            emit closed();
+            dismiss();
             return true;
         }
         if (ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter) {

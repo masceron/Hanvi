@@ -1,12 +1,12 @@
 import { Fragment, memo, useRef, type ReactNode } from 'react'
 import type { Paragraph, Token } from '../core/types'
 import { editTarget, tokenOfSpan, type EditTarget, type Role } from './editTarget'
+import { hasSpaceBefore } from './pageSearch'
 
 interface TokenViewProps {
   paragraphs: Paragraph[]
   role: Role
-  searchQuery?: string
-  currentMatchIndex?: number
+  searchHighlights?: ReadonlyMap<Token, boolean>
   onHoverToken: (id: number | null) => void
   // token is null when the click missed every token.
   onClickToken: (
@@ -26,8 +26,7 @@ interface TokenViewProps {
 export const TokenView = memo(function TokenView({
   paragraphs,
   role,
-  searchQuery = '',
-  currentMatchIndex = -1,
+  searchHighlights,
   onHoverToken,
   onClickToken,
   onEditRequest,
@@ -39,9 +38,6 @@ export const TokenView = memo(function TokenView({
   if (paragraphs.length === 0) {
     return <div className="token-empty-state">{empty}</div>
   }
-
-  const query = searchQuery.trim().toLowerCase()
-  let matchCounter = 0
 
   function spanAt(target: EventTarget): HTMLElement | null {
     return (target as HTMLElement).closest<HTMLElement>('[data-tid]')
@@ -94,20 +90,10 @@ export const TokenView = memo(function TokenView({
             const text = token[role]
             if (!text) return null
 
-            const hasSpaceBefore = role === 'cn' ? token.cnSpace : role === 'sv' ? token.svSpace : token.vnSpace
-
-            // Search matching for Vietnamese view
-            let isMatch = false
-            let isCurrentMatch = false
-            if (role === 'vn' && query && text.toLowerCase().includes(query)) {
-              isMatch = true
-              isCurrentMatch = matchCounter === currentMatchIndex
-              matchCounter++
-            }
-
-            let classes = isCurrentMatch
+            const highlight = searchHighlights?.get(token)
+            let classes = highlight === true
               ? 'token search-match search-match-active'
-              : isMatch
+              : highlight === false
                 ? 'token search-match'
                 : 'token'
             // Marked in the Chinese pane too, where a word picked to be omitted still shows.
@@ -115,7 +101,7 @@ export const TokenView = memo(function TokenView({
 
             return (
               <Fragment key={tIdx}>
-                {hasSpaceBefore && ' '}
+                {hasSpaceBefore(token, role) && ' '}
                 <span className={classes} data-tid={token.id} data-t={tIdx}>
                   {text}
                 </span>

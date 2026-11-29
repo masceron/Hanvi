@@ -2,6 +2,7 @@
 
 #include <QMainWindow>
 #include <QFutureWatcher>
+#include <array>
 #include <memory>
 #include <vector>
 #include "app/appearance.h"
@@ -28,6 +29,7 @@ class QMenu;
 class QTabBar;
 class QPushButton;
 class findbar;
+class TokenCanvas;
 
 
 QT_BEGIN_NAMESPACE
@@ -165,9 +167,16 @@ private:
     bool handle_edge_resize(QEvent *event);
 #endif
 
-    findbar *find_bar = nullptr;
+    struct FindPane {
+        TokenCanvas *canvas = nullptr;
+        findbar *bar = nullptr;
+    };
+
+    std::array<FindPane, 3> find_panes{};
 
     void show_findbar() const;
 
-    void reposition_findbar() const;
+    [[nodiscard]] const FindPane &focused_find_pane() const;
+    [[nodiscard]] const FindPane *open_find_pane() const;
+    static void reposition_findbar(const FindPane &pane);
 };

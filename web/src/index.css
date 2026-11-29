@@ -472,8 +472,11 @@ body {
   user-select: text;
 }
 
-.relative-container {
+.pane-reading {
   position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
 }
 
 /* Scrollbar styling matching desktop */
@@ -631,6 +634,7 @@ body {
   position: absolute;
   top: 10px;
   right: 16px;
+  max-width: calc(100% - 24px);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -664,6 +668,7 @@ body {
   font-size: 13px;
   height: 24px;
   width: 160px;
+  min-width: 0;
   outline: none;
 }
 
@@ -675,6 +680,7 @@ body {
   font-size: 12px;
   color: var(--text-muted);
   min-width: 50px;
+  white-space: nowrap;
   text-align: center;
 }
 
@@ -685,6 +691,7 @@ body {
   color: var(--text-secondary);
   width: 24px;
   height: 24px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;

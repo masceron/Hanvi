@@ -335,18 +335,20 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     // init_style() already applied the initial stylesheet before MainWindow was constructed.
     apply_appearance(load_appearance(), false);
 
-    find_bar = new findbar(ui->vn_output->viewport());
-    find_bar->hide();
-    ui->vn_output->viewport()->installEventFilter(this);
-
-    connect(find_bar, &findbar::search_requested, ui->vn_output, &TokenCanvas::search);
-    connect(find_bar, &findbar::next_requested, ui->vn_output, &TokenCanvas::find_next);
-    connect(find_bar, &findbar::previous_requested, ui->vn_output, &TokenCanvas::find_previous);
-    connect(find_bar, &findbar::closed, this, [this] {
-        ui->vn_output->clear_search();
-        ui->vn_output->setFocus();
-    });
-    connect(ui->vn_output, &TokenCanvas::search_results_changed, find_bar, &findbar::set_matches_count);
+    // The Vietnamese pane is last so it can serve as the fallback when no pane has focus.
+    find_panes = {FindPane{ui->cn_input}, FindPane{ui->sv_output}, FindPane{ui->vn_output}};
+    for (auto &[canvas, bar]: find_panes) {
+        bar = new findbar(canvas->viewport());
+        bar->hide();
+        connect(bar, &findbar::search_requested, canvas, &TokenCanvas::search);
+        connect(bar, &findbar::next_requested, canvas, &TokenCanvas::find_next);
+        connect(bar, &findbar::previous_requested, canvas, &TokenCanvas::find_previous);
+        connect(bar, &findbar::closed, canvas, [canvas = canvas] {
+            canvas->clear_search();
+            canvas->setFocus();
+        });
+        connect(canvas, &TokenCanvas::search_results_changed, bar, &findbar::set_matches_count);
+    }
 
     connect(session, &DocumentSession::request_dict_popup, this, &MainWindow::on_request_dict_popup);
     connect(session, &DocumentSession::request_rule_popup, this, &MainWindow::on_request_rule_popup);
@@ -585,7 +587,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
 
     const auto *esc_key = new QShortcut(QKeySequence(Qt::Key_Escape), this);
     connect(esc_key, &QShortcut::activated, this, [this]() {
-        if (!QApplication::activeModalWidget() && session && session->active_token_id() != 0) {
+        if (QApplication::activeModalWidget()) return;
+        if (const auto *pane = open_find_pane()) {
+            pane->bar->dismiss();
+        } else if (session && session->active_token_id() != 0) {
             session->clear_active_token();
             session->clear_selection();
         }
@@ -962,8 +967,10 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
     }
 #endif
 
-    if (ui && ui->vn_output && obj == ui->vn_output->viewport() && event->type() == QEvent::Resize) {
-        reposition_findbar();
+    if (event->type() == QEvent::Resize) {
+        if (const auto *pane = open_find_pane(); pane && obj == pane->canvas->viewport()) {
+            reposition_findbar(*pane);
+        }
     }
 
     if (event->type() == QEvent::KeyPress) {
@@ -1007,18 +1014,16 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
                     return true;
                 }
             } else if (ke->key() == Qt::Key_F3) {
-                if (find_bar && !find_bar->search_text().isEmpty()) {
+                if (const auto *pane = open_find_pane(); pane && !pane->bar->search_text().isEmpty()) {
                     if (ke->modifiers().testFlag(Qt::ShiftModifier)) {
-                        ui->vn_output->find_previous();
+                        pane->canvas->find_previous();
                     } else {
-                        ui->vn_output->find_next();
+                        pane->canvas->find_next();
                     }
                     return true;
                 }
-            } else if (ke->key() == Qt::Key_Escape && find_bar && find_bar->isVisible()) {
-                find_bar->hide();
-                ui->vn_output->clear_search();
-                ui->vn_output->setFocus();
+            } else if (const auto *pane = ke->key() == Qt::Key_Escape ? open_find_pane() : nullptr; pane) {
+                pane->bar->dismiss();
                 return true;
             } else if (session && session->active_token_id() != 0) {
                 const QWidget *fw = QApplication::focusWidget();
@@ -1629,26 +1634,49 @@ void MainWindow::on_request_rule_popup(const Rule *rule) {
     popup->exec();
 }
 
-void MainWindow::reposition_findbar() const {
-    if (!find_bar || !ui || !ui->vn_output || !ui->vn_output->viewport()) return;
-    constexpr int margin_right = 16;
-    constexpr int margin_top = 10;
-    const int x = ui->vn_output->viewport()->width() - find_bar->width() - margin_right;
-    constexpr int y = margin_top;
-    find_bar->move(std::max(10, x), y);
-    find_bar->raise();
+const MainWindow::FindPane &MainWindow::focused_find_pane() const {
+    if (const auto *focused = QApplication::focusWidget()) {
+        for (const auto &pane: find_panes) {
+            if (pane.canvas && (pane.canvas == focused || pane.canvas->isAncestorOf(focused))) return pane;
+        }
+    }
+    return find_panes.back();
+}
+
+const MainWindow::FindPane *MainWindow::open_find_pane() const {
+    for (const auto &pane: find_panes) {
+        if (pane.bar && pane.bar->isVisible()) return &pane;
+    }
+    return nullptr;
+}
+
+void MainWindow::reposition_findbar(const FindPane &pane) {
+    constexpr int margin = 10;
+    const int available = pane.canvas->viewport()->width() - 2 * margin;
+    pane.bar->resize(std::clamp(available, 0, 380), pane.bar->height());
+    pane.bar->move(std::max(margin, available + margin - pane.bar->width()), margin);
+    pane.bar->raise();
 }
 
 void MainWindow::show_findbar() const {
-    if (!find_bar || !ui || !ui->vn_output) return;
-    if (const QString sel = ui->vn_output->selected_text().trimmed(); !sel.isEmpty() && !sel.contains(u'\n')) {
-        find_bar->set_search_text(sel);
+    const auto &pane = focused_find_pane();
+    if (!pane.bar) return;
+    if (const auto *focused = QApplication::focusWidget(); focused && pane.bar->isAncestorOf(focused)) {
+        pane.bar->focus_input();
+        return;
     }
-    reposition_findbar();
-    find_bar->show();
-    find_bar->raise();
-    find_bar->focus_input();
-    if (!find_bar->search_text().isEmpty()) {
-        ui->vn_output->search(find_bar->search_text());
+    if (const auto *other = open_find_pane(); other && other != &pane) {
+        other->bar->hide();
+        other->canvas->clear_search();
     }
+    const QString selected = pane.canvas->selected_text().trimmed();
+    const QString query = pane.bar->search_text();
+    if (!selected.isEmpty() && !selected.contains(u'\n') && selected != query) {
+        pane.bar->set_search_text(selected);
+    } else if (!pane.bar->isVisible() && !query.isEmpty()) {
+        pane.canvas->search(query);
+    }
+    reposition_findbar(pane);
+    pane.bar->show();
+    pane.bar->focus_input();
 }
