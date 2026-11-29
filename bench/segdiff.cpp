@@ -119,7 +119,7 @@ int main(int argc, char *argv[]) {
     };
     std::map<std::pair<std::string, std::string>, Pattern> patterns;
     std::ofstream regions(out_dir / "regions.tsv", std::ios::binary);
-    std::println(regions, "offset\tcontext\tgreedy\tfrequency");
+    regions << "offset\tcontext\tgreedy\tfrequency\n";
 
     size_t regions_count = 0, region_chars = 0, region_words = 0;
     size_t a = 0, b = 0;
@@ -163,16 +163,17 @@ int main(int argc, char *argv[]) {
             pattern.frequency_vn = cut(frequency, from_b, b, true);
             pattern.example = context8;
         }
-        std::println(regions, "{}\t{}\t{}\t{}", start, tsv_field(context8),
-                     tsv_field(cut(greedy, from_a, a, true)), tsv_field(cut(frequency, from_b, b, true)));
+        regions << start << '\t' << tsv_field(context8) << '\t'
+                << tsv_field(cut(greedy, from_a, a, true)) << '\t'
+                << tsv_field(cut(frequency, from_b, b, true)) << '\n';
     }
 
     if (dump) {
         for (const auto &[name, words]: {std::pair{"greedy", &greedy}, std::pair{"frequency", &frequency}}) {
             std::ofstream out(out_dir / std::format("{}_words.tsv", name), std::ios::binary);
             for (const Word &w: *words) {
-                std::println(out, "{}\t{}\t{}", w.offset, hanvi::to_utf8(w.token->cn),
-                             tsv_field(hanvi::to_utf8(w.token->vn)));
+                out << w.offset << '\t' << hanvi::to_utf8(w.token->cn) << '\t'
+                    << tsv_field(hanvi::to_utf8(w.token->vn)) << '\n';
             }
         }
     }
@@ -181,10 +182,10 @@ int main(int argc, char *argv[]) {
     for (const auto &entry: patterns) sorted.push_back(&entry);
     std::ranges::stable_sort(sorted, std::greater{}, [](const auto *e) { return e->second.count; });
     std::ofstream pattern_file(out_dir / "patterns.tsv", std::ios::binary);
-    std::println(pattern_file, "count\tgreedy\tfrequency\texample");
+    pattern_file << "count\tgreedy\tfrequency\texample\n";
     for (const auto *entry: sorted) {
-        std::println(pattern_file, "{}\t{}\t{}\t{}", entry->second.count, tsv_field(entry->second.greedy_vn),
-                     tsv_field(entry->second.frequency_vn), tsv_field(entry->second.example));
+        pattern_file << entry->second.count << '\t' << tsv_field(entry->second.greedy_vn) << '\t'
+                     << tsv_field(entry->second.frequency_vn) << '\t' << tsv_field(entry->second.example) << '\n';
     }
 
     size_t han_chars = 0;

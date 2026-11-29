@@ -272,6 +272,32 @@ namespace hanvi {
     }
 
     namespace {
+        Match shorten_greedy_phrase(const std::u16string_view text, const int pos, const Match match) {
+            const int conflict = is_optimal_phrase(text, pos, match.length);
+            if (conflict == -1) return match;
+
+            for (int length = conflict - pos; length > 0; --length) {
+                const auto key = text.substr(pos, length);
+                if (current_name_set_id != -1) {
+                    const auto name = name_set_dictionary.find_exact(key).name;
+                    if (!name.isNull()) return {.length = length, .priority = NAME, .translation = name};
+                }
+                const auto result = dictionary.find_exact(key);
+                if (!result.name.isNull()) return {.length = length, .priority = NAME, .translation = result.name};
+                if (!result.phrase.isNull()) return {.length = length, .priority = PHRASE, .translation = result.phrase};
+            }
+            return {};
+        }
+
+        int greedy_word_length(const std::u16string_view text, const int pos) {
+            if (current_name_set_id != -1) {
+                const Match name = name_set_dictionary.find(text, pos);
+                if (name.length > 0 && name.priority == NAME) return name.length;
+            }
+            const Match match = dictionary.find(text, pos);
+            return match.priority == PHRASE ? shorten_greedy_phrase(text, pos, match).length : match.length;
+        }
+
         // Frequency segmentation scores a cut by its words' weights (log probabilities), minus this
         // for each word. Each entry's translation was chosen for the whole of it, so a cut into more
         // words must be much likelier to win: measured on a novel, a smaller penalty split units
@@ -282,8 +308,8 @@ namespace hanvi {
 
         // The Frequency segmentation of one line at a time, computed backward: best_[p] is the best
         // score of the line from p on. So whatever the converter does at a position (a rule, a Latin
-        // run), the word it reads next is still the best from there. Ties go to the longer first
-        // word, as greedy matching would, which the dictionary's entries were made for.
+        // run), the word it reads next is still the best from there. Prefer the greedy boundary
+        // on a tie when it also has the best score, then the longest first word.
         class Segmenter {
         public:
             // The entry length to take at i, or 0 for a character no chosen entry starts at.
@@ -308,11 +334,15 @@ namespace hanvi {
                 for (size_t p = n; p-- > 0;) {
                     int64_t best = best_[p + 1] + (is_han_unit(line[p]) ? unseen - WORD_PENALTY : 0);
                     int chosen = 0;
-                    // Shortest first, so >= hands ties to the longer word.
+                    int greedy = -1;
                     const auto consider = [&](const int length, const int64_t score) {
-                        if (const int64_t total = score + best_[p + length]; total >= best) {
+                        const int64_t total = score + best_[p + length];
+                        if (total > best) {
                             best = total;
                             chosen = length;
+                        } else if (total == best && length != chosen) {
+                            if (greedy == -1) greedy = greedy_word_length(line, static_cast<int>(p));
+                            if (length == greedy || (chosen != greedy && length > chosen)) chosen = length;
                         }
                     };
                     dictionary.for_each_match(line, p, [&](const int length, const TrieNode &node) {
@@ -599,35 +629,11 @@ namespace hanvi {
             }
 
             if (length > 0 && priority == PHRASE) {
-                if (int conflict_start = planned ? -1 : is_optimal_phrase(input, static_cast<int>(i), length);
-                    conflict_start != -1) {
-                    int max_allowed_len = conflict_start - static_cast<int>(i);
-
-                    length = 0;
-                    translation = {};
-
-                    for (int try_len = max_allowed_len; try_len >= 1; --try_len) {
-                        const auto try_string = input.substr(i, try_len);
-                        if (current_name_set_id != -1) {
-                            if (const auto res_set = name_set_dictionary.find_exact(try_string); !res_set.name.
-                                isNull()) {
-                                length = try_len;
-                                translation = res_set.name;
-                                break;
-                            }
-                        }
-                        const auto res = dictionary.find_exact(try_string);
-                        if (!res.name.isNull()) {
-                            length = try_len;
-                            translation = res.name;
-                            break;
-                        }
-                        if (const auto phrase = res.phrase; !phrase.isNull()) {
-                            length = try_len;
-                            translation = phrase;
-                            break;
-                        }
-                    }
+                if (!planned) {
+                    const Match match = shorten_greedy_phrase(input, static_cast<int>(i),
+                                                             {.length = length, .translation = translation});
+                    length = match.length;
+                    translation = match.translation;
                 }
 
                 if (length == 0) {
@@ -954,35 +960,11 @@ namespace hanvi {
             }
 
             if (length > 0 && priority == PHRASE) {
-                if (int conflict_start = planned ? -1 : is_optimal_phrase(input, static_cast<int>(i), length);
-                    conflict_start != -1) {
-                    int max_allowed_len = conflict_start - static_cast<int>(i);
-
-                    length = 0;
-                    translation = {};
-
-                    for (int try_len = max_allowed_len; try_len >= 1; --try_len) {
-                        const auto try_string = input.substr(i, try_len);
-                        if (current_name_set_id != -1) {
-                            if (const auto res_set = name_set_dictionary.find_exact(try_string); !res_set.name.
-                                isNull()) {
-                                length = try_len;
-                                translation = res_set.name;
-                                break;
-                            }
-                        }
-                        const auto res = dictionary.find_exact(try_string);
-                        if (!res.name.isNull()) {
-                            length = try_len;
-                            translation = res.name;
-                            break;
-                        }
-                        if (const auto phrase = res.phrase; !phrase.isNull()) {
-                            length = try_len;
-                            translation = phrase;
-                            break;
-                        }
-                    }
+                if (!planned) {
+                    const Match match = shorten_greedy_phrase(input, static_cast<int>(i),
+                                                             {.length = length, .translation = translation});
+                    length = match.length;
+                    translation = match.translation;
                 }
 
                 if (length == 0) {

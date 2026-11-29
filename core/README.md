@@ -323,7 +323,7 @@ bool is_lower  = hanvi::is_lower_char16(u'â'); // Returns true
 How a line is cut into dictionary entries before translating:
 
 - **Greedy**: the longest entry from the left, with a one-word lookahead for names and longer overlapping entries.
-- **Frequency** (default): the likeliest cut of the whole line. Each entry scores its segment weight, minus a fixed penalty per word, so fewer and longer entries win unless the word frequencies say otherwise: an entry's translation was chosen for the whole of it. Name set entries always win. Ties go the greedy way.
+- **Frequency** (default): the likeliest cut of the whole line. Each entry scores its segment weight, minus a fixed penalty per word, so fewer and longer entries win unless the word frequencies say otherwise: an entry's translation was chosen for the whole of it. Name set entries always win. When cuts tie, the planner prefers the boundary Greedy would pick, including its lookahead for names. If that boundary scores lower, the longest tied entry wins.
 
 ```cpp
 // Frequency is the default when the dictionary has segment_weights; switch to Greedy if needed:
