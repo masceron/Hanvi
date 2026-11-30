@@ -1472,6 +1472,19 @@ body {
   border: 1px solid var(--chip-border);
 }
 
+.dict-sv-edit {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.dict-sv-edit .dict-input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
 .dict-sv-label {
   font-size: 10.5px;
   text-transform: uppercase;

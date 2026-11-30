@@ -55,7 +55,7 @@ export interface Entry {
 export interface HistoryAction {
   id: number
   time: number // Unix seconds
-  kind: 'name' | 'phrase' | 'variant'
+  kind: 'name' | 'phrase' | 'variant' | 'svReading'
   setId: number
   original: string
   before: string | null
@@ -68,11 +68,13 @@ export interface HistoryAction {
   changedBy: number
 }
 
-export type UndoState = 'undoable' | 'undone' | 'changedLater' | 'changedOutside' | 'nameSetDeleted'
+export type UndoState = 'undoable' | 'undone' | 'changedLater' | 'changedOutside' | 'nameSetDeleted' | 'writeFailed'
 
 // What the dictionary popup shows for a key.
 export interface Lookup {
   svReading: string
+  // Present only for a single Chinese character, and empty when its reading is missing.
+  svCharacterReading?: string
   name: string | null
   // Whether `name` comes from the active nameset rather than the global names.
   nameFromNameSet: boolean

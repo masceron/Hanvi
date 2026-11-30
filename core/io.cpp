@@ -3,6 +3,7 @@
 #include "dict.h"
 #include "history.h"
 #include "unicode_utils.h"
+#include <mutex>
 
 namespace hanvi {
     std::vector<std::u16string_view> paginate(const std::u16string_view input_text, const int min_length) {
@@ -63,8 +64,8 @@ namespace hanvi {
         }
     }
 
-    // Makes the key hold exactly `value` (nullopt: absent), in memory and in the database.
-    static void restore(const HistoryKind kind, const int set_id, const std::u16string_view key,
+    // Makes the key hold exactly `value` (nullopt: absent). The reading cache is updated after commit.
+    static bool restore(const HistoryKind kind, const int set_id, const std::u16string_view key,
                         const std::optional<std::u16string> &value) {
         switch (kind) {
             case HistoryKind::Name:
@@ -100,7 +101,10 @@ namespace hanvi {
                     remove_variant(key);
                 }
                 break;
+            case HistoryKind::SvReading:
+                return db_set_sv_reading(key, value);
         }
+        return true;
     }
 
     void io_insert(const int id, const std::u16string_view key, const std::u16string_view value,
@@ -139,6 +143,16 @@ namespace hanvi {
         db_remove_meaning(key, value);
     }
 
+    bool io_set_sv_reading(const std::u16string_view key, const std::u16string_view value) {
+        if (!is_single_chinese_character(key) || value.empty() ||
+            value.find_first_of(u" \t\r\n", 0) != std::u16string_view::npos) return false;
+        const std::unique_lock lock(sv_readings_mutex);
+        HistoryRecord record(HistoryKind::SvReading, -1, key);
+        if (!record.active() || !db_set_sv_reading(key, value) || !record.commit()) return false;
+        sv_readings.insert_or_assign(utf16_code_point_at(key, 0), std::u16string(value));
+        return true;
+    }
+
     void io_insert_variant(const std::u16string_view original, const std::u16string_view canonical) {
         if (original.empty() || canonical.empty()) return;
         HistoryRecord record(HistoryKind::Variant, -1, original);
@@ -152,15 +166,28 @@ namespace hanvi {
     }
 
     UndoState io_undo(const int id) {
+        const std::unique_lock lock(sv_readings_mutex);
         const auto action = history_get(id);
         if (!action) return UndoState::ChangedOutside;
         if (action->state != UndoState::Undoable) return action->state;
 
         sqlite3 *db = get_db_handle();
-        sqlite3_exec(db, "SAVEPOINT history_undo", nullptr, nullptr, nullptr);
-        restore(action->kind, action->set_id, action->original, action->before);
-        history_mark_undone(id);
-        sqlite3_exec(db, "RELEASE history_undo", nullptr, nullptr, nullptr);
+        if (sqlite3_exec(db, "SAVEPOINT history_undo", nullptr, nullptr, nullptr) != SQLITE_OK) {
+            return UndoState::WriteFailed;
+        }
+        if (!restore(action->kind, action->set_id, action->original, action->before) ||
+            !history_mark_undone(id) || sqlite3_exec(db, "RELEASE history_undo", nullptr, nullptr, nullptr) != SQLITE_OK) {
+            sqlite3_exec(db, "ROLLBACK TO history_undo; RELEASE history_undo", nullptr, nullptr, nullptr);
+            return UndoState::WriteFailed;
+        }
+        if (action->kind == HistoryKind::SvReading) {
+            const auto cp = utf16_code_point_at(action->original, 0);
+            if (action->before) {
+                sv_readings.insert_or_assign(cp, *action->before);
+            } else {
+                sv_readings.erase(cp);
+            }
+        }
         return UndoState::Undoable;
     }
 

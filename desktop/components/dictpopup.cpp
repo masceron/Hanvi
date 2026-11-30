@@ -6,6 +6,8 @@
 #include "../core/io.h"
 #include "../core/dict.h"
 #include "../core/unicode_utils.h"
+#include <QInputDialog>
+#include <QMessageBox>
 
 
 DictPopup::DictPopup(QWidget *parent) : QDialog(parent), ui(new Ui::DictPopup) {
@@ -14,9 +16,8 @@ DictPopup::DictPopup(QWidget *parent) : QDialog(parent), ui(new Ui::DictPopup) {
     setWindowFlags(Qt::Dialog | Qt::WindowTitleHint | Qt::CustomizeWindowHint);
     setWindowTitle("Change name/phrase");
 
-    connect(ui->close_popup, &QPushButton::clicked, this, [this] {
-        close_popup();
-    });
+    connect(ui->close_popup, &QPushButton::clicked, this, &DictPopup::reject);
+    connect(ui->edit_sv_reading, &QPushButton::clicked, this, &DictPopup::edit_sv_reading);
 
     connect(ui->delete_name, &QPushButton::clicked, this, [this] {
         if (only_here()) {
@@ -177,7 +178,7 @@ void DictPopup::update_only_here() const {
             ? "Open this on a single word to change only that occurrence"
             : picked
                   ? QString("Picked here: %1").arg(*picked)
-                  : "Edits pick this occurrence's translation, leaving the dictionary alone");
+                  : "Name and phrase edits pick this occurrence's translation");
 
     ui->use_current_nameset->setEnabled(!on && current_name_set_id != -1);
     ui->list_phrases->setDragEnabled(!on && !phrase_chip_delegate->editing());
@@ -279,55 +280,7 @@ QString DictPopup::capitalize(const QString &text, const int mode) {
 
 void DictPopup::load_data(const QString &selected_chinese_text) const {
     ui->original->setText(selected_chinese_text);
-    QString sv_reading;
-    int idx = 0;
-    while (idx < selected_chinese_text.length()) {
-        const QChar ch = selected_chinese_text[idx];
-        const bool is_surrogate = ch.isHighSurrogate() && idx + 1 < selected_chinese_text.length() &&
-                                  selected_chinese_text[idx + 1].isLowSurrogate();
-        const int char_len = is_surrogate ? 2 : 1;
-        const char32_t cp = is_surrogate
-                                ? QChar::surrogateToUcs4(ch, selected_chinese_text[idx + 1])
-                                : static_cast<char32_t>(ch.unicode());
-
-        bool found_sv = false;
-        if (auto it = sv_readings.find(cp); it != sv_readings.end()) {
-            sv_reading.append(QString::fromUtf16(it->second.data(), static_cast<qsizetype>(it->second.size())));
-            found_sv = true;
-        } else if (auto vit = variants.find(cp); vit != variants.end()) {
-            const char32_t canon_cp = hanvi::utf16_code_point_at(vit->second, 0);
-            if (auto it2 = sv_readings.find(canon_cp); it2 != sv_readings.end()) {
-                sv_reading.append(QString::fromUtf16(it2->second.data(), static_cast<qsizetype>(it2->second.size())));
-                found_sv = true;
-            }
-        }
-        if (!found_sv) {
-            sv_reading.append(selected_chinese_text.sliced(idx, char_len));
-        }
-
-        idx += char_len;
-
-        if (idx < selected_chinese_text.length()) {
-            const bool next_is_surrogate = selected_chinese_text[idx].isHighSurrogate() && idx + 1 <
-                                           selected_chinese_text.length() && selected_chinese_text[idx + 1].
-                                           isLowSurrogate();
-            if (is_surrogate && !found_sv && next_is_surrogate) {
-                const char32_t next_cp = QChar::surrogateToUcs4(selected_chinese_text[idx],
-                                                                selected_chinese_text[idx + 1]);
-                const bool next_has_sv = sv_readings.contains(next_cp) ||
-                                         (variants.contains(next_cp) && sv_readings.contains(
-                                              hanvi::utf16_code_point_at(variants.at(next_cp), 0)));
-                if (!next_has_sv) {
-                    continue;
-                }
-            }
-            sv_reading.append(" ");
-        }
-    }
-    if (!sv_reading.isEmpty() && sv_reading.endsWith(' ')) {
-        sv_reading.resize(sv_reading.size() - 1);
-    }
-    ui->sv_reading->setText(sv_reading);
+    update_sv_reading();
 
     bool set_name_found = false;
 
@@ -357,7 +310,40 @@ void DictPopup::load_data(const QString &selected_chinese_text) const {
     }
 }
 
-void DictPopup::close_popup() {
+void DictPopup::update_sv_reading() const {
+    const QString original = ui->original->text();
+    const auto key = q_to_u16(original);
+    ui->sv_reading->setText(to_qstring(hanvi::sv_reading_text(key)));
+    const bool editable = hanvi::is_single_chinese_character(key);
+    ui->edit_sv_reading->setVisible(editable);
+    if (editable) {
+        const auto reading = hanvi::sv_character_reading(hanvi::utf16_code_point_at(key, 0));
+        ui->edit_sv_reading->setText(reading.empty() ? tr("Add reading…") : tr("Edit reading…"));
+    }
+}
+
+void DictPopup::edit_sv_reading() {
+    const QString original = ui->original->text();
+    const auto key = q_to_u16(original);
+    const auto current = to_qstring(hanvi::sv_character_reading(hanvi::utf16_code_point_at(key, 0)));
+    bool ok = false;
+    const QString reading = QInputDialog::getText(this, tr("Sino-Vietnamese Reading"),
+                                                 tr("Dictionary reading for %1").arg(original),
+                                                 QLineEdit::Normal, current, &ok).trimmed();
+    if (!ok || reading.isEmpty() || reading == current) return;
+    if (q_to_u16(reading).find_first_of(u" \t\r\n") != std::u16string_view::npos) {
+        QMessageBox::warning(this, tr("Sino-Vietnamese Reading"), tr("Enter one syllable without spaces."));
+        return;
+    }
+    if (!hanvi::io_set_sv_reading(key, q_to_u16(reading))) {
+        QMessageBox::warning(this, tr("Sino-Vietnamese Reading"), tr("Could not save the reading."));
+        return;
+    }
+    changed = true;
+    update_sv_reading();
+}
+
+void DictPopup::reject() {
     if (changed) accept();
-    else close();
+    else QDialog::reject();
 }

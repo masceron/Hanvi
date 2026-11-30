@@ -12,7 +12,9 @@ namespace hanvi {
     static std::optional<std::u16string> stored_value(sqlite3 *db, const HistoryKind kind, const int set_id,
                                                       const std::u16string_view original) {
         const char *sql = "SELECT canonical FROM variants WHERE original = ?1";
-        if (kind == HistoryKind::Phrase) {
+        if (kind == HistoryKind::SvReading) {
+            sql = "SELECT translated FROM sv_readings WHERE original = ?1";
+        } else if (kind == HistoryKind::Phrase) {
             sql = "SELECT translated FROM phrases WHERE original = ?1";
         } else if (kind == HistoryKind::Name) {
             sql = set_id == -1
@@ -142,13 +144,12 @@ namespace hanvi {
         return action;
     }
 
-    void history_mark_undone(const int id) {
+    bool history_mark_undone(const int id) {
         sqlite3 *db = get_db_handle();
-        if (!db) return;
+        if (!db) return false;
 
         const SqliteStmt q(db, "UPDATE history SET undone = 1 WHERE id = ?");
-        q.bind_int(1, id);
-        q.exec();
+        return q.bind_int(1, id) && q.exec() == SQLITE_DONE;
     }
 
     void history_clear() {
@@ -170,27 +171,39 @@ namespace hanvi {
 
     HistoryRecord::HistoryRecord(const HistoryKind kind, const int set_id, const std::u16string_view original)
         : db_(get_db_handle()), kind_(kind), set_id_(set_id), original_(original) {
-        if (!db_) return;
-        sqlite3_exec(db_, "SAVEPOINT history_record", nullptr, nullptr, nullptr);
+        if (!db_ || sqlite3_exec(db_, "SAVEPOINT history_record", nullptr, nullptr, nullptr) != SQLITE_OK) {
+            db_ = nullptr;
+            return;
+        }
         before_ = stored_value(db_, kind_, set_id_, original_);
     }
 
     HistoryRecord::~HistoryRecord() {
-        if (!db_) return;
-        if (const auto after = stored_value(db_, kind_, set_id_, original_); after != before_) {
-            const SqliteStmt insert(db_, "INSERT INTO history (time, kind, set_id, original, before, after) "
-                              "VALUES (unixepoch(), ?, ?, ?, ?, ?)");
-            insert.bind_int(1, static_cast<int>(kind_));
-            insert.bind_int(2, set_id_);
-            insert.bind_text16(3, original_);
-            if (before_) insert.bind_text16(4, *before_);
-            if (after) insert.bind_text16(5, *after);
-            insert.exec();
+        if (db_) commit();
+    }
 
-            const SqliteStmt trim(db_, "DELETE FROM history WHERE id <= (SELECT MAX(id) FROM history) - ?");
-            trim.bind_int(1, HISTORY_LIMIT);
-            trim.exec();
+    bool HistoryRecord::commit() {
+        if (!db_) return false;
+        sqlite3 *db = db_;
+        db_ = nullptr;
+        bool recorded = true;
+        if (const auto after = stored_value(db, kind_, set_id_, original_); after != before_) {
+            const SqliteStmt insert(db, "INSERT INTO history (time, kind, set_id, original, before, after) "
+                              "VALUES (unixepoch(), ?, ?, ?, ?, ?)");
+            recorded = insert.bind_int(1, static_cast<int>(kind_)) && insert.bind_int(2, set_id_) &&
+                       insert.bind_text16(3, original_) && (!before_ || insert.bind_text16(4, *before_)) &&
+                       (!after || insert.bind_text16(5, *after)) && insert.exec() == SQLITE_DONE;
+
+            if (recorded) {
+                const SqliteStmt trim(db, "DELETE FROM history WHERE id <= (SELECT MAX(id) FROM history) - ?");
+                trim.bind_int(1, HISTORY_LIMIT);
+                trim.exec();
+            }
         }
-        sqlite3_exec(db_, "RELEASE history_record", nullptr, nullptr, nullptr);
+        if (recorded && sqlite3_exec(db, "RELEASE history_record", nullptr, nullptr, nullptr) == SQLITE_OK) {
+            return true;
+        }
+        sqlite3_exec(db, "ROLLBACK TO history_record; RELEASE history_record", nullptr, nullptr, nullptr);
+        return false;
     }
 } // namespace hanvi

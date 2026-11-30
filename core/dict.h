@@ -4,11 +4,14 @@
 #include <vector>
 #include <string>
 #include <functional>
+#include <shared_mutex>
+#include <string_view>
 #include <sqlite3.h>
 #include "structures.h"
 
 namespace hanvi {
     inline std::unordered_map<char32_t, std::u16string> sv_readings;
+    inline std::shared_mutex sv_readings_mutex;
     inline std::unordered_map<char32_t, std::u16string> variants;
     inline std::unordered_map<char16_t, char16_t> punctuations;
     inline Dictionary dictionary;
@@ -28,6 +31,10 @@ namespace hanvi {
     bool export_db(const std::string &path);
 
     int db_change_count();
+
+    // For display in the dictionary popup. Unknown characters keep their source text.
+    std::u16string sv_reading_text(std::u16string_view text);
+    std::u16string sv_character_reading(char32_t cp);
 
     // Whether the file is an intact SQLite database with the tables a dictionary needs.
     bool is_dictionary_db(const std::string &path);

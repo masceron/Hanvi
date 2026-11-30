@@ -88,6 +88,11 @@ namespace hanvi {
                (cp >= 0x31350 && cp <= 0x323AF); // Extension H
     }
 
+    inline bool is_single_chinese_character(const std::u16string_view text) noexcept {
+        const char32_t cp = utf16_code_point_at(text, 0);
+        return is_chinese_char(cp) && text.size() == (cp > 0xFFFF ? 2u : 1u);
+    }
+
     /**
      * For counting characters by UTF-16 unit: true for a BMP ideograph and for any high surrogate (the
      * first unit of a character beyond the BMP, which is nearly always an ideograph in Chinese text).

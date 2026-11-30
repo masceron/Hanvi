@@ -131,6 +131,7 @@ namespace hanvi {
     }
 
     static void load_sv_readings(sqlite3 *db) {
+        std::unique_lock lock(sv_readings_mutex);
         const SqliteStmt stmt(db, "SELECT original, translated FROM sv_readings");
         while (stmt.step()) {
             auto orig = stmt.column_text16(0);
@@ -148,6 +149,40 @@ namespace hanvi {
                 }
             }
         }
+    }
+
+    static std::u16string_view find_sv_reading(const char32_t cp) {
+        if (const auto it = sv_readings.find(cp); it != sv_readings.end()) return it->second;
+        if (const auto variant = variants.find(cp); variant != variants.end()) {
+            if (const auto it = sv_readings.find(utf16_code_point_at(variant->second, 0)); it != sv_readings.end()) {
+                return it->second;
+            }
+        }
+        return {};
+    }
+
+    std::u16string sv_character_reading(const char32_t cp) {
+        const std::shared_lock lock(sv_readings_mutex);
+        return std::u16string(find_sv_reading(cp));
+    }
+
+    std::u16string sv_reading_text(const std::u16string_view text) {
+        const std::shared_lock lock(sv_readings_mutex);
+        std::u16string reading;
+        for (size_t idx = 0; idx < text.size();) {
+            const char32_t cp = utf16_code_point_at(text, idx);
+            const size_t length = cp > 0xFFFF ? 2 : 1;
+            const auto sv = find_sv_reading(cp);
+            reading += sv.empty() ? text.substr(idx, length) : sv;
+            idx += length;
+
+            if (idx == text.size()) break;
+            const char32_t next_cp = utf16_code_point_at(text, idx);
+            // Keep runs of unknown supplementary characters (such as emoji) together.
+            if (length == 2 && sv.empty() && next_cp > 0xFFFF && find_sv_reading(next_cp).empty()) continue;
+            reading += u' ';
+        }
+        return reading;
     }
 
     static void load_punctuations(sqlite3 *db) {
@@ -291,7 +326,10 @@ namespace hanvi {
     }
 
     void reload_dict(const std::function<void()> &on_finished) {
-        sv_readings.clear();
+        {
+            std::unique_lock lock(sv_readings_mutex);
+            sv_readings.clear();
+        }
         variants.clear();
         punctuations.clear();
         dictionary = Dictionary();

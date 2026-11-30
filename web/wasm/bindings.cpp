@@ -188,43 +188,14 @@ namespace {
         return text.isNull() ? val::null() : val(text.str());
     }
 
-    // Hán Việt reading of arbitrary text, one syllable per character, falling back to a character's
-    // canonical variant and then to the character itself (as the desktop dictionary popup does).
-    std::u16string sv_reading_of(const std::u16string_view text) {
-        const auto reading_of = [](const char32_t cp) -> const std::u16string * {
-            if (const auto it = sv_readings.find(cp); it != sv_readings.end()) return &it->second;
-            if (const auto vit = variants.find(cp); vit != variants.end()) {
-                if (const auto it = sv_readings.find(hanvi::utf16_code_point_at(vit->second, 0));
-                    it != sv_readings.end())
-                    return &it->second;
-            }
-            return nullptr;
-        };
-
-        std::u16string reading;
-        size_t idx = 0;
-        while (idx < text.size()) {
-            const char32_t cp = hanvi::utf16_code_point_at(text, idx);
-            const size_t char_len = cp > 0xFFFF ? 2 : 1;
-            const std::u16string *sv = reading_of(cp);
-            reading += sv ? std::u16string_view(*sv) : text.substr(idx, char_len);
-            idx += char_len;
-
-            if (idx < text.size()) {
-                // Runs of unknown astral characters (e.g. emoji) stay together.
-                const char32_t next_cp = hanvi::utf16_code_point_at(text, idx);
-                if (char_len == 2 && !sv && next_cp > 0xFFFF && !reading_of(next_cp)) continue;
-                reading += u' ';
-            }
-        }
-        return reading;
-    }
-
     // Everything the dictionary popup shows for a key: its reading, its name (from the active
     // nameset when it has one, else the global one) and its phrase meanings in order.
     val lookup(const std::u16string &key) {
         val result = val::object();
-        result.set("svReading", sv_reading_of(key));
+        result.set("svReading", hanvi::sv_reading_text(key));
+        if (hanvi::is_single_chinese_character(key)) {
+            result.set("svCharacterReading", hanvi::sv_character_reading(hanvi::utf16_code_point_at(key, 0)));
+        }
 
         const ExactResult global = dictionary.find_exact(key);
         ArenaText name = global.name;
@@ -250,6 +221,10 @@ namespace {
 
     void insert_entry(const int set_id, const std::u16string &key, const std::u16string &value, const int priority) {
         io_insert(set_id, key, value, static_cast<Priority>(priority));
+    }
+
+    bool set_sv_reading(const std::u16string &key, const std::u16string &value) {
+        return hanvi::io_set_sv_reading(key, value);
     }
 
     void remove_entry(const int set_id, const std::u16string &key, const int priority) {
@@ -323,6 +298,7 @@ namespace {
             case HistoryKind::Name: return "name";
             case HistoryKind::Phrase: return "phrase";
             case HistoryKind::Variant: return "variant";
+            case HistoryKind::SvReading: return "svReading";
         }
         return "";
     }
@@ -346,6 +322,7 @@ namespace {
             case UndoState::ChangedLater: return "changedLater";
             case UndoState::ChangedOutside: return "changedOutside";
             case UndoState::NameSetDeleted: return "nameSetDeleted";
+            case UndoState::WriteFailed: return "writeFailed";
         }
         return "";
     }
@@ -407,6 +384,7 @@ EMSCRIPTEN_BINDINGS (hanvi) {
 
     // Dictionary editing; priority is core's Priority (1 = phrase, 2 = name) and set id -1 is the global dictionary.
     emscripten::function("lookup", &lookup);
+    emscripten::function("setSvReading", &set_sv_reading);
     emscripten::function("insertEntry", &insert_entry);
     emscripten::function("removeEntry", &remove_entry);
     emscripten::function("removeMeaning", &remove_meaning);

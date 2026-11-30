@@ -19,6 +19,7 @@ class DictPopup : public QDialog {
 
 public:
     explicit DictPopup(QWidget *parent = nullptr);
+    void reject() override;
 
     void load_data(const QString &selected_chinese_text) const;
 
@@ -40,7 +41,8 @@ private:
 
     std::optional<QString> picked;
 
-    void close_popup();
+    void edit_sv_reading();
+    void update_sv_reading() const;
 
     bool changed = false;
 

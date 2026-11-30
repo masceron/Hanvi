@@ -69,6 +69,11 @@ export function DictPopup({ text, token, picked: initialPick = null, activeNameS
     changedRef.current = changed
   }, [changed])
 
+  const [svDraft, setSvDraft] = useState<string | null>(null)
+  const [svError, setSvError] = useState(false)
+  const [savingSv, setSavingSv] = useState(false)
+  const pendingSvSave = useRef<Promise<void> | null>(null)
+
   const [storedName, setStoredName] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [useNameSet, setUseNameSet] = useState(false)
@@ -105,6 +110,32 @@ export function DictPopup({ text, token, picked: initialPick = null, activeNameS
 
   const nameTarget = useNameSet && activeNameSet ? activeNameSet.id : GLOBAL
   const trimmedName = name.trim()
+  const currentSv = entry?.svCharacterReading
+  const trimmedSv = svDraft?.trim()
+  const validSv = Boolean(trimmedSv) && !/[ \t\r\n]/.test(trimmedSv ?? '')
+
+  function saveSvReading() {
+    if (currentSv === undefined || !trimmedSv || !validSv || trimmedSv === currentSv || pendingSvSave.current) return
+    setSavingSv(true)
+    setSvError(false)
+    pendingSvSave.current = core
+      .setSvReading(text, trimmedSv)
+      .then((saved) => {
+        if (!saved) {
+          setSvError(true)
+          return
+        }
+        changedRef.current = true
+        setChanged(true)
+        setEntry((previous) => previous && { ...previous, svReading: trimmedSv, svCharacterReading: trimmedSv })
+        setSvDraft(null)
+      })
+      .catch(() => setSvError(true))
+      .finally(() => {
+        pendingSvSave.current = null
+        setSavingSv(false)
+      })
+  }
 
   function pick(vn: string | null) {
     if (!token || !onOverride) return
@@ -207,7 +238,10 @@ export function DictPopup({ text, token, picked: initialPick = null, activeNameS
     <Modal
       title="Change name / phrase"
       className="dict-popup"
-      onClose={() => onClose(changedRef.current)}
+      onClose={async () => {
+        await pendingSvSave.current
+        onClose(changedRef.current)
+      }}
       footer={(close) => (
         <button className="btn close-popup-btn" onClick={close}>
           Close
@@ -219,15 +253,54 @@ export function DictPopup({ text, token, picked: initialPick = null, activeNameS
           <div className="dict-original">{text}</div>
           <div className="dict-sv-pill">
             <span className="dict-sv-label">Sino-Vietnamese</span>
-            <span className="dict-sv-text">{entry?.svReading ?? '…'}</span>
+            <span className="dict-sv-text">{currentSv === '' ? 'No reading' : (entry?.svReading ?? '…')}</span>
           </div>
+          {currentSv !== undefined && svDraft === null && (
+            <button className="btn" title="Save the reading in the dictionary" onClick={() => setSvDraft(currentSv)}>
+              {currentSv ? 'Edit reading…' : 'Add reading…'}
+            </button>
+          )}
+          {svDraft !== null && (
+            <form
+              className="dict-sv-edit"
+              onSubmit={(e) => {
+                e.preventDefault()
+                saveSvReading()
+              }}
+            >
+              <input
+                className="dict-input"
+                aria-label="Sino-Vietnamese dictionary reading"
+                value={svDraft}
+                disabled={savingSv}
+                onChange={(e) => setSvDraft(e.target.value)}
+                autoFocus
+              />
+              <button className="btn btn-primary" disabled={savingSv || !validSv || trimmedSv === currentSv}>
+                Save reading
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={savingSv}
+                onClick={() => {
+                  setSvDraft(null)
+                  setSvError(false)
+                }}
+              >
+                Cancel
+              </button>
+            </form>
+          )}
+          {trimmedSv && !validSv && <div role="status">Enter one syllable without spaces.</div>}
+          {svError && <div role="alert">Could not save the reading.</div>}
         </div>
 
         <label
           className={`nameset-toggle only-here-toggle ${canPick ? '' : 'disabled'}`}
           title={
             canPick
-              ? 'Edits pick the translation of this occurrence only, leaving the dictionary alone'
+              ? 'Name and phrase edits pick the translation of this occurrence only'
               : 'Open the popup on a single word to change only that occurrence'
           }
         >

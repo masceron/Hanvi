@@ -431,6 +431,7 @@ namespace hanvi {
     std::shared_ptr<AlignedDocument> convert(const std::u16string_view input,
                                              const std::function<void(int)> &progress_callback,
                                              const OverrideSet &overrides) {
+        const std::shared_lock lock(sv_readings_mutex);
         auto doc = std::make_shared<AlignedDocument>();
         doc->paragraphs.emplace_back();
 
@@ -614,6 +615,7 @@ namespace hanvi {
 
     std::u16string convert_plain(const std::u16string_view input, const std::function<void(int)> &progress_callback,
                                  const OverrideSet &overrides) {
+        const std::shared_lock lock(sv_readings_mutex);
         bool cap_next = true;
         bool in_quote = false;
         bool in_single_quote = false;

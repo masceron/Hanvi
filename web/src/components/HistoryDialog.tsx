@@ -17,6 +17,7 @@ function shown(value: string | null) {
 function where(action: HistoryAction, nameSets: NameSet[]) {
   if (action.kind === 'phrase') return 'Phrase'
   if (action.kind === 'variant') return 'Variant'
+  if (action.kind === 'svReading') return 'Sino-Vietnamese'
   if (action.setId === -1) return 'Name'
   const set = nameSets.find((s) => s.id === action.setId)
   return set ? `Nameset “${set.title}”` : 'Deleted nameset'
@@ -51,6 +52,8 @@ function stateText(action: HistoryAction) {
       return 'Changed outside Hanvi'
     case 'nameSetDeleted':
       return 'Nameset deleted'
+    case 'writeFailed':
+      return 'Could not write to the dictionary'
   }
 }
 
@@ -69,6 +72,7 @@ export function HistoryDialog({ nameSets, onClose }: HistoryDialogProps) {
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [changed, setChanged] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [undoFailed, setUndoFailed] = useState(false)
   const [confirmingClear, setConfirmingClear] = useState(false)
 
   const reload = useCallback(
@@ -89,8 +93,11 @@ export function HistoryDialog({ nameSets, onClose }: HistoryDialogProps) {
   async function undo(action: HistoryAction | null) {
     if (!action || action.state !== 'undoable' || busy) return
     setBusy(true)
+    setUndoFailed(false)
     try {
-      if ((await core.undo(action.id)) === 'undoable') setChanged(true)
+      const result = await core.undo(action.id)
+      if (result === 'undoable') setChanged(true)
+      if (result === 'writeFailed') setUndoFailed(true)
       // Reloaded either way: the entry may have changed since the list was shown.
       await reload()
     } finally {
@@ -134,11 +141,13 @@ export function HistoryDialog({ nameSets, onClose }: HistoryDialogProps) {
         footer={
           <>
             <span className="entries-count">
-              {actions === null
-                ? 'Loading…'
-                : actions.length === 0
-                  ? 'No changes yet.'
-                  : 'The last 500 changes are kept.'}
+              {undoFailed
+                ? 'Could not undo the change.'
+                : actions === null
+                  ? 'Loading…'
+                  : actions.length === 0
+                    ? 'No changes yet.'
+                    : 'The last 500 changes are kept.'}
             </span>
             <button
               className="btn btn-danger-outline"

@@ -25,6 +25,8 @@ namespace {
                 return QStringLiteral("Phrase");
             case HistoryKind::Variant:
                 return QStringLiteral("Variant");
+            case HistoryKind::SvReading:
+                return QStringLiteral("Sino-Vietnamese");
             case HistoryKind::Name:
                 break;
         }
@@ -65,6 +67,8 @@ namespace {
                 return QStringLiteral("Changed outside Hanvi");
             case UndoState::NameSetDeleted:
                 return QStringLiteral("Nameset deleted");
+            case UndoState::WriteFailed:
+                return QStringLiteral("Could not write to the dictionary");
         }
         return {};
     }
@@ -168,7 +172,11 @@ void HistoryDialog::undo_selected() {
     if (!action || action->state != UndoState::Undoable) return;
 
     const int id = action->id;
-    if (io_undo(id) == UndoState::Undoable) emit entries_changed();
+    const auto result = io_undo(id);
+    if (result == UndoState::Undoable) emit entries_changed();
+    if (result == UndoState::WriteFailed) {
+        QMessageBox::warning(this, tr("Undo Change"), tr("Could not write to the dictionary."));
+    }
     // Reloaded either way: the entry may have changed since the list was shown.
     reload(id);
 }

@@ -14,7 +14,7 @@ namespace hanvi {
     // (nullopt: absent), exactly as stored.
     inline constexpr int HISTORY_LIMIT = 500;
 
-    enum class HistoryKind { Name = 0, Phrase = 1, Variant = 2 };
+    enum class HistoryKind { Name = 0, Phrase = 1, Variant = 2, SvReading = 3 };
 
     // What an action did, derived from its values before and after.
     enum class HistoryChange { Add, Delete, Edit, Reorder, AddMeaning, RemoveMeaning };
@@ -26,6 +26,7 @@ namespace hanvi {
         ChangedLater,   // a later action changed the key again: undo it first
         ChangedOutside, // the key no longer holds that value, and no action here explains it
         NameSetDeleted,
+        WriteFailed,
     };
 
     struct HistoryAction {
@@ -47,7 +48,7 @@ namespace hanvi {
 
     std::optional<HistoryAction> history_get(int id);
 
-    void history_mark_undone(int id);
+    bool history_mark_undone(int id);
 
     // Forgets every action, zeroing their rows in the file rather than just freeing them.
     void history_clear();
@@ -61,6 +62,8 @@ namespace hanvi {
         HistoryRecord(HistoryKind kind, int set_id, std::u16string_view original);
 
         ~HistoryRecord();
+        [[nodiscard]] bool active() const { return db_ != nullptr; }
+        bool commit();
 
         HistoryRecord(const HistoryRecord &) = delete;
 

@@ -17,6 +17,7 @@ namespace hanvi {
     void io_remove(int id, std::u16string_view key, Priority priority);
 
     void io_remove_meaning(std::u16string_view key, std::u16string_view value);
+    bool io_set_sv_reading(std::u16string_view key, std::u16string_view value);
 
     void io_insert_variant(std::u16string_view original, std::u16string_view canonical);
 
