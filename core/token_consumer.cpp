@@ -364,27 +364,18 @@ namespace hanvi::detail {
         }
     }
 
-    // Look up rules at this position independently of which entry the frequency plan chose.
     Match TokenConsumer::planned_match() {
         if (cursor_ >= line_end_) plan_line();
 
-        const auto rules = dictionary.find(input_, static_cast<int>(cursor_)).rules;
-        const int length = choice_[cursor_ - line_start_];
-        if (length == 0) return {.rules = rules, .translation = {}};
-
-        const auto word = input_.substr(cursor_, length);
-        if (current_name_set_id != -1) {
-            const auto name = name_set_dictionary.find_exact(word).name;
-            if (!name.isNull()) return {.length = length, .priority = NAME, .rules = rules, .translation = name};
+        const auto length = choice_[cursor_ - line_start_];
+        if (length > 0 && current_name_set_id != -1) {
+            const auto name = name_set_dictionary.find_exact(input_.substr(cursor_, length)).name;
+            if (!name.isNull()) {
+                const auto rules = dictionary.find_at_length(input_, cursor_, 0).rules;
+                return {.length = length, .priority = NAME, .rules = rules, .translation = name};
+            }
         }
-        const auto result = dictionary.find_exact(word);
-        if (!result.name.isNull()) {
-            return {.length = length, .priority = NAME, .rules = rules, .translation = result.name};
-        }
-        if (!result.phrase.isNull()) {
-            return {.length = length, .priority = PHRASE, .rules = rules, .translation = result.phrase};
-        }
-        return {.rules = rules, .translation = {}};
+        return dictionary.find_at_length(input_, cursor_, length);
     }
 
     std::optional<SourceToken> TokenConsumer::consume_next_token() {

@@ -232,6 +232,10 @@ namespace hanvi {
 
         [[nodiscard]] Match find(std::u16string_view text, int startPos) const;
 
+        // Finds the word at the requested length and the longest rule prefix, which can be deeper.
+        // A length of zero requests only rules.
+        [[nodiscard]] Match find_at_length(std::u16string_view text, size_t start, size_t length) const;
+
         // Calls on_match(length, node) for every entry (name or phrase) that text has at startPos,
         // shortest first.
         template<typename F>

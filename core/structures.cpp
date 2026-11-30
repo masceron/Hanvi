@@ -615,6 +615,27 @@ namespace hanvi {
         return {.length = best_len_found, .priority = priority, .rules = rules, .translation = translated};
     }
 
+    Match Dictionary::find_at_length(const std::u16string_view text, const size_t start, const size_t length) const {
+        std::vector<Rule> *rules = nullptr;
+        const TrieNode *chosen = nullptr;
+        const TrieNode *node = root;
+        for (size_t i = start; i < text.size(); ++i) {
+            node = node == root ? root_child(text[i]) : node->find_child(text[i]);
+            if (!node) break;
+            if (auto *r = node->get_rules()) rules = r;
+            if (i - start + 1 == length) chosen = node;
+        }
+        if (chosen) {
+            if (const auto name = chosen->get_name(); !name.isNull()) {
+                return {.length = static_cast<int>(length), .priority = NAME, .rules = rules, .translation = name};
+            }
+            if (const auto phrase = chosen->get_first_phrase(); !phrase.isNull()) {
+                return {.length = static_cast<int>(length), .priority = PHRASE, .rules = rules, .translation = phrase};
+            }
+        }
+        return {.rules = rules, .translation = {}};
+    }
+
     bool Dictionary::set_weight(const std::u16string_view key, const int16_t weight) {
         TrieNode *node = walk_node(key);
         if (!node || !node->has_value()) return false;
