@@ -1,0 +1,14 @@
+# Current output with the repository dictionary. Known misses are included as baselines.
+# Columns: case, Chinese input, Greedy aligned, Greedy plain, Frequency aligned, Frequency plain
+chapter-heading-known-miss	第十二章 夜雨	Thứ mười hai chương mưa đêm	Thứ mười hai chương  mưa đêm	Thứ mười hai chương mưa đêm	Thứ mười hai chương  mưa đêm
+chapter-fullwidth-number	第１２章：重逢	Thứ 12 chương: Trùng phùng	Thứ 12 chương: Trùng phùng	Thứ 12 chương: Trùng phùng	Thứ 12 chương: Trùng phùng
+chapter-segmentation-difference	第一章	Thứ nhất chương	Thứ nhất chương	Thứ một chương	Thứ một chương
+clock-minutes-known-miss	十二点五分。	Mười hai giờ năm phần.	Mười hai giờ năm phần.	Mười hai giờ năm phần.	Mười hai giờ năm phần.
+exam-points-counterexample	考试得了五分。	Khảo thí được năm phần.	Khảo thí được năm phần.	Khảo thí được năm phần.	Khảo thí được năm phần.
+comparison-known-miss	他比我勇敢。	Hắn so ta dũng cảm.	Hắn so ta dũng cảm.	Hắn so ta dũng cảm.	Hắn so ta dũng cảm.
+comparison-dictionary-phrase	他比我高。	Hắn cao hơn ta.	Hắn cao hơn ta.	Hắn cao hơn ta.	Hắn cao hơn ta.
+comparison-rule-empty-ending	他不比那个孩子高。	Hắn không cao bằng đứa bé kia.	Hắn không cao bằng đứa bé kia.	Hắn không cao bằng đứa bé kia.	Hắn không cao bằng đứa bé kia.
+grammar-rule-after-surrogate-pair	😀他们把流浪猫当家人。	😀 Bọn hắn coi mèo hoang là người nhà.	😀 Bọn hắn coi mèo hoang là người nhà.	😀 Bọn hắn coi mèo hoang là người nhà.	😀 Bọn hắn coi mèo hoang là người nhà.
+identifier-clock-and-version	账号 user_name，时间 12:30，版本 1.2.3。	Tài khoản user _ name, thời gian 12:30, phiên bản 1.2.3.	Tài khoản  user _ name, thời gian  12:30, phiên bản  1.2.3.	Tài khoản user _ name, thời gian 12:30, phiên bản 1.2.3.	Tài khoản  user _ name, thời gian  12:30, phiên bản  1.2.3.
+url-query	他打开 https://example.com/a?x=1&y=2。	Hắn mở ra https://example.com/a?x=1&y=2.	Hắn mở ra  https://example.com/a?x=1&y=2.	Hắn mở ra https://example.com/a?x=1&y=2.	Hắn mở ra  https://example.com/a?x=1&y=2.
+traditional-and-punctuation	𠮷：『繁體中文』	Cát: 'phồn thể tiếng Trung'	Cát: 'phồn thể tiếng Trung'	Cát: 'phồn thể tiếng Trung'	Cát: 'phồn thể tiếng Trung'

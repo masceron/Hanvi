@@ -334,6 +334,17 @@ Each conversion reads `segmentation` once, when it starts. Only common words car
 
 `bench/segdiff.cpp` (`HanviSegDiff`, built with `-DHANVI_BUILD_BENCH=ON`) converts a text both ways and lists every place they differ, most frequent first.
 
+From the repository root, use the benchmark build's OpenCC config to trace one line or check the conversion corpus. Replace `build` with your build directory.
+
+```sh
+build/HanviSegDiff --opencc build/opencc/t2s.json --out build/segdiff --trace-line 3 novel.txt
+build/HanviSegDiff --opencc build/opencc/t2s.json --out build/segdiff --check bench/conversion_corpus.tsv
+```
+
+`--trace-line` converts a single, 1-based input line on its own. It reports offsets within the normalized line in UTF-16 code units, with an exclusive end offset. Nested rows show how the interior of a grammar rule was segmented. Each mode shows the aligned Vietnamese and plain export after the trace.
+
+`--check` compares both outputs in both modes against the current dictionary's baselines and checks that each aligned token maps back to its source span. The corpus records known translation misses and existing spacing differences. Review any baseline change alongside the converter or dictionary change that caused it.
+
 With the same build option, run `HanviBench --segmentation both --rounds 7 <file-or-folder>` to compare export and aligned conversion times using the same normalized texts. The benchmark warms both modes, alternates their order, and reports paired timing differences and per-mode output hashes. Compare each mode's hash across runs with the same dictionary and input.
 
 ---
