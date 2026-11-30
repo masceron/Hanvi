@@ -139,24 +139,17 @@ namespace {
     QString suggested_save_path(const QString &input_path) {
         const QFileInfo fi(input_path);
         const QString stem = fi.completeBaseName();
-        if (stem.isEmpty()) return input_path;
-
-        const std::u16string_view stem_u16 = q_to_u16(stem);
-        if (hanvi::count_chinese_chars(stem_u16) == 0) {
-            return input_path;
-        }
-
-        const QString converted = to_qstring(convert_plain(normalize_text(stem_u16)));
-        QString safe = sanitize_filename_part(converted);
-        if (safe.isEmpty()) {
-            safe = sanitize_filename_part(stem);
-        }
-        if (safe.isEmpty()) {
-            return input_path;
-        }
-
         const QString ext = fi.suffix().isEmpty() ? QStringLiteral("txt") : fi.suffix();
-        return QDir(fi.absolutePath()).filePath(safe + QLatin1Char('.') + ext);
+        const QDir dir(fi.absolutePath());
+        const std::u16string_view stem_u16 = q_to_u16(stem);
+        if (hanvi::count_chinese_chars(stem_u16) > 0) {
+            const auto translated = sanitize_filename_part(to_qstring(convert_plain(normalize_text(stem_u16))));
+            if (!translated.isEmpty()) {
+                const auto candidate = dir.filePath(translated + u'.' + ext);
+                if (!same_novel_path(candidate, fi.absoluteFilePath())) return candidate;
+            }
+        }
+        return dir.filePath((stem.isEmpty() ? QStringLiteral("translation") : stem) + QStringLiteral(".vi.") + ext);
     }
 }
 
@@ -164,6 +157,7 @@ void NovelTab::set_text(const QString &text) {
     input_text = to_qstring(normalize_text(q_to_u16(text)));
     text_signature.clear();
     overrides.clear();
+    reported_stale_offsets.clear();
     skipped_saved_fixes = false;
     repaginate();
 }
@@ -335,9 +329,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     // init_style() already applied the initial stylesheet before MainWindow was constructed.
     apply_appearance(load_appearance(), false);
 
+    reading_save_timer.setSingleShot(true);
+    reading_save_timer.setInterval(300);
+    connect(&reading_save_timer, &QTimer::timeout, this, &MainWindow::save_current_tab_state);
+
     // The Vietnamese pane is last so it can serve as the fallback when no pane has focus.
     find_panes = {FindPane{ui->cn_input}, FindPane{ui->sv_output}, FindPane{ui->vn_output}};
     for (auto &[canvas, bar]: find_panes) {
+        connect(canvas->verticalScrollBar(), &QScrollBar::valueChanged, this, &MainWindow::schedule_reading_save);
         bar = new findbar(canvas->viewport());
         bar->hide();
         connect(bar, &findbar::search_requested, canvas, &TokenCanvas::search);
@@ -391,7 +390,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         open_file_path(name);
     });
 
-    connect(&watcher, &QFutureWatcher<std::shared_ptr<AlignedDocument> >::finished, this,
+    connect(&watcher, &QFutureWatcher<PageConversion>::finished, this,
             &MainWindow::update_display);
     connect(&plain_watcher, &QFutureWatcher<QString>::finished, this, [this] {
         const QString save_path = std::exchange(export_path, {});
@@ -416,10 +415,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         auto *cur = current_tab();
         if (!cur || cur->input_text.isEmpty() || !export_path.isEmpty()) return;
 
-        const QString initial_dir = cur->file_name.isEmpty()
+        const bool repeat_export = cur->is_saved_file && !same_novel_path(cur->file_name, cur->source_path);
+        const QString initial_path = cur->file_name.isEmpty()
             ? QStringLiteral("/")
-            : (cur->is_saved_file ? cur->file_name : suggested_save_path(cur->file_name));
-        const QString name = QFileDialog::getSaveFileName(this, "Save to...", initial_dir, "Text files (*.txt)");
+            : (repeat_export ? cur->file_name : suggested_save_path(cur->file_name));
+        const QString name = QFileDialog::getSaveFileName(this, "Save to...", initial_path, "Text files (*.txt)");
         if (name.isEmpty()) return;
         cur->file_name = name;
         cur->is_saved_file = true;
@@ -1489,6 +1489,7 @@ void MainWindow::convert_and_display(const bool scroll_back, const SavedScroll i
     } else if (!scroll_back) {
         cur->saved_scroll = initial_scroll;
     }
+    schedule_reading_save();
     if (conversion_in_progress) {
         // The current tab has asked for a different conversion. Discard its old page result.
         if (converting_tab_index == active_tab_index) converting_tab_index = -1;
@@ -1513,10 +1514,17 @@ void MainWindow::convert_and_display(const bool scroll_back, const SavedScroll i
             });
         };
 
-        const QFuture<std::shared_ptr<AlignedDocument> > future = QtConcurrent::run(
+        const auto future = QtConcurrent::run(
             [page = std::u16string(q_to_u16(cur->pages[cur->current_page])), reporter,
-                overrides = cur->overrides, page_start]() {
-                return convert(page, reporter, {.entries = overrides, .text_offset = page_start});
+                overrides = cur->overrides, page_start]() mutable {
+                PageConversion result{
+                    .document = convert(page, reporter, {.entries = overrides, .text_offset = page_start}),
+                    .stale_fixes = {}
+                };
+                for (const size_t index: result.document->stale_overrides) {
+                    result.stale_fixes.push_back(std::move(overrides[index]));
+                }
+                return result;
             });
         watcher.setFuture(future);
     }
@@ -1546,7 +1554,8 @@ void MainWindow::convert_to_file() {
 }
 
 void MainWindow::update_display() {
-    const auto doc = watcher.result();
+    const auto result = watcher.result();
+    const auto &doc = result.document;
 
     if (converting_tab_index >= 0 && converting_tab_index < static_cast<int>(tabs.size())) {
         auto *cur = tabs[converting_tab_index].get();
@@ -1556,12 +1565,23 @@ void MainWindow::update_display() {
             update_pagination_controls();
             ui->progress_bar->setValue(100);
             QString message = QStringLiteral("Conversion completed%1.").arg(chinese_char_count_suffix(cur));
-            if (!doc->stale_overrides.empty()) {
-                message += QStringLiteral(" %1 saved occurrence fix(es) did not match this page.")
-                    .arg(doc->stale_overrides.size());
+            size_t newly_stale = 0;
+            for (const auto &stale: result.stale_fixes) {
+                if (cur->reported_stale_offsets.contains(stale.offset)) continue;
+                if (std::ranges::any_of(cur->overrides, [&](const TokenOverride &fix) {
+                    return fix.offset == stale.offset && fix.cn == stale.cn && fix.vn == stale.vn;
+                })) {
+                    cur->reported_stale_offsets.insert(stale.offset);
+                    ++newly_stale;
+                }
+            }
+            if (newly_stale > 0) {
+                message += newly_stale == 1
+                    ? QStringLiteral(" One saved occurrence fix did not match this page.")
+                    : QStringLiteral(" %1 saved occurrence fixes did not match this page.").arg(newly_stale);
             }
             if (std::exchange(cur->skipped_saved_fixes, false))
-                message += QStringLiteral(" The source text changed, so previous occurrence fixes were skipped.");
+                message += QStringLiteral(" The source text changed. Saved occurrence fixes were kept for the matching version.");
             ui->statusbar->showMessage(message);
 
             session->set_document(doc);
@@ -1610,11 +1630,13 @@ void MainWindow::on_request_dict_popup(const QString &chinese_text, const uint32
         });
         popup->set_occurrence(it != cur->overrides.end() ? std::optional(to_qstring(it->vn)) : std::nullopt);
         connect(popup, &DictPopup::occurrence_picked, this,
-                [cur, offset, cn = tok->cn](const std::optional<QString> &vn) {
+                [this, cur, offset, cn = tok->cn](const std::optional<QString> &vn) {
                     std::erase_if(cur->overrides, [&](const TokenOverride &o) {
                         return o.offset == offset && (vn || o.cn == cn);
                     });
                     if (vn) cur->overrides.push_back({.offset = offset, .cn = cn, .vn = vn->toStdU16String()});
+                    cur->reported_stale_offsets.erase(offset);
+                    schedule_reading_save();
                 });
     }
     popup->setAttribute(Qt::WA_DeleteOnClose);

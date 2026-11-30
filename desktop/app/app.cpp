@@ -7,6 +7,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <algorithm>
+#include <utility>
 
 #include "app.h"
 #include "appearance.h"
@@ -40,6 +41,33 @@ namespace {
         return file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit();
     }
 
+    std::vector<hanvi::TokenOverride> read_overrides(const QJsonValue &entries) {
+        std::vector<hanvi::TokenOverride> overrides;
+        for (const auto &value: entries.toArray()) {
+            const auto fix = value.toObject();
+            const auto offset = fix.value("offset").toInteger(-1);
+            const auto cn = fix.value("cn").toString();
+            const auto vn = fix.value("vn");
+            if (offset >= 0 && !cn.isEmpty() && vn.isString()) {
+                overrides.push_back({
+                    .offset = static_cast<size_t>(offset), .cn = cn.toStdU16String(), .vn = vn.toString().toStdU16String()
+                });
+            }
+        }
+        return overrides;
+    }
+
+    QJsonArray write_overrides(const std::vector<hanvi::TokenOverride> &fixes) {
+        QJsonArray overrides;
+        for (const auto &fix: fixes) {
+            overrides.append(QJsonObject{
+                {"offset", static_cast<qint64>(fix.offset)}, {"cn", QString::fromStdU16String(fix.cn)},
+                {"vn", QString::fromStdU16String(fix.vn)}
+            });
+        }
+        return overrides;
+    }
+
     QList<RecentNovel> recent_novels_of(const QJsonObject &settings) {
         QList<RecentNovel> novels;
         for (const auto &entry: settings.value("recentNovels").toArray()) {
@@ -59,15 +87,15 @@ namespace {
                 .vn = std::max(0, scroll.value("vn").toInt())
             };
             novel.text_signature = QByteArray::fromHex(saved.value("textSignature").toString().toLatin1());
-            for (const auto &value: saved.value("overrides").toArray()) {
-                const auto fix = value.toObject();
-                const auto offset = fix.value("offset").toInteger(-1);
-                const auto cn = fix.value("cn").toString();
-                const auto vn = fix.value("vn");
-                if (offset >= 0 && !cn.isEmpty() && vn.isString()) {
-                    novel.overrides.push_back({
-                        .offset = static_cast<size_t>(offset), .cn = cn.toStdU16String(), .vn = vn.toString().toStdU16String()
-                    });
+            if (auto fixes = read_overrides(saved.value("overrides")); !fixes.empty()) {
+                novel.overrides_by_text.insert(novel.text_signature, std::move(fixes));
+            }
+            const auto older = saved.value("olderOverrides").toObject();
+            for (auto it = older.constBegin(); it != older.constEnd(); ++it) {
+                const auto signature = QByteArray::fromHex(it.key().toLatin1());
+                if (signature == novel.text_signature) continue;
+                if (auto fixes = read_overrides(it.value()); !fixes.empty()) {
+                    novel.overrides_by_text.insert(signature, std::move(fixes));
                 }
             }
             novels.append(std::move(novel));
@@ -85,20 +113,25 @@ namespace {
             };
             if (!novel.text_signature.isEmpty())
                 saved.insert("textSignature", QString::fromLatin1(novel.text_signature.toHex()));
-            if (!novel.overrides.empty()) {
-                QJsonArray overrides;
-                for (const auto &fix: novel.overrides) {
-                    overrides.append(QJsonObject{
-                        {"offset", static_cast<qint64>(fix.offset)}, {"cn", QString::fromStdU16String(fix.cn)},
-                        {"vn", QString::fromStdU16String(fix.vn)}
-                    });
-                }
-                saved.insert("overrides", overrides);
+            QJsonObject older;
+            for (auto it = novel.overrides_by_text.constBegin(); it != novel.overrides_by_text.constEnd(); ++it) {
+                if (it.value().empty()) continue;
+                if (it.key() == novel.text_signature) saved.insert("overrides", write_overrides(it.value()));
+                else older.insert(QString::fromLatin1(it.key().toHex()), write_overrides(it.value()));
             }
+            if (!older.isEmpty()) saved.insert("olderOverrides", older);
             entries.append(saved);
         }
         settings.insert("recentNovels", entries);
         return write_settings(settings);
+    }
+
+    void preserve_other_text_fixes(RecentNovel &updated, const RecentNovel &saved) {
+        for (auto it = saved.overrides_by_text.constBegin(); it != saved.overrides_by_text.constEnd(); ++it) {
+            // The open tab owns fixes for its version, including fixes explicitly removed there.
+            if (it.key() != updated.text_signature && !updated.overrides_by_text.contains(it.key()))
+                updated.overrides_by_text.insert(it.key(), it.value());
+        }
     }
 }
 
@@ -127,10 +160,15 @@ QList<RecentNovel> load_recent_novels() {
 bool remember_recent_novel(const RecentNovel &novel, const QString &previous_path) {
     auto settings = read_settings();
     auto novels = recent_novels_of(settings);
+    auto updated = novel;
+    for (const auto &saved: std::as_const(novels)) {
+        if (same_novel_path(saved.path, novel.path) || same_novel_path(saved.path, previous_path))
+            preserve_other_text_fixes(updated, saved);
+    }
     novels.removeIf([&](const RecentNovel &n) {
         return same_novel_path(n.path, novel.path) || same_novel_path(n.path, previous_path);
     });
-    novels.prepend(novel);
+    novels.prepend(std::move(updated));
     if (novels.size() > recent_novel_limit) novels.removeLast();
     return write_recent_novels(settings, novels);
 }
@@ -141,7 +179,9 @@ bool update_recent_novel(const RecentNovel &novel) {
     const auto found = std::ranges::find_if(novels, [&](const RecentNovel &n) { return same_novel_path(n.path, novel.path); });
     // Saving progress must neither reorder history nor add back removed or evicted entries.
     if (found == novels.end()) return true;
-    *found = novel;
+    auto updated = novel;
+    preserve_other_text_fixes(updated, *found);
+    *found = std::move(updated);
     return write_recent_novels(settings, novels);
 }
 

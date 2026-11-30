@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QList>
+#include <QMap>
 #include <QString>
 
 #include "core/aligned_document.h"
@@ -19,7 +20,8 @@ struct RecentNovel {
     SavedScroll scroll;
     int name_set_id = -1;
     QByteArray text_signature;
-    std::vector<hanvi::TokenOverride> overrides;
+    // Each fix uses offsets into one exact version of the normalized source.
+    QMap<QByteArray, std::vector<hanvi::TokenOverride>> overrides_by_text;
 };
 
 [[nodiscard]] bool same_novel_path(const QString &first, const QString &second);

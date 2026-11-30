@@ -29,7 +29,7 @@ namespace {
             .scroll = tab.saved_scroll,
             .name_set_id = tab.name_set_id,
             .text_signature = tab.text_signature,
-            .overrides = tab.overrides
+            .overrides_by_text = {{tab.text_signature, tab.overrides}}
         };
     }
 }
@@ -101,6 +101,7 @@ bool MainWindow::open_file_path(const QString &name, const QString &previous_pat
     const auto existing = std::ranges::find_if(tabs, [&](const auto &tab) { return same_novel_path(tab->source_path, path); });
     const int existing_index = existing == tabs.end() ? -1 : static_cast<int>(existing - tabs.begin());
     const bool relocating = !previous_path.isEmpty();
+    bool merged_fixes = false;
     if (existing_index == -1 || relocating) {
         const auto input = load_from_file(path);
         if (!input) {
@@ -145,29 +146,54 @@ bool MainWindow::open_file_path(const QString &name, const QString &previous_pat
             return false;
         }
         if (existing_index == -1) {
-            if (saved != history.end() && saved->page_length > 0) {
-                if (tab->current_page == saved->page && tab->page_length == saved->page_length)
+            if (saved != history.end()) {
+                if (saved->page_length > 0 && tab->current_page == saved->page && tab->page_length == saved->page_length)
                     tab->saved_scroll = saved->scroll;
                 if (std::ranges::find(name_sets, saved->name_set_id, &hanvi::NameSet::index) != name_sets.end())
                     tab->name_set_id = saved->name_set_id;
-                if (!saved->overrides.empty()) {
-                    if (tab->text_signature == saved->text_signature) tab->overrides = saved->overrides;
-                    else tab->skipped_saved_fixes = true;
-                }
+                const auto fixes = saved->overrides_by_text.constFind(tab->text_signature);
+                if (fixes != saved->overrides_by_text.constEnd()) tab->overrides = fixes.value();
+                else tab->skipped_saved_fixes = tab->text_signature != saved->text_signature &&
+                    !saved->overrides_by_text.isEmpty();
             }
             add_novel_tab(std::move(tab), true);
+        } else if (!same_novel_path(path, previous_path)) {
+            const auto fixes = saved->overrides_by_text.constFind(tab->text_signature);
+            if (fixes != saved->overrides_by_text.constEnd()) {
+                auto &open_fixes = (*existing)->overrides;
+                for (const auto &fix: fixes.value()) {
+                    if (std::ranges::none_of(open_fixes, [&](const TokenOverride &open_fix) {
+                        return open_fix.offset == fix.offset && open_fix.cn == fix.cn;
+                    })) {
+                        open_fixes.push_back(fix);
+                        merged_fixes = true;
+                    }
+                }
+            }
         }
     }
     if (existing_index >= 0) {
+        const bool refresh_page = merged_fixes && ((*existing)->current_doc || converting_tab_index == existing_index);
         switch_to_tab(existing_index);
         save_current_tab_state();
+        if (refresh_page) {
+            current_tab()->current_doc.reset();
+            convert_and_display(true);
+        }
     }
     if (!remember_recent_novel(reading_state(*current_tab()), previous_path))
         ui->statusbar->showMessage("Could not update Recent Novels.", 5000);
     return true;
 }
 
+void MainWindow::schedule_reading_save() {
+    const auto *tab = current_tab();
+    if (tab && !tab->source_path.isEmpty() && !reading_save_timer.isActive())
+        reading_save_timer.start();
+}
+
 void MainWindow::save_current_tab_state() {
+    reading_save_timer.stop();
     auto *tab = current_tab();
     if (!tab) return;
     if (tab->current_doc && session->document() == tab->current_doc) {

@@ -1,3 +1,8 @@
+import { useState } from 'react'
+import { MAX_PAGE_LENGTH, MIN_PAGE_LENGTH, normalizePageLength } from '../core/paginate'
+
+const PAGE_LENGTH_STEP = 500
+
 interface BottomBarProps {
   progressPercent: number
   statusMessage: string
@@ -15,6 +20,22 @@ export function BottomBar({
   onOpenNamesetChooser,
   onCharPerPageChange,
 }: BottomBarProps) {
+  const [pageLengthInput, setPageLengthInput] = useState<string | null>(null)
+  const enteredLength = Number(pageLengthInput ?? charPerPage)
+  const stepBase = Number.isInteger(enteredLength) && enteredLength > 0 ? enteredLength : charPerPage
+
+  function commitPageLength(value: number) {
+    setPageLengthInput(null)
+    if (!Number.isInteger(value) || value <= 0) return
+    const pageLength = normalizePageLength(value)
+    if (pageLength !== charPerPage) onCharPerPageChange(pageLength)
+  }
+
+  function stepPageLength(direction: number) {
+    const next = normalizePageLength(stepBase) + direction * PAGE_LENGTH_STEP
+    commitPageLength(Math.max(MIN_PAGE_LENGTH, next))
+  }
+
   return (
     <footer className="bottom-bar">
       <div className="bottom-left">
@@ -42,21 +63,44 @@ export function BottomBar({
           <label htmlFor="char-per-page" className="char-label">
             Chars/page:
           </label>
-          <input
-            id="char-per-page"
-            className="char-per-page-input"
-            type="number"
-            min={1000}
-            max={50000}
-            step={1000}
-            value={charPerPage}
-            onChange={(e) => {
-              const val = parseInt(e.target.value, 10)
-              if (!isNaN(val) && val >= 500) {
-                onCharPerPageChange(val)
-              }
-            }}
-          />
+          <div className="char-per-page-control">
+            <input
+              id="char-per-page"
+              className="char-per-page-input"
+              type="number"
+              min={MIN_PAGE_LENGTH}
+              max={MAX_PAGE_LENGTH}
+              step={PAGE_LENGTH_STEP}
+              aria-label="Characters per page"
+              value={pageLengthInput ?? charPerPage}
+              onChange={(e) => setPageLengthInput(e.currentTarget.value)}
+              onBlur={(e) => commitPageLength(e.currentTarget.valueAsNumber)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  e.currentTarget.blur()
+                } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                  e.preventDefault()
+                  stepPageLength(e.key === 'ArrowUp' ? 1 : -1)
+                }
+              }}
+            />
+            <div
+              className="char-per-page-steppers"
+              onMouseDown={(e) => e.preventDefault()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()
+              }}
+            >
+              <button type="button" aria-label="Increase characters per page" onClick={() => stepPageLength(1)}>
+                ▴
+              </button>
+              <button type="button" aria-label="Decrease characters per page" onClick={() => stepPageLength(-1)}>
+                ▾
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </footer>

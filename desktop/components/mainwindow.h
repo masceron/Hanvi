@@ -2,8 +2,10 @@
 
 #include <QMainWindow>
 #include <QFutureWatcher>
+#include <QTimer>
 #include <array>
 #include <memory>
+#include <unordered_set>
 #include <vector>
 #include "app/appearance.h"
 #include "app/recent_novels.h"
@@ -56,6 +58,7 @@ struct NovelTab {
     // Translations picked for single occurrences in input_text, kept until the text is replaced.
     // Keep fixes whose token boundary changed in case it matches again later.
     std::vector<TokenOverride> overrides;
+    std::unordered_set<size_t> reported_stale_offsets;
 
     std::shared_ptr<AlignedDocument> current_doc = nullptr;
     SavedScroll saved_scroll;
@@ -115,8 +118,13 @@ private:
     QPushButton *close_win_btn = nullptr;
     AppearanceSettings appearance_;
     DocumentSession *session = nullptr;
-    QFutureWatcher<std::shared_ptr<AlignedDocument> > watcher;
+    struct PageConversion {
+        std::shared_ptr<AlignedDocument> document;
+        std::vector<TokenOverride> stale_fixes;
+    };
+    QFutureWatcher<PageConversion> watcher;
     QFutureWatcher<QString> plain_watcher;
+    QTimer reading_save_timer;
     QString export_path;
 
     std::vector<std::unique_ptr<NovelTab> > tabs;
@@ -129,6 +137,7 @@ private:
     [[nodiscard]] const NovelTab *current_tab() const noexcept;
 
     void save_current_tab_state();
+    void schedule_reading_save();
 
     void convert_and_display(bool scroll_back, SavedScroll initial_scroll = {});
 

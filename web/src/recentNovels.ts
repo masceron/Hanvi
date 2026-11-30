@@ -1,4 +1,5 @@
 import type { ReadingScroll, TokenOverride } from './core/types'
+import { normalizePageLength } from './core/paginate'
 
 const HISTORY_KEY = 'hanvi.recentNovels'
 const LIMIT = 10
@@ -24,8 +25,9 @@ export function loadRecentNovels(): RecentNovel[] {
     if (Array.isArray(history)) {
       return history.filter((entry) => typeof entry?.fingerprint === 'string' &&
         typeof entry.name === 'string' && Number.isInteger(entry.page) && entry.page >= 0 &&
-        Number.isInteger(entry.pageLength) && entry.pageLength >= 1000 && entry.pageLength <= 50000 &&
-        Number.isInteger(entry.nameSetId) && Array.isArray(entry.overrides) && entry.scroll).slice(0, LIMIT)
+        Number.isInteger(entry.nameSetId) && Array.isArray(entry.overrides) && entry.scroll)
+        .slice(0, LIMIT)
+        .map((entry) => ({ ...entry, pageLength: normalizePageLength(entry.pageLength) }))
     }
   } catch {
     // Reading still works if local storage is unavailable.

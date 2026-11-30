@@ -23,7 +23,7 @@ import { RulePopup } from './components/RulePopup'
 import { Workspace } from './components/Workspace'
 import { convert, core } from './core/client'
 import { countChineseChars } from './core/chinese'
-import { paginate } from './core/paginate'
+import { DEFAULT_PAGE_LENGTH, paginate } from './core/paginate'
 import type { DocumentState, NameSet, Rule, Token, TokenOverride } from './core/types'
 import { readClipboard, writeClipboard } from './clipboard'
 import { download } from './download'
@@ -93,7 +93,7 @@ const INITIAL_DOCUMENT: DocumentState = {
   pages: [],
   currentPage: 0,
   initialScroll: {},
-  pageLength: 5000,
+  pageLength: DEFAULT_PAGE_LENGTH,
   nameSetId: -1,
   document: null,
 }
@@ -195,6 +195,7 @@ export default function App() {
   const conversionId = useRef(0)
   // Every conversion tries the occurrence fixes anchored to this text.
   const overrides = useRef<TokenOverride[]>([])
+  const reportedStaleFixes = useRef(new WeakSet<TokenOverride>())
 
   const saveReading = useCallback(() => {
     window.clearTimeout(saveReadingTimer.current)
@@ -298,11 +299,17 @@ export default function App() {
       const cnChars = countChineseChars(text)
       const countSuffix =
         cnChars === 1 ? ' (1 character)' : ` (${cnChars} characters)`
-      if (stale.length > 0) {
+      let newlyStale = 0
+      for (const fix of stale) {
+        if (reportedStaleFixes.current.has(fix) || !overrides.current.includes(fix)) continue
+        reportedStaleFixes.current.add(fix)
+        newlyStale++
+      }
+      if (newlyStale > 0) {
         setStatusMessage(
-          stale.length === 1
+          newlyStale === 1
             ? `Conversion completed${countSuffix}. One saved occurrence fix did not match this page.`
-            : `Conversion completed${countSuffix}. ${stale.length} saved occurrence fixes did not match this page.`,
+            : `Conversion completed${countSuffix}. ${newlyStale} saved occurrence fixes did not match this page.`,
         )
       } else {
         setStatusMessage(`Conversion completed${countSuffix}.`)
@@ -1000,8 +1007,8 @@ export default function App() {
   }
 
   function handleDragLeave() {
-    if (!dragKind) return
-    dragDepth.current = Math.max(0, dragDepth.current - 1)
+    if (dragDepth.current === 0) return
+    dragDepth.current -= 1
     if (dragDepth.current === 0) setDragKind(null)
   }
 

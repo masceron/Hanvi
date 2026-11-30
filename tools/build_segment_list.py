@@ -3,8 +3,8 @@
 Combines jieba's curated vocabulary (https://github.com/fxsjy/jieba, MIT) with modern corpus
 counts from jnext/chinese_word_frequency (https://huggingface.co/datasets/jnext/chinese_word_frequency,
 Apache-2.0, seq_monkey_data / 6.56B words):
-1. Re-scores all jieba/dict.txt words using jnext Hanzi counts (clamping rarer entries that fall
-   below jnext's >=19 cutoff to the cutoff floor so unseen_weight stays consistent).
+1. Re-scores jieba/dict.txt words that have jnext Hanzi counts. The core composes weights for
+   dictionary entries absent from the frequency list.
 2. Adds high-PMI Hanzi words from jnext that jieba missed (filtering out HMM collocation noise).
    When --dict is given, new additions are restricted to entries present in phrases/names, avoiding
    Traditional Chinese duplicates and keeping dict.db compact.
@@ -124,15 +124,9 @@ def main() -> None:
         allowed_extra = {k for (k,) in db.execute("SELECT original FROM phrases UNION SELECT original FROM names")}
         db.close()
 
-    # Re-score jieba's curated lexicon with jnext counts (flooring rarer entries at floor_count).
-    merged: dict[str, int] = {}
-    rescored = 0
-    for word in jieba_counts:
-        if word in jnext_counts:
-            merged[word] = jnext_counts[word]
-            rescored += 1
-        else:
-            merged[word] = floor_count
+    # Re-score the part of jieba's curated lexicon covered by jnext.
+    merged = {word: jnext_counts[word] for word in jieba_counts if word in jnext_counts}
+    rescored = len(merged)
 
     jnext_weights = {w: round(100 * math.log(c / jnext_total)) for w, c in jnext_counts.items()}
 
@@ -150,7 +144,7 @@ def main() -> None:
             merged[word] = count
             added += 1
 
-    print(f"Merged: {len(merged)} words ({rescored} jieba re-scored, {len(merged) - rescored - added} floored, {added} high-PMI added)")
+    print(f"Merged: {len(merged)} words ({rescored} jieba re-scored, {added} high-PMI added)")
 
     os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
     with open(args.output, "w", encoding="utf-8") as out:

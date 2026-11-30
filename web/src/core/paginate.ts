@@ -1,3 +1,12 @@
+export const MIN_PAGE_LENGTH = 500
+export const MAX_PAGE_LENGTH = 50_000
+export const DEFAULT_PAGE_LENGTH = 5_000
+
+export function normalizePageLength(value: number): number {
+  if (!Number.isInteger(value) || value <= 0) return DEFAULT_PAGE_LENGTH
+  return Math.min(MAX_PAGE_LENGTH, Math.max(MIN_PAGE_LENGTH, value))
+}
+
 export function paginate(text: string, minLength: number): string[] {
   if (!text) return []
   const pages: string[] = []

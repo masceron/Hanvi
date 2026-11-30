@@ -849,7 +849,13 @@ body {
   color: var(--text-muted);
 }
 
+.char-per-page-control {
+  position: relative;
+}
+
 .char-per-page-input {
+  display: block;
+  appearance: textfield;
   width: 65px;
   height: 24px;
   background: var(--bg-surface);
@@ -857,13 +863,43 @@ body {
   border-radius: 4px;
   color: var(--text-primary);
   font-size: 12px;
-  padding: 0 4px;
+  padding: 0 21px 0 4px;
   text-align: right;
+}
+
+.char-per-page-input::-webkit-inner-spin-button,
+.char-per-page-input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
 }
 
 .char-per-page-input:focus {
   border-color: #61ccff;
   outline: none;
+}
+
+.char-per-page-steppers {
+  position: absolute;
+  inset: 1px 1px 1px auto;
+  display: grid;
+  width: 17px;
+}
+
+.char-per-page-steppers button {
+  border: 0;
+  border-radius: 2px;
+  padding: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 10px;
+  line-height: 1;
+}
+
+.char-per-page-steppers button:hover,
+.char-per-page-steppers button:focus-visible {
+  background: var(--btn-hover-bg);
+  color: var(--text-primary);
 }
 
 /* ---- Buttons ---- */
