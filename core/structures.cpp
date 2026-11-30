@@ -2,7 +2,6 @@
 #include "unicode_utils.h"
 #include <algorithm>
 #include <cstring>
-#include <ranges>
 
 namespace hanvi {
     static constexpr uintptr_t TAG_MASK = 0x3;
@@ -466,17 +465,15 @@ namespace hanvi {
         key16.resize_and_overwrite(key_utf8.size(), [key_utf8](char16_t *buffer, size_t) {
             return static_cast<size_t>(decode_utf8(key_utf8, buffer) - buffer);
         });
-        const std::u16string_view key = key16;
+        dict.set_bulk_value(add_key(key16), priority, value);
+    }
 
-        if (!in_order) {
-            dict.set_bulk_value(dict.make_path(dict.root, key), priority, value);
-            return;
-        }
+    TrieNode *DictionaryLoader::add_key(const std::u16string_view key) {
+        if (!in_order) return dict.make_path(dict.root, key);
 
         const auto common = static_cast<size_t>(std::ranges::mismatch(key, previous).in1 - key.begin());
         if (compare_code_points(key, previous) < 0) {
-            add_out_of_order(key, common, priority, value);
-            return;
+            return add_out_of_order(key, common);
         }
 
         close_deeper_than(common);
@@ -486,15 +483,14 @@ namespace hanvi {
             path.push_back(child);
             if (pending.size() <= d + 1) pending.emplace_back();
         }
-        dict.set_bulk_value(path[key.size()], priority, value);
         previous = key;
+        return path[key.size()];
     }
 
     // A key before the previous one (SQLite sorts unpaired surrogates apart from UTF-16) goes in
     // beside the nodes still being built, which stay open. Its own nodes below path[common] are
     // finished ones, or new, so it is inserted into them one child at a time.
-    void DictionaryLoader::add_out_of_order(const std::u16string_view key, const size_t common, const Priority priority,
-                                            const std::string_view value) {
+    TrieNode *DictionaryLoader::add_out_of_order(const std::u16string_view key, const size_t common) {
         TrieNode *node = path[common];
         size_t d = common;
         if (d < key.size()) {
@@ -508,7 +504,7 @@ namespace hanvi {
             }
             ++d;
         }
-        dict.set_bulk_value(dict.make_path(node, key.substr(d)), priority, value);
+        return dict.make_path(node, key.substr(d));
     }
 
     void DictionaryLoader::finish() {
@@ -685,16 +681,13 @@ namespace hanvi {
         // The weighted entries alone, in a trie of their own: the cursors below die within a few
         // characters there, where most would live on in this dictionary's long phrases.
         Dictionary words;
-        std::vector<std::pair<std::u16string, int16_t> > weights;
-        walk_keys(root, [&](const std::u16string_view key, const TrieNode *node) {
-            if (node->weight != UNWEIGHTED && node->has_value()) weights.emplace_back(key, node->weight);
-        });
         {
             DictionaryLoader loader(words);
-            for (const auto &key: weights | std::views::keys) loader.add(to_utf8(key), PHRASE, {});
+            // Store just the weight at each terminal. No translation is needed in this trie.
+            walk_keys(root, [&](const std::u16string_view key, const TrieNode *node) {
+                if (node->weight != UNWEIGHTED && node->has_value()) loader.add_key(key)->weight = node->weight;
+            });
         }
-        for (const auto &[key, weight]: weights) words.walk_node(key)->weight = weight;
-        weights = {};
 
         // composed_weight() for every key, sharing the work between keys with a common prefix. Depth
         // first, for the key of the node at depth n: best[d] is the likeliest cut of its first d
@@ -718,7 +711,7 @@ namespace hanvi {
 
                 int32_t b = best[n] + (is_han_unit(ch) ? unseen : 0);
                 for (const auto &[j, cursor]: next) {
-                    if (cursor->weight != UNWEIGHTED && cursor->has_value()) b = std::max(b, best[j] + cursor->weight);
+                    if (cursor->weight != UNWEIGHTED) b = std::max(b, best[j] + cursor->weight);
                 }
                 best.push_back(b);
                 self(self, child, n + 1);

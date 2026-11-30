@@ -158,7 +158,7 @@ namespace hanvi {
         TrieNode *first_child = nullptr;
         char16_t single_child_char = 0;
         uint16_t child_count = 0;
-        // Only meaningful on nodes with a value. Free on 64-bit targets, where it fills padding.
+        // Meaningful on entries and terminals of the temporary weight trie. Fits in 64-bit padding.
         int16_t weight = UNWEIGHTED;
 
         TrieNode() = default;
@@ -332,10 +332,13 @@ namespace hanvi {
         void finish();
 
     private:
+        friend class Dictionary;
+
+        [[nodiscard]] TrieNode *add_key(std::u16string_view key);
+        [[nodiscard]] TrieNode *add_out_of_order(std::u16string_view key, size_t common);
+
         // Gives the nodes deeper than depth on the previous key's path their children.
         void close_deeper_than(size_t depth);
-
-        void add_out_of_order(std::u16string_view key, size_t common, Priority priority, std::string_view value);
 
         // Below this many children the root is searched like any node.
         static constexpr uint16_t ROOT_INDEX_MIN_CHILDREN = 1024;
