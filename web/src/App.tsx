@@ -20,11 +20,11 @@ import { NamesetsManager } from './components/NamesetsManager'
 import { PasteDialog } from './components/PasteDialog'
 import { RecentNovelsDialog } from './components/RecentNovelsDialog'
 import { RulePopup } from './components/RulePopup'
-import { Workspace } from './components/Workspace'
+import { Workspace, type WorkspaceHandle } from './components/Workspace'
 import { convert, core } from './core/client'
 import { countChineseChars } from './core/chinese'
-import { DEFAULT_PAGE_LENGTH, paginate } from './core/paginate'
-import type { DocumentState, NameSet, Rule, Token, TokenOverride } from './core/types'
+import { DEFAULT_PAGE_LENGTH, pageContainingOffset, pageStartOffset, paginate } from './core/paginate'
+import type { DocumentState, NameSet, ReadingScroll, Rule, Token, TokenOverride } from './core/types'
 import { readClipboard, writeClipboard } from './clipboard'
 import { download } from './download'
 import { useIsMobileBrowser, type FlatToken, type TokenSelection } from './mobile'
@@ -182,6 +182,7 @@ export default function App() {
 
   const [storageNote, setStorageNote] = useState('')
 
+  const workspaceRef = useRef<WorkspaceHandle>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dbInputRef = useRef<HTMLInputElement>(null)
   const [recentNovels, setRecentNovels] = useState<RecentNovel[]>([])
@@ -221,11 +222,19 @@ export default function App() {
 
   const handleReadingScroll = (role: Role, top: number) => {
     const novel = activeReading.current
-    if (!doc.document || !novel || novel.page !== doc.currentPage || (novel.scroll[role] ?? 0) === top) return
+    if (!doc.document || !novel || novel.pageLength !== doc.pageLength ||
+      novel.page !== doc.currentPage || (novel.scroll[role] ?? 0) === top) return
     novel.scroll = { ...novel.scroll, [role]: top }
     window.clearTimeout(saveReadingTimer.current)
     saveReadingTimer.current = window.setTimeout(saveReading, 200)
   }
+
+  const handlePagePositioned = useCallback((page: number, pageLength: number, scroll: ReadingScroll) => {
+    const novel = activeReading.current
+    if (!novel || (novel.page === page && novel.pageLength === pageLength)) return
+    activeReading.current = { ...novel, page, pageLength, scroll }
+    saveReading()
+  }, [saveReading])
 
   useEffect(() => {
     document.title = doc.title ? `${doc.title} – Hanvi` : 'Hanvi'
@@ -273,8 +282,9 @@ export default function App() {
     // The selection is a range of the page's tokens, which a conversion replaces.
     setSelection(null)
     const text = pages[pageIdx] ?? ''
-    if (!text.trim()) {
+    if (!text) {
       setDoc((d) => ({ ...d, currentPage: 0, document: null }))
+      setIsBusy(false)
       return
     }
 
@@ -283,17 +293,15 @@ export default function App() {
     setStatusMessage(`Converting page ${pageIdx + 1}…`)
 
     try {
-      const pageStart = pages.slice(0, pageIdx).reduce((sum, page) => sum + page.length, 0)
+      const pageStart = pageStartOffset(pages, pageIdx)
       const { paragraphs, stale } = await convert(text, overrides.current, pageStart)
       if (id !== conversionId.current) return
-      const novel = activeReading.current
-      if (novel && novel.page !== pageIdx) {
-        novel.page = pageIdx
-        novel.scroll = {}
-        saveReading()
-      }
       setDoc((d) => ({
-        ...d, currentPage: pageIdx, initialScroll: pageIdx === d.currentPage ? d.initialScroll : {}, document: paragraphs,
+        ...d,
+        currentPage: pageIdx,
+        initialScroll: pageIdx === d.currentPage ? d.initialScroll : {},
+        initialSourceOffset: pageIdx === d.currentPage ? d.initialSourceOffset : undefined,
+        document: paragraphs,
       }))
       setProgressPercent(100)
       const cnChars = countChineseChars(text)
@@ -319,7 +327,7 @@ export default function App() {
     } finally {
       if (id === conversionId.current) setIsBusy(false)
     }
-  }, [saveReading])
+  }, [])
 
   const showText = useCallback(
     async (text: string, title: string, fromFile: boolean, novel: RecentNovel | null, request: number) => {
@@ -760,13 +768,24 @@ export default function App() {
   // Chars per page change
   async function handleCharPerPageChange(newChars: number) {
     const pages = paginate(doc.text, newChars)
-    setActiveTokenId(null)
-    if (activeReading.current) {
-      activeReading.current = { ...activeReading.current, pageLength: newChars, page: 0, scroll: {} }
-      saveReading()
+    const oldPageStart = pageStartOffset(doc.pages, doc.currentPage)
+    const offset = (doc.document ? workspaceRef.current?.topParagraphOffset() : doc.initialSourceOffset)
+      ?? oldPageStart
+    const page = pageContainingOffset(pages, offset)
+    // The existing layout is usable when the new page covers the same slice of source text.
+    if (!isBusy && doc.document && pages[page] === doc.pages[doc.currentPage] && pageStartOffset(pages, page) === oldPageStart) {
+      const scroll = workspaceRef.current?.readScroll() ?? {}
+      setDoc((d) => ({
+        ...d, pageLength: newChars, pages, currentPage: page, initialScroll: scroll, initialSourceOffset: undefined,
+      }))
+      return
     }
-    setDoc((d) => ({ ...d, pageLength: newChars, pages, currentPage: 0, initialScroll: {}, document: null }))
-    await convertPage(pages, 0)
+    setActiveTokenId(null)
+    setDoc((d) => ({
+      ...d, pageLength: newChars, pages, currentPage: page, initialScroll: {},
+      initialSourceOffset: offset, document: null,
+    }))
+    await convertPage(pages, page)
   }
 
   // Nameset selection
@@ -1095,6 +1114,7 @@ export default function App() {
       />
 
       <Workspace
+        ref={workspaceRef}
         doc={doc}
         activeTokenId={activeTokenId}
         selectedTokenIds={selectedTokenIds}
@@ -1111,6 +1131,7 @@ export default function App() {
         onEditRequest={handleEditRequest}
         onPageChange={handlePageChange}
         onReadingScroll={handleReadingScroll}
+        onPagePositioned={handlePagePositioned}
         onCopyVietnamese={handleCopyVietnamese}
         onPaste={handleReadClipboard}
         onOpenFile={handleOpenFile}

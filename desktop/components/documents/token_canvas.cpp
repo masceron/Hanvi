@@ -6,6 +6,7 @@
 #include <QGuiApplication>
 #include <QClipboard>
 #include <algorithm>
+#include <cmath>
 
 TokenCanvas::TokenCanvas(QWidget* parent)
     : QAbstractScrollArea(parent)
@@ -139,6 +140,24 @@ int TokenCanvas::scroll_value() const
 void TokenCanvas::set_scroll_value(const int val) const
 {
     verticalScrollBar()->setValue(val);
+}
+
+std::optional<size_t> TokenCanvas::top_paragraph_offset() const
+{
+    if (!session_ || !session_->has_document()) return std::nullopt;
+
+    const auto& paragraphs = session_->document()->paragraphs;
+    for (size_t p = find_paragraph_at_y(scroll_value() + 0.5); p < layouts_.size(); ++p)
+    {
+        if (!layouts_[p].text.isEmpty()) return paragraphs[p].tokens.front().offset;
+    }
+    return std::nullopt;
+}
+
+void TokenCanvas::scroll_to_paragraph(const size_t index) const
+{
+    if (index < layouts_.size())
+        set_scroll_value(index == 0 ? 0 : static_cast<int>(std::ceil(layouts_[index].y)));
 }
 
 QString TokenCanvas::full_text() const

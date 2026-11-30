@@ -11,9 +11,13 @@ add_executable(Hanvi WIN32
         components/appearancedialog.cpp
         components/appearancedialog.h
         components/appearancedialog.ui
+        components/hanvitabbar.h
         components/mainwindow.cpp
         components/mainwindow.h
         components/mainwindow.ui
+        components/mainwindow_actions.cpp
+        components/mainwindow_chrome.cpp
+        components/mainwindow_reading.cpp
         components/recent_novels.cpp
         components/dictpopup.cpp
         components/dictpopup.h

@@ -93,6 +93,7 @@ export interface DocumentState {
   pages: string[]
   currentPage: number
   initialScroll: ReadingScroll
+  initialSourceOffset?: number
   pageLength: number
   nameSetId: number
   document: Paragraph[] | null

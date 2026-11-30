@@ -34,8 +34,7 @@ namespace {
     }
 }
 
-void MainWindow::setup_recent_novels_menu(QMenu *menu) {
-    menu->addMenu(ui->recent_novels_menu);
+void MainWindow::setup_recent_novels_menu() {
     connect(ui->recent_novels_menu, &QMenu::aboutToShow, this, &MainWindow::rebuild_recent_novels);
     connect(ui->remove_recent_novel, &QAction::triggered, this, [this] {
         QStringList paths;
@@ -195,7 +194,8 @@ void MainWindow::schedule_reading_save() {
 void MainWindow::save_current_tab_state() {
     reading_save_timer.stop();
     auto *tab = current_tab();
-    if (!tab) return;
+    // Keep the previous checkpoint until the new page has been positioned.
+    if (!tab || tab->repagination_offset) return;
     if (tab->current_doc && session->document() == tab->current_doc) {
         tab->saved_scroll = {
             .cn = ui->cn_input->scroll_value(),

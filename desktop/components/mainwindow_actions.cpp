@@ -1,0 +1,391 @@
+#include "mainwindow.h"
+#include "ui_mainwindow.h"
+
+#include "app/app.h"
+#include "app/desktop_io.h"
+#include "appearancedialog.h"
+#include "core/converter.h"
+#include "core/dict.h"
+#include "core/unicode_utils.h"
+#include "dictpopup.h"
+#include "entrieseditor.h"
+#include "historydialog.h"
+#include "namesetchooser.h"
+#include "namesetsmanager.h"
+#include "qt_utils.h"
+#include "rulepopup.h"
+
+#include <QDesktopServices>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QMenu>
+#include <QMessageBox>
+#include <QUrl>
+#include <QtConcurrentRun>
+#include <algorithm>
+#include <utility>
+
+namespace {
+    QString sanitize_filename_part(const QString &name) {
+        QString cleaned;
+        cleaned.reserve(name.size());
+        static constexpr QStringView invalid_chars = uR"(<>:"/\|?*)";
+        for (const QChar ch : name) {
+            if (ch.unicode() < 0x20 || ch.unicode() == 0x7F || invalid_chars.contains(ch)) {
+                cleaned.append(u' ');
+            } else {
+                cleaned.append(ch);
+            }
+        }
+        cleaned = cleaned.simplified();
+        while (!cleaned.isEmpty() && (cleaned.back() == u'.' || cleaned.back() == u' ')) {
+            cleaned.chop(1);
+        }
+        return cleaned;
+    }
+
+    QString suggested_save_path(const QString &input_path) {
+        const QFileInfo fi(input_path);
+        const QString stem = fi.completeBaseName();
+        const QString ext = fi.suffix().isEmpty() ? QStringLiteral("txt") : fi.suffix();
+        const QDir dir(fi.absolutePath());
+        const std::u16string_view stem_u16 = q_to_u16(stem);
+        if (hanvi::count_chinese_chars(stem_u16) > 0) {
+            const auto translated = sanitize_filename_part(to_qstring(convert_plain(normalize_text(stem_u16))));
+            if (!translated.isEmpty()) {
+                const auto candidate = dir.filePath(translated + u'.' + ext);
+                if (!same_novel_path(candidate, fi.absoluteFilePath())) return candidate;
+            }
+        }
+        return dir.filePath((stem.isEmpty() ? QStringLiteral("translation") : stem) + QStringLiteral(".vi.") + ext);
+    }
+}
+
+void MainWindow::setup_file_actions() {
+    connect(ui->read_from_clipboard, &QAction::triggered, this, [this] {
+        if (const auto input = load_from_clipboard(); input.has_value()) {
+            auto *cur = current_tab();
+            if (!cur) {
+                create_new_tab("Clipboard", input.value(), "");
+                return;
+            }
+            save_current_tab_state();
+            cur->title = "Clipboard";
+            cur->file_name.clear();
+            cur->source_path.clear();
+            cur->is_saved_file = false;
+            cur->current_page = 0;
+            cur->current_doc = nullptr;
+            cur->set_text(input.value());
+            ui->tab_bar->setTabText(active_tab_index, cur->title);
+            ui->tab_bar->setTabToolTip(active_tab_index, "");
+            ui->tab_bar->updateGeometry();
+            setWindowTitle(cur->title + " - Hanvi");
+            convert_and_display(false);
+        } else {
+            QMessageBox msgBox;
+            msgBox.setText("Cannot read text from clipboard.");
+            msgBox.exec();
+        }
+    });
+
+    connect(ui->read_from_file, &QAction::triggered, this, [this] {
+        static QString prev_dir = "/";
+        const auto name = QFileDialog::getOpenFileName(this, "Open Novel", prev_dir, "Text files (*.txt)");
+        if (name.isEmpty()) return;
+        prev_dir = QFileInfo(name).absolutePath();
+        open_file_path(name);
+    });
+
+    connect(&plain_watcher, &QFutureWatcher<QString>::finished, this, [this] {
+        const QString save_path = std::exchange(export_path, {});
+        if (!save_path.isEmpty() && !save_to_file(save_path, plain_watcher.result())) {
+            ui->statusbar->showMessage("File saved to " + save_path);
+            ui->progress_bar->setValue(100);
+            QDesktopServices::openUrl(QUrl("file:///" + save_path.left(save_path.lastIndexOf('/'))));
+        } else ui->statusbar->showMessage("Some error occurred and the file were not saved.");
+    });
+
+    connect(ui->save_to_file, &QAction::triggered, this, [this] {
+        auto *cur = current_tab();
+        if (!cur || cur->input_text.isEmpty() || !export_path.isEmpty()) return;
+
+        const bool repeat_export = cur->is_saved_file && !same_novel_path(cur->file_name, cur->source_path);
+        const QString initial_path = cur->file_name.isEmpty()
+            ? QStringLiteral("/")
+            : (repeat_export ? cur->file_name : suggested_save_path(cur->file_name));
+        const QString name = QFileDialog::getSaveFileName(this, "Save to...", initial_path, "Text files (*.txt)");
+        if (name.isEmpty()) return;
+        cur->file_name = name;
+        cur->is_saved_file = true;
+        convert_to_file();
+    });
+}
+
+void MainWindow::setup_nameset_controls() {
+    connect(ui->current_name_set, &QPushButton::clicked, this, [this] {
+        auto *cur = current_tab();
+        if (!cur) return;
+
+        auto *chooser = new namesetchooser(this);
+        chooser->setAttribute(Qt::WA_DeleteOnClose);
+        if (chooser->exec() == QDialog::Accepted) {
+            if (const int change_to = chooser->get_chosen_id(); change_to != -2 && change_to != cur->name_set_id) {
+                watcher.waitForFinished();
+                plain_watcher.waitForFinished();
+                cur->name_set_id = change_to;
+                load_name_set(change_to);
+                cur->current_doc = nullptr;
+                convert_and_display(true);
+                load_data();
+            }
+        }
+    });
+
+    ui->current_name_set->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(ui->current_name_set, &QPushButton::customContextMenuRequested, this, [this](const QPoint &pos) {
+        auto *menu = new QMenu(this);
+        menu->setObjectName("hamburger_menu");
+
+        auto *cur = current_tab();
+        const int set_id = cur ? cur->name_set_id : current_name_set_id;
+
+        auto *edit_action = menu->addAction("Edit Entries...");
+        edit_action->setEnabled(set_id != -1);
+        connect(edit_action, &QAction::triggered, this, [this, set_id, cur] {
+            if (set_id == -1) return;
+            QString title;
+            for (const auto &[index, t]: name_sets) {
+                if (index == set_id) {
+                    title = QString::fromUtf16(t.data(), static_cast<qsizetype>(t.size()));
+                    break;
+                }
+            }
+            auto *editor = new entrieseditor(this);
+            editor->setAttribute(Qt::WA_DeleteOnClose);
+            editor->set_nameset(set_id, title);
+            connect(editor, &entrieseditor::entries_changed, this, [this, cur] {
+                if (cur) cur->current_doc = nullptr;
+                convert_and_display(true);
+            });
+            editor->exec();
+        });
+
+        auto *choose_action = menu->addAction("Choose Nameset...");
+        connect(choose_action, &QAction::triggered, ui->current_name_set, &QPushButton::click);
+
+        auto *manage_action = menu->addAction("Namesets Manager...");
+        connect(manage_action, &QAction::triggered, this, [this] {
+            auto *manager = new NamesetsManager(this);
+            manager->setAttribute(Qt::WA_DeleteOnClose);
+            manager->exec();
+            load_data();
+            if (auto *cur = current_tab(); cur && cur->name_set_id != -1) {
+                load_name_set(cur->name_set_id);
+                cur->current_doc = nullptr;
+                convert_and_display(true);
+            }
+        });
+
+        menu->popup(ui->current_name_set->mapToGlobal(pos));
+    });
+}
+
+void MainWindow::setup_hamburger_menu() {
+    ui->read_from_file->setShortcut(QKeySequence::Open);
+    ui->read_from_clipboard->setShortcut(QKeySequence::Paste);
+    ui->save_to_file->setShortcut(QKeySequence::Save);
+    ui->new_tab->setShortcut(QKeySequence::AddTab);
+    setup_recent_novels_menu();
+
+    connect(ui->copy_vietnamese, &QAction::triggered, this, [this] {
+        ui->vn_output->copy_all_to_clipboard();
+        ui->statusbar->showMessage("Vietnamese text copied to clipboard.", 2000);
+    });
+
+    connect(ui->edit_active_nameset, &QAction::triggered, this, [this] {
+        auto *cur = current_tab();
+        const int set_id = cur ? cur->name_set_id : current_name_set_id;
+        if (set_id == -1) {
+            QMessageBox::information(this, "Active Nameset", "No nameset is currently active. Select a nameset first.");
+            return;
+        }
+        QString title;
+        for (const auto &[index, t]: name_sets) {
+            if (index == set_id) {
+                title = QString::fromUtf16(t.data(), static_cast<qsizetype>(t.size()));
+                break;
+            }
+        }
+        auto *editor = new entrieseditor(this);
+        editor->setAttribute(Qt::WA_DeleteOnClose);
+        editor->set_nameset(set_id, title);
+        connect(editor, &entrieseditor::entries_changed, this, [this, cur] {
+            if (cur) cur->current_doc = nullptr;
+            convert_and_display(true);
+        });
+        editor->exec();
+    });
+
+    connect(ui->manage_namesets, &QAction::triggered, this, [this] {
+        auto *manager = new NamesetsManager(this);
+        manager->setAttribute(Qt::WA_DeleteOnClose);
+        manager->exec();
+        load_data();
+        if (auto *cur = current_tab(); cur && cur->name_set_id != -1) {
+            load_name_set(cur->name_set_id);
+            cur->current_doc = nullptr;
+            convert_and_display(true);
+        }
+    });
+
+    connect(ui->edit_phrases, &QAction::triggered, this, [this] {
+        auto *editor = new entrieseditor(this);
+        editor->setAttribute(Qt::WA_DeleteOnClose);
+        editor->set_phrases();
+        connect(editor, &entrieseditor::entries_changed, this, [this] {
+            if (auto *cur = current_tab()) cur->current_doc = nullptr;
+            convert_and_display(true);
+        });
+        editor->exec();
+    });
+
+    connect(ui->edit_global_names, &QAction::triggered, this, [this] {
+        auto *editor = new entrieseditor(this);
+        editor->setAttribute(Qt::WA_DeleteOnClose);
+        editor->set_global_names();
+        connect(editor, &entrieseditor::entries_changed, this, [this] {
+            if (auto *cur = current_tab()) cur->current_doc = nullptr;
+            convert_and_display(true);
+        });
+        editor->exec();
+    });
+
+    connect(ui->show_history, &QAction::triggered, this, [this] {
+        auto *dialog = new HistoryDialog(this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        connect(dialog, &HistoryDialog::entries_changed, this, [this] {
+            if (auto *cur = current_tab()) cur->current_doc = nullptr;
+            convert_and_display(true);
+        });
+        dialog->exec();
+    });
+
+    connect(ui->show_appearance, &QAction::triggered, this, [this] {
+        auto *dialog = new AppearanceDialog(appearance_, this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        connect(dialog, &AppearanceDialog::settings_changed, this, [this](const AppearanceSettings &settings) {
+            apply_appearance(settings);
+            save_appearance(settings);
+        });
+        dialog->exec();
+    });
+
+    connect(ui->reconvert, &QAction::triggered, this, [this] {
+        if (auto *cur = current_tab(); cur && !cur->input_text.isEmpty()) {
+            cur->current_doc = nullptr;
+            convert_and_display(true);
+        }
+    });
+
+    auto *reload_dict_action = ui->reload_dictionary;
+    connect(reload_dict_action, &QAction::triggered, this, [this, reload_dict_action] {
+        ui->progress_bar->setValue(0);
+        ui->statusbar->showMessage("Reloading dictionary...");
+        reload_dict_action->setEnabled(false);
+        QCoreApplication::processEvents();
+        reload_dict([this, reload_dict_action] {
+            QMetaObject::invokeMethod(this, [this, reload_dict_action] {
+                update_segmentation_controls();
+                if (auto *cur = current_tab()) {
+                    cur->current_doc = nullptr;
+                }
+                convert_and_display(true);
+                reload_dict_action->setEnabled(true);
+            }, Qt::QueuedConnection);
+        });
+    });
+
+    connect(ui->new_tab, &QAction::triggered, this, [this] {
+        create_new_tab("Untitled");
+    });
+
+    connect(ui->close_tab, &QAction::triggered, this, [this] {
+        close_tab(active_tab_index);
+    });
+
+    connect(ui->exit_app, &QAction::triggered, this, &MainWindow::close);
+
+    connect(ui->hamburger_btn, &QPushButton::clicked, this, [this] {
+        ui->hamburger_menu->popup(ui->hamburger_btn->mapToGlobal(QPoint(0, ui->hamburger_btn->height())));
+    });
+}
+
+void MainWindow::convert_to_file() {
+    auto *cur = current_tab();
+    if (!cur || cur->input_text.isEmpty()) return;
+
+    export_path = cur->file_name;
+    ui->statusbar->showMessage("Saving to file...");
+
+    auto reporter = [this](int progress) {
+        QMetaObject::invokeMethod(this, [this, progress] {
+            const auto *cur = current_tab();
+            if (cur && cur->input_text.length() > 0) {
+                ui->progress_bar->setValue(static_cast<int>(progress * 100 / cur->input_text.length()));
+            }
+        });
+    };
+
+    const QFuture<QString> future = QtConcurrent::run(
+        [text = cur->input_text.toStdU16String(), reporter, overrides = cur->overrides]() {
+            return to_qstring(convert_plain(text, reporter, {.entries = overrides}));
+        });
+    plain_watcher.setFuture(future);
+}
+
+void MainWindow::on_request_dict_popup(const QString &chinese_text, const uint32_t token_id) {
+    if (chinese_text.isEmpty()) return;
+
+    auto *cur = current_tab();
+    if (!cur) return;
+
+    auto *popup = new DictPopup(this);
+    popup->load_data(chinese_text);
+
+    // On exactly one word, the popup can also pick that occurrence's translation.
+    const auto doc = session->document();
+    if (const Token *tok = doc && doc == cur->current_doc && token_id != 0 ? doc->find_token(token_id) : nullptr;
+        tok && !tok->is_rule()) {
+        const size_t offset = tok->offset;
+        const auto it = std::ranges::find_if(cur->overrides, [&](const TokenOverride &fix) {
+            return fix.offset == offset && fix.cn == tok->cn;
+        });
+        popup->set_occurrence(it != cur->overrides.end() ? std::optional(to_qstring(it->vn)) : std::nullopt);
+        connect(popup, &DictPopup::occurrence_picked, this,
+                [this, cur, offset, cn = tok->cn](const std::optional<QString> &vn) {
+                    std::erase_if(cur->overrides, [&](const TokenOverride &o) {
+                        return o.offset == offset && (vn || o.cn == cn);
+                    });
+                    if (vn) cur->overrides.push_back({.offset = offset, .cn = cn, .vn = vn->toStdU16String()});
+                    cur->reported_stale_offsets.erase(offset);
+                    schedule_reading_save();
+                });
+    }
+    popup->setAttribute(Qt::WA_DeleteOnClose);
+    if (popup->exec()) {
+        cur->saved_token_cn = chinese_text;
+        cur->current_doc = nullptr;
+        convert_and_display(true);
+    }
+}
+
+void MainWindow::on_request_rule_popup(const Rule *rule) {
+    if (!rule) return;
+
+    auto *popup = new RulePopup(this);
+    popup->load_data(rule);
+    popup->setAttribute(Qt::WA_DeleteOnClose);
+    popup->exec();
+}

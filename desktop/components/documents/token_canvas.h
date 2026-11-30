@@ -58,6 +58,8 @@ public:
 
     [[nodiscard]] int scroll_value() const;
     void set_scroll_value(int val) const;
+    [[nodiscard]] std::optional<size_t> top_paragraph_offset() const;
+    void scroll_to_paragraph(size_t index) const;
     void scroll_to_token(uint32_t token_id) const;
     void scroll_to_char(size_t p_idx, int char_pos) const;
 

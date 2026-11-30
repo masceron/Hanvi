@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { DocumentState, Paragraph, Token } from '../core/types'
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
+import type { DocumentState, Paragraph, ReadingScroll, Token } from '../core/types'
 import { SearchIcon } from '../icons/SvgIcons'
 import { FindBar } from './FindBar'
 import { MobileSelectionToolbar } from './MobileSelectionToolbar'
@@ -12,6 +12,10 @@ import type { FlatToken, TokenSelection } from '../mobile'
 
 const NO_PARAGRAPHS: Paragraph[] = []
 const PANE_ROLES = ['cn', 'sv', 'vn'] as const
+
+function paneContent(workspace: HTMLElement | null, role: Role) {
+  return workspace?.querySelector<HTMLElement>(`.pane-${role} .pane-content`)
+}
 
 // Pane proportions. The desktop splits extra width 1:4 on top of each side's preferred size,
 // which leaves the left column at about 30% of a typical window; Chinese and Hán Việt share it evenly.
@@ -43,7 +47,13 @@ function saveLayout(layout: Layout) {
   }
 }
 
+export interface WorkspaceHandle {
+  topParagraphOffset: () => number | undefined
+  readScroll: () => ReadingScroll
+}
+
 interface WorkspaceProps {
+  ref: Ref<WorkspaceHandle>
   doc: DocumentState
   activeTokenId: number | null
   selectedTokenIds: number[]
@@ -66,12 +76,14 @@ interface WorkspaceProps {
   onEditRequest: (target: EditTarget) => void
   onPageChange: (page: number) => void
   onReadingScroll: (role: Role, top: number) => void
+  onPagePositioned: (page: number, pageLength: number, scroll: ReadingScroll) => void
   onCopyVietnamese: () => void
   onPaste: () => void
   onOpenFile: () => void
 }
 
 export function Workspace({
+  ref,
   doc,
   activeTokenId,
   selectedTokenIds,
@@ -88,6 +100,7 @@ export function Workspace({
   onEditRequest,
   onPageChange,
   onReadingScroll,
+  onPagePositioned,
   onCopyVietnamese,
   onPaste,
   onOpenFile,
@@ -130,8 +143,27 @@ export function Workspace({
     if (matches.length) setCurrentMatchIndex((matchIndex - 1 + matches.length) % matches.length)
   }
 
-  // Restore the reading position after the converted page is rendered.
   const workspaceRef = useRef<HTMLElement>(null)
+  const readingRole = useRef<Role>('vn')
+  useImperativeHandle(ref, () => ({
+    topParagraphOffset() {
+      const preferred = paneContent(workspaceRef.current, readingRole.current)
+      const pane = preferred?.clientHeight ? preferred : paneContent(workspaceRef.current, 'vn')
+      if (!pane?.clientHeight) return
+
+      const top = pane.getBoundingClientRect().top + pane.clientTop
+      for (const paragraph of pane.querySelectorAll<HTMLElement>('[data-source-offset]')) {
+        const box = paragraph.getBoundingClientRect()
+        if (box.height > 0 && box.bottom > top) return Number(paragraph.dataset.sourceOffset)
+      }
+    },
+    readScroll() {
+      const scroll: ReadingScroll = {}
+      for (const role of PANE_ROLES) scroll[role] = paneContent(workspaceRef.current, role)?.scrollTop ?? 0
+      return scroll
+    },
+  }), [])
+
   const openFind = useCallback((role: Role) => {
     if (findRole === role) {
       const input = workspaceRef.current?.querySelector<HTMLInputElement>(`.pane-${role} .findbar input`)
@@ -173,12 +205,25 @@ export function Workspace({
   }, [findRole, openFind, closeFind])
 
   const pageReady = rawDocs !== null
+  // Measure the new scroll positions after the page renders so history can store them together.
   useLayoutEffect(() => {
     if (!pageReady) return
+    const scroll: ReadingScroll = {}
+    const offset = doc.initialSourceOffset
     for (const role of PANE_ROLES) {
-      workspaceRef.current?.querySelector(`.pane-${role} .pane-content`)?.scrollTo(0, doc.initialScroll[role] ?? 0)
+      const pane = paneContent(workspaceRef.current, role)
+      if (!pane) continue
+      const paragraph = offset === undefined ? undefined :
+        Array.from(pane.querySelectorAll<HTMLElement>('[data-source-offset]')).find((p) => Number(p.dataset.sourceOffset) >= offset)
+      let top = doc.initialScroll[role] ?? 0
+      if (paragraph && paragraph.dataset.p !== '0') {
+        top = pane.scrollTop + paragraph.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientTop
+      }
+      pane.scrollTo(0, top)
+      scroll[role] = pane.scrollTop
     }
-  }, [doc.currentPage, doc.pages, doc.initialScroll, pageReady])
+    onPagePositioned(doc.currentPage, doc.pageLength, scroll)
+  }, [doc.currentPage, doc.pages, doc.pageLength, doc.initialScroll, doc.initialSourceOffset, onPagePositioned, pageReady])
 
   // The highlighted token (clicked, or moved to with the arrow keys) is kept in view in every
   // pane: a pane where it is not comfortably visible scrolls to centre it.
@@ -197,11 +242,16 @@ export function Workspace({
     })
   }, [activeTokenId])
 
+  const searchPage = useRef<{ pages: string[]; paragraphs: Paragraph[] | null } | null>(null)
   useEffect(() => {
-    if (!findRole || !matches.length) return
+    if (!pageReady) return
+    const repaginated = searchPage.current?.pages !== doc.pages &&
+      (doc.initialSourceOffset !== undefined || searchPage.current?.paragraphs === rawDocs)
+    searchPage.current = { pages: doc.pages, paragraphs: rawDocs }
+    if (repaginated || !findRole || !matches.length) return
     workspaceRef.current?.querySelector(`.pane-${findRole} .search-match-active`)
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [findRole, matches, matchIndex])
+  }, [doc.initialSourceOffset, doc.pages, findRole, matches, matchIndex, pageReady, rawDocs])
 
   const paragraphs = rawDocs ?? NO_PARAGRAPHS
 
@@ -235,7 +285,12 @@ export function Workspace({
 
   function readingPane(role: Role, empty?: ReactNode) {
     return (
-      <div className="pane-reading">
+      <div
+        className="pane-reading"
+        onFocus={() => { readingRole.current = role }}
+        onPointerDown={() => { readingRole.current = role }}
+        onWheel={() => { readingRole.current = role }}
+      >
         <div className="pane-content" tabIndex={0} onScroll={(e) => onReadingScroll(role, e.currentTarget.scrollTop)}>
           <TokenView
             paragraphs={paragraphs}

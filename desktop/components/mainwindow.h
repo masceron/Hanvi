@@ -5,6 +5,7 @@
 #include <QTimer>
 #include <array>
 #include <memory>
+#include <optional>
 #include <unordered_set>
 #include <vector>
 #include "app/appearance.h"
@@ -27,9 +28,6 @@ class DocumentSession;
 class QCloseEvent;
 class QDragEnterEvent;
 class QDropEvent;
-class QMenu;
-class QTabBar;
-class QPushButton;
 class findbar;
 class TokenCanvas;
 
@@ -62,12 +60,15 @@ struct NovelTab {
 
     std::shared_ptr<AlignedDocument> current_doc = nullptr;
     SavedScroll saved_scroll;
+    TokenCanvas *reading_pane = nullptr;
+    std::optional<size_t> repagination_offset;
     QString saved_token_cn;
 
     void set_text(const QString &text);
 
     void repaginate();
 
+    [[nodiscard]] size_t current_page_start() const noexcept;
     [[nodiscard]] size_t current_page_chinese_char_count() const noexcept;
 };
 
@@ -109,13 +110,6 @@ private slots:
 
 private:
     Ui::MainWindow *ui;
-    QTabBar *tab_bar = nullptr;
-    QWidget *tab_container = nullptr;
-    QPushButton *hamburger_btn = nullptr;
-    QPushButton *add_tab_btn = nullptr;
-    QPushButton *min_btn = nullptr;
-    QPushButton *max_btn = nullptr;
-    QPushButton *close_win_btn = nullptr;
     AppearanceSettings appearance_;
     DocumentSession *session = nullptr;
     struct PageConversion {
@@ -140,6 +134,9 @@ private:
     void schedule_reading_save();
 
     void convert_and_display(bool scroll_back, SavedScroll initial_scroll = {});
+    void go_to_page(int page);
+    void change_page_length(int length);
+    void restore_reading_scroll(NovelTab &tab);
 
     void update_pagination_controls() const;
 
@@ -148,9 +145,15 @@ private:
     void convert_to_file();
 
     void setup_tab_close_button(int index);
+    void setup_reader_panes();
+    void setup_reader_controls();
+    void setup_reader_shortcuts();
+    void setup_file_actions();
+    void setup_nameset_controls();
+    void setup_hamburger_menu();
 
-    void setup_hamburger_menu(QPushButton *btn);
-
+    void setup_window_chrome();
+    bool handle_window_chrome_event(QObject *object, QEvent *event);
     void update_max_restore_button() const;
 
     void apply_appearance(const AppearanceSettings &settings, bool apply_stylesheet = true);
@@ -161,7 +164,7 @@ private:
 
     void open_dropped_text(const QString &text);
     int add_novel_tab(std::unique_ptr<NovelTab> tab, bool reuse_empty_tab);
-    void setup_recent_novels_menu(QMenu *menu);
+    void setup_recent_novels_menu();
     void rebuild_recent_novels();
     void open_recent_novel(const QString &path);
 
