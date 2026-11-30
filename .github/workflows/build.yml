@@ -78,7 +78,7 @@ jobs:
             qt_host: windows
             qt_arch: win64_llvm_mingw
             artifact: windows
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             qt_host: linux
             qt_arch: linux_gcc_64
             artifact: linux
