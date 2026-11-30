@@ -334,6 +334,8 @@ Each conversion reads `segmentation` once, when it starts. Only common words car
 
 `bench/segdiff.cpp` (`HanviSegDiff`, built with `-DHANVI_BUILD_BENCH=ON`) converts a text both ways and lists every place they differ, most frequent first.
 
+With the same build option, run `HanviBench --segmentation both --rounds 7 <file-or-folder>` to compare export and aligned conversion times using the same normalized texts. The benchmark warms both modes, alternates their order, and reports paired timing differences and per-mode output hashes. Compare each mode's hash across runs with the same dictionary and input.
+
 ---
 
 ## 6. WebAssembly (Emscripten) Notes

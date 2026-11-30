@@ -1,10 +1,13 @@
-//   HanviBench [--rounds N] [--dict dict.db] [--opencc t2s.json] <file or folder>...
+//   HanviBench [--segmentation greedy|frequency|both] [--rounds N] [--dict dict.db]
+//              [--opencc t2s.json] <file or folder>...
 //
 // Folders are searched recursively for .txt files. Texts must be UTF-8.
 //
-// The last line, for collecting runs, is
+// A single-mode run ends with
 //   csv,compiler,load ms,load MB,normalize ms,convert_plain ms,convert ms,teardown ms,peak MB,M units,hash
 // with the median of the rounds for normalize and the conversions.
+// Comparison runs end with a row for each mode
+//   csv-mode,mode,compiler,convert_plain ms,convert ms,M units,hash
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -16,6 +19,7 @@
 #include <print>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/converter.h"
@@ -36,6 +40,8 @@ namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
 
 namespace {
+    enum class SegmentationOption { Automatic, Greedy, Frequency, Both };
+
     struct Memory {
         double current_mb = 0;
         double peak_mb = 0;
@@ -128,6 +134,52 @@ namespace {
         }
     };
 
+    struct ConversionTimes {
+        double plain_ms;
+        double aligned_ms;
+    };
+
+    struct ConversionSamples {
+        std::vector<double> plain_ms;
+        std::vector<double> aligned_ms;
+        Hash hash;
+
+        void record(const ConversionTimes times) {
+            plain_ms.push_back(times.plain_ms);
+            aligned_ms.push_back(times.aligned_ms);
+        }
+    };
+
+    ConversionTimes convert_texts(const std::span<const std::u16string> texts, Hash *hash = nullptr) {
+        auto start = Clock::now();
+        for (const auto &text: texts) {
+            const auto plain = hanvi::convert_plain(text);
+            if (hash) hash->add(plain);
+        }
+        const double plain_ms = ms_since(start);
+
+        start = Clock::now();
+        for (const auto &text: texts) {
+            const auto document = hanvi::convert(text);
+            if (!hash) continue;
+            for (const auto &paragraph: document->paragraphs) {
+                for (const auto &token: paragraph.tokens) {
+                    hash->add(token.cn);
+                    hash->add(token.sv);
+                    hash->add(token.vn);
+                }
+            }
+        }
+        return {.plain_ms = plain_ms, .aligned_ms = ms_since(start)};
+    }
+
+    double median_paired_difference(const std::span<const double> frequency, const std::span<const double> greedy) {
+        std::vector<double> differences;
+        differences.reserve(frequency.size());
+        for (size_t i = 0; i < frequency.size(); ++i) differences.push_back(frequency[i] - greedy[i]);
+        return median(std::move(differences));
+    }
+
     struct Text {
         fs::path path;
         std::u16string content;
@@ -166,7 +218,8 @@ namespace {
     }
 
     int usage() {
-        std::println(stderr, "Usage: HanviBench [--rounds N] [--dict dict.db] [--opencc t2s.json] <file or folder>...");
+        std::println(stderr, "Usage: HanviBench [--segmentation greedy|frequency|both] [--rounds N] "
+                            "[--dict dict.db] [--opencc t2s.json] <file or folder>...");
         return 2;
     }
 } // namespace
@@ -176,11 +229,18 @@ int main(int argc, char *argv[]) {
     fs::path dict_path = exe_dir / "dict.db";
     fs::path opencc_path = exe_dir / "opencc" / "t2s.json";
     int rounds = 5;
+    auto segmentation_option = SegmentationOption::Automatic;
     std::vector<fs::path> inputs;
 
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
-        if ((arg == "--rounds" || arg == "--dict" || arg == "--opencc") && i + 1 < argc) {
+        if (arg == "--segmentation" && i + 1 < argc) {
+            const std::string_view value = argv[++i];
+            if (value == "greedy") segmentation_option = SegmentationOption::Greedy;
+            else if (value == "frequency") segmentation_option = SegmentationOption::Frequency;
+            else if (value == "both") segmentation_option = SegmentationOption::Both;
+            else return usage();
+        } else if ((arg == "--rounds" || arg == "--dict" || arg == "--opencc") && i + 1 < argc) {
             const char *value = argv[++i];
             if (arg == "--rounds") rounds = std::max(1, std::atoi(value));
             else if (arg == "--dict") dict_path = value;
@@ -209,46 +269,63 @@ int main(int argc, char *argv[]) {
                  sizeof(void *) * 8, texts.size(), static_cast<double>(total_chars) / 1e6, rounds);
 
     const Memory before_load = process_memory();
-    auto start = Clock::now();
+    const auto load_start = Clock::now();
     hanvi::init_opencc(display(opencc_path));
     hanvi::load_dict(display(dict_path));
-    const double load_ms = ms_since(start);
+    const double load_ms = ms_since(load_start);
     const Memory after_load = process_memory();
 
+    const bool comparing = segmentation_option == SegmentationOption::Both;
+    const bool has_frequency = hanvi::frequency_segmentation_available();
+    if (!has_frequency && (comparing || segmentation_option == SegmentationOption::Frequency)) {
+        std::println(stderr, "Frequency segmentation requires dictionary weights in {}.", display(dict_path));
+        return 1;
+    }
+    const auto primary_mode = comparing || segmentation_option == SegmentationOption::Greedy || !has_frequency
+        ? Segmentation::Greedy : Segmentation::Frequency;
+
     std::vector<std::u16string> normalized(texts.size());
-    std::vector<double> normalize_ms, plain_ms, convert_ms;
-    Hash hash;
-    for (int round = 0; round < rounds; ++round) {
-        start = Clock::now();
+    std::vector<double> normalize_ms;
+    const auto normalize = [&] {
+        const auto start = Clock::now();
         for (size_t t = 0; t < texts.size(); ++t) normalized[t] = hanvi::normalize_text(texts[t].content);
         normalize_ms.push_back(ms_since(start));
+    };
 
-        start = Clock::now();
-        for (const auto &text: normalized) {
-            const std::u16string plain = hanvi::convert_plain(text);
-            if (round == 0) hash.add(plain);
-        }
-        plain_ms.push_back(ms_since(start));
+    ConversionSamples primary, frequency;
+    if (comparing) {
+        normalize();
+        // Warm both modes and collect output hashes before measuring either one.
+        hanvi::segmentation = Segmentation::Greedy;
+        convert_texts(normalized, &primary.hash);
+        hanvi::segmentation = Segmentation::Frequency;
+        convert_texts(normalized, &frequency.hash);
 
-        start = Clock::now();
-        for (const auto &text: normalized) {
-            const auto document = hanvi::convert(text);
-            if (round != 0) continue;
-            for (const auto &paragraph: document->paragraphs) {
-                for (const auto &token: paragraph.tokens) {
-                    hash.add(token.cn);
-                    hash.add(token.sv);
-                    hash.add(token.vn);
-                }
+        const auto measure = [&](const Segmentation mode, ConversionSamples &samples) {
+            hanvi::segmentation = mode;
+            samples.record(convert_texts(normalized));
+        };
+        for (int round = 0; round < rounds; ++round) {
+            if (round % 2 == 0) {
+                measure(Segmentation::Greedy, primary);
+                measure(Segmentation::Frequency, frequency);
+            } else {
+                measure(Segmentation::Frequency, frequency);
+                measure(Segmentation::Greedy, primary);
             }
         }
-        convert_ms.push_back(ms_since(start));
+    } else {
+        hanvi::segmentation = primary_mode;
+        for (int round = 0; round < rounds; ++round) {
+            normalize();
+            primary.record(convert_texts(normalized, round == 0 ? &primary.hash : nullptr));
+        }
     }
     const Memory after_convert = process_memory();
 
-    start = Clock::now();
+    const auto teardown_start = Clock::now();
     hanvi::dictionary = hanvi::Dictionary();
-    const double teardown_ms = ms_since(start);
+    const double teardown_ms = ms_since(teardown_start);
 
     const double mchars = static_cast<double>(total_chars) / 1e6;
     const auto report = [&](const char *name, const std::vector<double> &ms) {
@@ -259,14 +336,39 @@ int main(int argc, char *argv[]) {
     std::println("{:<14} {:9.1f} ms   memory +{:.1f} MB, resident {:.1f} MB", "load", load_ms,
                  after_load.current_mb - before_load.current_mb, after_load.current_mb);
     report("normalize", normalize_ms);
-    report("convert_plain", plain_ms);
-    report("convert", convert_ms);
+    const auto report_mode = [&](const char *name, const ConversionSamples &samples) {
+        std::println("\n{}", name);
+        report("convert_plain", samples.plain_ms);
+        report("convert", samples.aligned_ms);
+        std::println("{:<14} {:016x}", "output hash", samples.hash.value);
+    };
+    if (comparing) {
+        report_mode("Greedy", primary);
+        report_mode("Frequency", frequency);
+        std::println("\nFrequency - Greedy (median of paired differences)");
+        std::println("{:<14} {:+9.1f} ms", "convert_plain",
+                     median_paired_difference(frequency.plain_ms, primary.plain_ms));
+        std::println("{:<14} {:+9.1f} ms", "convert",
+                     median_paired_difference(frequency.aligned_ms, primary.aligned_ms));
+    } else {
+        std::println("Segmentation: {}", primary_mode == Segmentation::Greedy ? "Greedy" : "Frequency");
+        report("convert_plain", primary.plain_ms);
+        report("convert", primary.aligned_ms);
+    }
     std::println("{:<14} {:9.1f} ms", "teardown", teardown_ms);
     std::println("{:<14} {:9.1f} MB", "peak memory", after_convert.peak_mb);
-    std::println("{:<14} {:016x}", "output hash", hash.value);
-    // One line per run, for collecting results.
-    std::println("csv,{},{:.1f},{:.1f},{:.1f},{:.1f},{:.1f},{:.1f},{:.1f},{:.1f},{:016x}", compiler_name(), load_ms,
-                 after_load.current_mb - before_load.current_mb, median(normalize_ms), median(plain_ms),
-                 median(convert_ms), teardown_ms, after_convert.peak_mb, mchars, hash.value);
+    if (comparing) {
+        const auto csv_mode = [&](const char *mode, const ConversionSamples &samples) {
+            std::println("csv-mode,{},{},{:.1f},{:.1f},{:.1f},{:016x}", mode, compiler_name(),
+                         median(samples.plain_ms), median(samples.aligned_ms), mchars, samples.hash.value);
+        };
+        csv_mode("greedy", primary);
+        csv_mode("frequency", frequency);
+    } else {
+        std::println("{:<14} {:016x}", "output hash", primary.hash.value);
+        std::println("csv,{},{:.1f},{:.1f},{:.1f},{:.1f},{:.1f},{:.1f},{:.1f},{:.1f},{:016x}", compiler_name(), load_ms,
+                     after_load.current_mb - before_load.current_mb, median(normalize_ms), median(primary.plain_ms),
+                     median(primary.aligned_ms), teardown_ms, after_convert.peak_mb, mchars, primary.hash.value);
+    }
     return 0;
 }
