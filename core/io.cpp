@@ -54,17 +54,21 @@ namespace hanvi {
         db_remove_variant(original);
     }
 
-    // Adds or replaces a global entry. A word with a known frequency gets it as its segment weight,
-    // which beats the one Dictionary::insert composes from its parts (usually far lower).
-    static void insert_global(const std::u16string_view key, const std::u16string_view value, const Priority priority) {
+    // A known frequency takes precedence over the weight that insertion composes from the word's parts.
+    static void insert_global_in_memory(const std::u16string_view key, const std::u16string_view value,
+                                        const Priority priority) {
         dictionary.insert(key, value, priority);
-        db_insert(key, value, priority);
         if (dictionary.has_weights()) {
             if (const auto weight = db_segment_weight(key)) dictionary.set_weight(key, static_cast<int16_t>(*weight));
         }
     }
 
-    // Makes the key hold exactly `value` (nullopt: absent). The reading cache is updated after commit.
+    static void insert_global(const std::u16string_view key, const std::u16string_view value, const Priority priority) {
+        insert_global_in_memory(key, value, priority);
+        db_insert(key, value, priority);
+    }
+
+    // Makes the key hold exactly `value` (nullopt: absent). Phrase and reading caches update after commit.
     static bool restore(const HistoryKind kind, const int set_id, const std::u16string_view key,
                         const std::optional<std::u16string> &value) {
         switch (kind) {
@@ -87,13 +91,7 @@ namespace hanvi {
                 }
                 break;
             case HistoryKind::Phrase:
-                // Inserting into an absent phrase stores the value as it is, meanings and all.
-                dictionary.remove(key, PHRASE);
-                db_remove(key, PHRASE);
-                if (value) {
-                    insert_global(key, *value, PHRASE);
-                }
-                break;
+                return db_set_phrase(key, value);
             case HistoryKind::Variant:
                 if (value) {
                     insert_variant(key, *value);
@@ -167,23 +165,31 @@ namespace hanvi {
 
     UndoState io_undo(const int id) {
         const std::unique_lock lock(sv_readings_mutex);
-        const auto action = history_get(id);
-        if (!action) return UndoState::ChangedOutside;
-        if (action->state != UndoState::Undoable) return action->state;
-
         sqlite3 *db = get_db_handle();
         if (sqlite3_exec(db, "SAVEPOINT history_undo", nullptr, nullptr, nullptr) != SQLITE_OK) {
             return UndoState::WriteFailed;
         }
-        if (!restore(action->kind, action->set_id, action->original, action->before) ||
-            !history_mark_undone(id) || sqlite3_exec(db, "RELEASE history_undo", nullptr, nullptr, nullptr) != SQLITE_OK) {
+        const auto undo = history_prepare_undo(id);
+        if (!undo || undo->action.state != UndoState::Undoable) {
+            sqlite3_exec(db, "RELEASE history_undo", nullptr, nullptr, nullptr);
+            return undo ? undo->action.state : UndoState::ChangedOutside;
+        }
+        const auto &action = undo->action;
+        const auto &value = undo->value();
+        if (!restore(action.kind, action.set_id, action.original, value) ||
+            !history_mark_undone(id, undo->rebased) ||
+            sqlite3_exec(db, "RELEASE history_undo", nullptr, nullptr, nullptr) != SQLITE_OK) {
             sqlite3_exec(db, "ROLLBACK TO history_undo; RELEASE history_undo", nullptr, nullptr, nullptr);
             return UndoState::WriteFailed;
         }
-        if (action->kind == HistoryKind::SvReading) {
-            const auto cp = utf16_code_point_at(action->original, 0);
-            if (action->before) {
-                sv_readings.insert_or_assign(cp, *action->before);
+        if (action.kind == HistoryKind::Phrase) {
+            // Inserting into an absent phrase stores the whole ordered list.
+            dictionary.remove(action.original, PHRASE);
+            if (value) insert_global_in_memory(action.original, *value, PHRASE);
+        } else if (action.kind == HistoryKind::SvReading) {
+            const auto cp = utf16_code_point_at(action.original, 0);
+            if (value) {
+                sv_readings.insert_or_assign(cp, *value);
             } else {
                 sv_readings.erase(cp);
             }

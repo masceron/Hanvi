@@ -95,6 +95,9 @@
        </item>
        <item>
         <layout class="QHBoxLayout" name="sv_reading_row">
+         <property name="spacing">
+          <number>6</number>
+         </property>
          <item>
           <widget class="QLineEdit" name="sv_reading">
            <property name="sizePolicy">
@@ -126,6 +129,12 @@ font-family: &quot;Noto Sans&quot;</string>
          </item>
          <item>
           <widget class="QPushButton" name="edit_sv_reading">
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+             <horstretch>0</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
            <property name="text">
             <string>Edit reading…</string>
            </property>

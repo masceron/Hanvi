@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -19,7 +20,8 @@ namespace hanvi {
     // What an action did, derived from its values before and after.
     enum class HistoryChange { Add, Delete, Edit, Reorder, AddMeaning, RemoveMeaning };
 
-    // An action can be undone only while its key still holds the value the action left.
+    // Undo requires the recorded value to still match. Edits to distinct phrase meanings can
+    // be undone independently when the later edits account for the current value.
     enum class UndoState {
         Undoable,
         Undone,
@@ -40,7 +42,17 @@ namespace hanvi {
         HistoryChange change = HistoryChange::Edit;
         std::u16string meaning; // the meaning added or removed, for AddMeaning and RemoveMeaning
         UndoState state = UndoState::Undoable;
-        int changed_by = 0; // the latest action that changed the key again, for ChangedLater
+        int changed_by = 0; // a later action that conflicts with undoing this one
+    };
+
+    struct HistoryUndo {
+        HistoryAction action;
+        // Later edits to other meanings, with their snapshots adjusted to the new phrase value.
+        std::vector<HistoryAction> rebased;
+
+        const std::optional<std::u16string> &value() const {
+            return rebased.empty() ? action.before : rebased.back().after;
+        }
     };
 
     // The most recent actions first.
@@ -48,7 +60,9 @@ namespace hanvi {
 
     std::optional<HistoryAction> history_get(int id);
 
-    bool history_mark_undone(int id);
+    std::optional<HistoryUndo> history_prepare_undo(int id);
+
+    bool history_mark_undone(int id, std::span<const HistoryAction> rebased = {});
 
     // Forgets every action, zeroing their rows in the file rather than just freeing them.
     void history_clear();

@@ -316,10 +316,13 @@ void DictPopup::update_sv_reading() const {
     ui->sv_reading->setText(to_qstring(hanvi::sv_reading_text(key)));
     const bool editable = hanvi::is_single_chinese_character(key);
     ui->edit_sv_reading->setVisible(editable);
+    int left_margin = 0;
     if (editable) {
         const auto reading = hanvi::sv_character_reading(hanvi::utf16_code_point_at(key, 0));
         ui->edit_sv_reading->setText(reading.empty() ? tr("Add reading…") : tr("Edit reading…"));
+        left_margin = ui->edit_sv_reading->sizeHint().width() + ui->sv_reading_row->spacing();
     }
+    ui->sv_reading->setTextMargins(left_margin, 0, 0, 0);
 }
 
 void DictPopup::edit_sv_reading() {

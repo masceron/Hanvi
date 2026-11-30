@@ -45,6 +45,20 @@ namespace hanvi {
         return list;
     }
 
+    static std::optional<std::u16string> phrase_value(const std::vector<std::u16string_view> &list) {
+        if (list.empty()) return std::nullopt;
+        std::u16string value(list.front());
+        for (const auto meaning: list | std::views::drop(1)) {
+            value += u'\x1F';
+            value += meaning;
+        }
+        return value;
+    }
+
+    static bool meaning_edit(const HistoryAction &action) {
+        return action.change == HistoryChange::AddMeaning || action.change == HistoryChange::RemoveMeaning;
+    }
+
     static void derive_change(HistoryAction &action) {
         if (!action.before) {
             action.change = HistoryChange::Add;
@@ -61,13 +75,15 @@ namespace hanvi {
         const auto after = meanings(*action.after);
         if (before.size() == after.size() && std::ranges::is_permutation(before, after)) {
             action.change = HistoryChange::Reorder;
-        } else if (after.size() == before.size() + 1 && std::ranges::equal(after | std::views::drop(1), before)) {
+        } else if (after.size() == before.size() + 1 && !std::ranges::contains(before, after.front()) &&
+                   std::ranges::equal(after | std::views::drop(1), before)) {
             // A new meaning goes first.
             action.change = HistoryChange::AddMeaning;
             action.meaning = after.front();
         } else if (before.size() == after.size() + 1) {
             const auto diverge = std::ranges::mismatch(before, after).in1 - before.begin();
-            if (std::ranges::equal(before | std::views::drop(diverge + 1), after | std::views::drop(diverge))) {
+            if (std::ranges::count(before, before[diverge]) == 1 &&
+                std::ranges::equal(before | std::views::drop(diverge + 1), after | std::views::drop(diverge))) {
                 action.change = HistoryChange::RemoveMeaning;
                 action.meaning = before[diverge];
             }
@@ -93,15 +109,41 @@ namespace hanvi {
         return action;
     }
 
-    // changed_by: the latest action after this one that changed the same key and is not undone.
-    static void set_undo_state(sqlite3 *db, HistoryAction &action, const int changed_by) {
+    // Later edits to this key, newest first, excluding edits that have already been undone.
+    static void set_undo_state(sqlite3 *db, HistoryAction &action,
+                               const std::vector<const HistoryAction *> &later) {
         if (action.state == UndoState::Undone) return;
         if (action.set_id != -1 && !name_set_exists(db, action.set_id)) {
             action.state = UndoState::NameSetDeleted;
-        } else if (stored_value(db, action.kind, action.set_id, action.original) != action.after) {
-            action.state = changed_by ? UndoState::ChangedLater : UndoState::ChangedOutside;
-            action.changed_by = changed_by;
+            return;
         }
+
+        const auto current = stored_value(db, action.kind, action.set_id, action.original);
+        if (!meaning_edit(action)) {
+            if (current != action.after) {
+                action.state = later.empty() ? UndoState::ChangedOutside : UndoState::ChangedLater;
+                if (!later.empty()) action.changed_by = later.front()->id;
+            }
+            return;
+        }
+
+        if (const auto conflict = std::ranges::find_if(later, [&](const auto *edit) {
+            return !meaning_edit(*edit) || edit->meaning == action.meaning;
+        }); conflict != later.end()) {
+            action.state = UndoState::ChangedLater;
+            action.changed_by = (*conflict)->id;
+            return;
+        }
+
+        const auto *expected = &action.after;
+        for (const auto *edit: later | std::views::reverse) {
+            if (*expected != edit->before) {
+                action.state = UndoState::ChangedOutside;
+                return;
+            }
+            expected = &edit->after;
+        }
+        if (current != *expected) action.state = UndoState::ChangedOutside;
     }
 
     static constexpr auto SELECT_ACTIONS =
@@ -114,42 +156,76 @@ namespace hanvi {
 
         const SqliteStmt q(db, (std::string(SELECT_ACTIONS) + "ORDER BY id DESC LIMIT ?").c_str());
         q.bind_int(1, limit);
-        // Newest first, so the latest later action on each key is known when an action is reached.
-        std::map<std::tuple<HistoryKind, int, std::u16string>, int> latest;
-        while (q.step()) {
-            auto &action = actions.emplace_back(read_action(q));
-            auto &later = latest[{action.kind, action.set_id, action.original}];
+        while (q.step()) actions.push_back(read_action(q));
+
+        std::map<std::tuple<HistoryKind, int, std::u16string>, std::vector<const HistoryAction *>> edits_by_key;
+        for (auto &action: actions) {
+            auto &later = edits_by_key[{action.kind, action.set_id, action.original}];
             set_undo_state(db, action, later);
-            if (action.state != UndoState::Undone && !later) later = action.id;
+            if (action.state != UndoState::Undone) later.push_back(&action);
         }
         return actions;
     }
 
-    std::optional<HistoryAction> history_get(const int id) {
+    std::optional<HistoryUndo> history_prepare_undo(const int id) {
         sqlite3 *db = get_db_handle();
         if (!db) return std::nullopt;
 
         const SqliteStmt q(db, (std::string(SELECT_ACTIONS) + "WHERE id = ?").c_str());
         q.bind_int(1, id);
         if (!q.step()) return std::nullopt;
-        HistoryAction action = read_action(q);
+        HistoryUndo undo{.action = read_action(q), .rebased = {}};
+        auto &action = undo.action;
 
-        const SqliteStmt later(db, "SELECT MAX(id) FROM history "
-                         "WHERE id > ? AND kind = ? AND set_id = ? AND original = ? AND NOT undone");
+        const SqliteStmt later(db, (std::string(SELECT_ACTIONS) +
+            "WHERE id > ? AND kind = ? AND set_id = ? AND original = ? AND NOT undone ORDER BY id DESC").c_str());
         later.bind_int(1, id);
         later.bind_int(2, static_cast<int>(action.kind));
         later.bind_int(3, action.set_id);
         later.bind_text16(4, action.original);
-        set_undo_state(db, action, later.step() ? later.column_int(0) : 0);
-        return action;
+        std::vector<HistoryAction> newer;
+        while (later.step()) newer.push_back(read_action(later));
+        std::vector<const HistoryAction *> related;
+        for (const auto &edit: newer) related.push_back(&edit);
+        set_undo_state(db, action, related);
+        if (action.state != UndoState::Undoable || !meaning_edit(action) || newer.empty()) return undo;
+
+        // Replay later independent edits on the value before this action. This preserves the
+        // meaning order and gives subsequent undos snapshots that include the restored value.
+        auto list = meanings(*action.before);
+        std::ranges::reverse(newer);
+        for (auto &edit: newer) {
+            edit.before = phrase_value(list);
+            if (edit.change == HistoryChange::AddMeaning) {
+                list.insert(list.begin(), edit.meaning);
+            } else {
+                std::erase(list, std::u16string_view(edit.meaning));
+            }
+            edit.after = phrase_value(list);
+        }
+        undo.rebased = std::move(newer);
+        return undo;
     }
 
-    bool history_mark_undone(const int id) {
+    std::optional<HistoryAction> history_get(const int id) {
+        auto undo = history_prepare_undo(id);
+        if (!undo) return std::nullopt;
+        return std::move(undo->action);
+    }
+
+    bool history_mark_undone(const int id, const std::span<const HistoryAction> rebased) {
         sqlite3 *db = get_db_handle();
         if (!db) return false;
 
-        const SqliteStmt q(db, "UPDATE history SET undone = 1 WHERE id = ?");
-        return q.bind_int(1, id) && q.exec() == SQLITE_DONE;
+        const SqliteStmt write(db, "UPDATE history SET before = ?, after = ? WHERE id = ?");
+        for (const auto &edit: rebased) {
+            if ((edit.before && !write.bind_text16(1, *edit.before)) ||
+                (edit.after && !write.bind_text16(2, *edit.after)) ||
+                !write.bind_int(3, edit.id) || write.exec() != SQLITE_DONE) return false;
+            write.reset();
+        }
+        const SqliteStmt mark(db, "UPDATE history SET undone = 1 WHERE id = ?");
+        return mark.bind_int(1, id) && mark.exec() == SQLITE_DONE;
     }
 
     void history_clear() {

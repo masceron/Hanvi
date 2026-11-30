@@ -301,6 +301,15 @@ namespace hanvi {
         q.exec();
     }
 
+    bool db_set_phrase(const std::u16string_view key, const std::optional<std::u16string_view> value) {
+        sqlite3 *db = get_db_handle();
+        if (!db) return false;
+        const SqliteStmt q(db, value ? "INSERT INTO phrases (original, translated) VALUES (?, ?) "
+                                     "ON CONFLICT (original) DO UPDATE SET translated = excluded.translated"
+                                    : "DELETE FROM phrases WHERE original = ?");
+        return q.bind_text16(1, key) && (!value || q.bind_text16(2, *value)) && q.exec() == SQLITE_DONE;
+    }
+
     bool db_set_sv_reading(const std::u16string_view key, const std::optional<std::u16string_view> value) {
         sqlite3 *db = get_db_handle();
         if (!db) return false;

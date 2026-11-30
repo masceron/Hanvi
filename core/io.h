@@ -23,8 +23,8 @@ namespace hanvi {
 
     void io_remove_variant(std::u16string_view original);
 
-    // Gives the action's key back the value it had before, if the action can still be undone
-    // (see UndoState); returns Undoable when it was undone, otherwise why not.
+    // Reverses a recorded edit while preserving compatible later changes.
+    // Returns Undoable when it was undone, otherwise why not.
     UndoState io_undo(int id);
 
     // Nameset management; keeps name_sets in sync. create/import return the new set id, or nullopt
