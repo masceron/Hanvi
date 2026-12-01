@@ -23,6 +23,7 @@ interface HamburgerMenuProps {
   onImportDict: () => void
   onResetDict: () => void
   storageNote: string
+  onDriveSync: () => void
 }
 
 export function HamburgerMenu({
@@ -47,6 +48,7 @@ export function HamburgerMenu({
   onImportDict,
   onResetDict,
   storageNote,
+  onDriveSync,
 }: HamburgerMenuProps) {
   const containerRef = useRef<HTMLDivElement>(null)
 
@@ -228,6 +230,10 @@ export function HamburgerMenu({
           </button>
 
           <div className="menu-separator" />
+
+          <button className="menu-item" onClick={() => { onDriveSync(); onClose() }}>
+            <span>Google Drive Sync…</span>
+          </button>
 
           <button
             className="menu-item"

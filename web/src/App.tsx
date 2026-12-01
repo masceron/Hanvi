@@ -11,6 +11,7 @@ import { AppearanceDialog } from './components/AppearanceDialog'
 import { BottomBar } from './components/BottomBar'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { DictPopup } from './components/DictPopup'
+import { DriveSync } from './components/DriveSync'
 import { editTargetOfTokens, type EditTarget, type Role } from './components/editTarget'
 import { EntriesEditor, type EntriesSource } from './components/EntriesEditor'
 import { HistoryDialog } from './components/HistoryDialog'
@@ -41,6 +42,7 @@ type CoreStatus =
   | { state: 'error'; message: string }
 
 type Dialog =
+  | { kind: 'drive' }
   | { kind: 'dict'; text: string; token?: Token; picked?: string | null }
   | { kind: 'rule'; rule: Rule }
   | { kind: 'entries'; source: EntriesSource }
@@ -1107,6 +1109,7 @@ export default function App() {
         onOpenAppearance={() => setDialog({ kind: 'appearance' })}
         onReconvert={handleReconvert}
         onReloadDict={handleReloadDict}
+        onDriveSync={() => setDialog({ kind: 'drive' })}
         onExportDict={handleExportDict}
         onImportDict={() => dbInputRef.current?.click()}
         onResetDict={() => setDialog({ kind: 'reset' })}
@@ -1146,6 +1149,13 @@ export default function App() {
         onCharPerPageChange={handleCharPerPageChange}
       />
 
+      <DriveSync
+        open={dialog?.kind === 'drive'}
+        canApply={coreStatus.state === 'ready' && !isBusy && (!dialog || dialog.kind === 'drive')}
+        onClose={() => setDialog(null)}
+        onApplied={handleDictionaryChanged}
+        onUpdateAvailable={setStatusMessage}
+      />
       {dialog?.kind === 'dict' && (
         <DictPopup
           text={dialog.text}

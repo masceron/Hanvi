@@ -1,3 +1,5 @@
+find_package(Qt6 REQUIRED COMPONENTS Network NetworkAuth)
+
 add_executable(Hanvi WIN32
         main.cpp
         resources.qrc
@@ -46,6 +48,9 @@ add_executable(Hanvi WIN32
         components/entrieseditor.ui
         components/historydialog.cpp
         components/historydialog.h
+        components/drive_sync_dialog.cpp
+        components/drive_sync_dialog.h
+        components/drive_sync_dialog.ui
 )
 
 target_include_directories(Hanvi PRIVATE
@@ -63,8 +68,11 @@ target_link_libraries(Hanvi PRIVATE
         Qt::Gui
         Qt::Widgets
         Qt::Concurrent
+        Qt::Network
+        Qt::NetworkAuth
         hanvi_flags
         $<$<PLATFORM_ID:Windows>:dwmapi>
+        $<$<PLATFORM_ID:Windows>:advapi32>
 )
 
 if (WIN32)

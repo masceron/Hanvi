@@ -7,4 +7,12 @@ QString dict_db_path();
 [[nodiscard]] bool load_frequency_segmentation();
 void save_frequency_segmentation(bool enabled);
 
+struct DriveOAuthSettings {
+    QString client_id;
+    QString client_secret;
+};
+
+[[nodiscard]] DriveOAuthSettings load_drive_oauth_settings();
+[[nodiscard]] bool save_drive_oauth_settings(const DriveOAuthSettings &oauth);
+
 void init_style(QApplication &app);

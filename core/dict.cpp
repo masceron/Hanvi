@@ -15,15 +15,17 @@ namespace hanvi {
     static std::string g_db_path = "dict.db";
     static std::mutex g_db_mutex;
 
-    void init_db(const std::string &db_path) {
+    bool init_db(const std::string &db_path) {
         std::lock_guard lock(g_db_mutex);
-        if (g_db) return;
+        if (g_db) return true;
 
         g_db_path = db_path;
         if (sqlite3_open_v2(g_db_path.c_str(), &g_db,
                             SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nullptr) != SQLITE_OK) {
             std::cerr << "Failed to open database: " << g_db_path << std::endl;
-            return;
+            sqlite3_close(g_db);
+            g_db = nullptr;
+            return false;
         }
 
         // A plain rollback journal: WAL needs shared memory that not every target (e.g. browsers) has.
@@ -36,14 +38,16 @@ namespace hanvi {
             "CREATE TABLE IF NOT EXISTS variants (original TEXT PRIMARY KEY, canonical TEXT NOT NULL) WITHOUT ROWID;",
             nullptr, nullptr, nullptr);
         create_history_table(g_db);
+        return true;
     }
 
-    void close_db() {
+    bool close_db() {
         std::lock_guard lock(g_db_mutex);
         if (g_db) {
-            sqlite3_close(g_db);
+            if (sqlite3_close(g_db) != SQLITE_OK) return false;
             g_db = nullptr;
         }
+        return true;
     }
 
     sqlite3 *get_db_handle() {

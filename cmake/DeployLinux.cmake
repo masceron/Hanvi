@@ -31,7 +31,7 @@ qt_deploy_runtime_dependencies(
     EXECUTABLE \"\${main_app}\"
     ADDITIONAL_EXECUTABLES \${extra_apps}
     INCLUDE_PLUGINS qwayland
-    EXCLUDE_PLUGIN_TYPES egldeviceintegrations generic networkinformation tls
+    EXCLUDE_PLUGIN_TYPES egldeviceintegrations generic networkinformation
     GENERATE_QT_CONF
     NO_TRANSLATIONS
 )

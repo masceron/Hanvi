@@ -19,9 +19,9 @@ namespace hanvi {
     inline int current_name_set_id = -1;
     inline std::vector<NameSet> name_sets;
 
-    void init_db(const std::string &db_path = "dict.db");
+    bool init_db(const std::string &db_path = "dict.db");
 
-    void close_db();
+    bool close_db();
 
     sqlite3 *get_db_handle();
 

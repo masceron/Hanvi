@@ -3,6 +3,7 @@
 import * as Comlink from 'comlink'
 import createHanvi, { type MainModule } from './generated/hanvi.js'
 import { copyPacked } from './packed'
+import { sha256 } from './sha256'
 import type { Entry, HistoryAction, Lookup, NameSet, Priority, TokenOverride, UndoState } from './types'
 
 const DATA_URL = `${import.meta.env.BASE_URL}data/`
@@ -116,7 +117,7 @@ async function load() {
 
 // Swaps the open dictionary for another copy.
 function replaceDb(bytes: Uint8Array) {
-  hanvi.closeDb()
+  if (!hanvi.closeDb()) throw new Error('The local dictionary is busy.')
   hanvi.FS.writeFile(DB_PATH, bytes)
   hanvi.reopenDict(DB_PATH)
   savedChanges = hanvi.dbChangeCount()
@@ -136,10 +137,35 @@ async function refresh() {
 
 // A consistent copy of the open dictionary.
 function snapshot(): Uint8Array<ArrayBuffer> {
-  hanvi.saveDbCopy(SNAPSHOT_PATH)
+  if (!hanvi.saveDbCopy(SNAPSHOT_PATH)) throw new Error('Could not copy the dictionary.')
   const bytes: Uint8Array<ArrayBuffer> = hanvi.FS.readFile(SNAPSHOT_PATH)
   hanvi.FS.unlink(SNAPSHOT_PATH)
   return bytes
+}
+
+function validateDictionary(bytes: Uint8Array<ArrayBuffer>) {
+  if (!isSqlite(bytes)) throw new Error('The file is not a SQLite database.')
+  hanvi.FS.writeFile(IMPORT_PATH, bytes)
+  try {
+    if (!hanvi.isDictionaryDb(IMPORT_PATH)) {
+      throw new Error('The file is not a Hanvi dictionary, or it is damaged.')
+    }
+  } finally {
+    hanvi.FS.unlink(IMPORT_PATH)
+  }
+}
+
+async function withDriveDictionary<T>(task: () => Promise<T>): Promise<T> {
+  await api.init()
+  return withLock(async () => {
+    if (!storage) throw new Error('Drive sync needs persistent browser storage.')
+    await refresh()
+    return task()
+  })
+}
+
+function dictionaryHash(): Promise<string> {
+  return sha256(hanvi.FS.readFile(DB_PATH))
 }
 
 // Makes bytes the stored dictionary and tells the other tabs. Call with the lock held.
@@ -232,12 +258,8 @@ const api = {
   // Replaces the dictionary with a dict.db file, once core has checked it is one.
   importDb: async (bytes: Uint8Array<ArrayBuffer>) => {
     await api.init()
-    if (!isSqlite(bytes)) throw new Error('Not imported: the file is not a SQLite database.')
     await withLock(async () => {
-      hanvi.FS.writeFile(IMPORT_PATH, bytes)
-      const valid = hanvi.isDictionaryDb(IMPORT_PATH)
-      hanvi.FS.unlink(IMPORT_PATH)
-      if (!valid) throw new Error('Not imported: the file is not a Hanvi dictionary, or it is damaged.')
+      validateDictionary(bytes)
       replaceDb(bytes)
       if (!storage) return
       try {
@@ -247,6 +269,19 @@ const api = {
       }
     })
   },
+  driveFingerprint: () => withDriveDictionary(dictionaryHash),
+  driveSnapshot: (expectedLocal: string) => withDriveDictionary(async () => {
+    if (await dictionaryHash() !== expectedLocal) throw new Error('The local dictionary changed. Check again.')
+    const bytes = snapshot()
+    return Comlink.transfer(bytes, [bytes.buffer])
+  }),
+  applyDriveSnapshot: (bytes: Uint8Array<ArrayBuffer>, expectedLocal: string) => withDriveDictionary(async () => {
+    if (await dictionaryHash() !== expectedLocal) throw new Error('The local dictionary changed. Check again.')
+    validateDictionary(bytes)
+    await store(bytes)
+    replaceDb(bytes)
+    return dictionaryHash()
+  }),
   // Goes back to the bundled dictionary, dropping the stored one with all edits.
   resetDb: async () => {
     await api.init()

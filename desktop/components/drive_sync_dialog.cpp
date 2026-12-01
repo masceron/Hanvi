@@ -1,0 +1,590 @@
+#include "drive_sync_dialog.h"
+#include "ui_drive_sync_dialog.h"
+
+#include "app/app.h"
+#include "core/dict.h"
+
+#include <QApplication>
+#include <QCryptographicHash>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QHostAddress>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMessageBox>
+#include <QNetworkReply>
+#include <QSaveFile>
+#include <QTemporaryFile>
+#include <QUuid>
+#include <QUrlQuery>
+#include <utility>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <wincred.h>
+#endif
+
+namespace {
+    const QString api = QStringLiteral("https://www.googleapis.com/drive/v3/files");
+    const QString upload_api = QStringLiteral("https://www.googleapis.com/upload/drive/v3/files");
+    const QString fields = QStringLiteral("id,sha256Checksum");
+    const QString file_name = QStringLiteral("dict.db");
+    const QByteArray scope = "https://www.googleapis.com/auth/drive.appdata";
+
+    QByteArray hash(const QByteArray &bytes) {
+        return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
+    }
+
+    QByteArray hash_file(const QString &path) {
+        QFile file(path);
+        QCryptographicHash fingerprint(QCryptographicHash::Sha256);
+        if (!file.open(QIODevice::ReadOnly) || !fingerprint.addData(&file)) return {};
+        return fingerprint.result().toHex();
+    }
+
+    QByteArray read_file(const QString &path) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+    }
+
+    bool save_file(const QString &path, const QByteArray &bytes) {
+        QSaveFile file(path);
+        return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
+    }
+
+    QString resolved_file_path(const QString &path) {
+        const QFileInfo file(path);
+        const auto canonical = file.canonicalFilePath();
+        if (!canonical.isEmpty()) return canonical;
+        const auto directory = file.dir().canonicalPath();
+        return directory.isEmpty() ? file.absoluteFilePath() : QDir(directory).filePath(file.fileName());
+    }
+
+    QByteArray snapshot(const QString &path) {
+        QTemporaryFile file(path + QStringLiteral(".snapshot.XXXXXX"));
+        if (!file.open()) return {};
+        file.close();
+        if (!hanvi::save_db_copy(file.fileName().toStdString())) return {};
+        return read_file(file.fileName());
+    }
+
+    QByteArray fingerprint(const QJsonObject &file) {
+        const QByteArray value = file.value("sha256Checksum").toString().toLatin1().toLower();
+        if (value.size() != 64 || QByteArray::fromHex(value).toHex() != value) return {};
+        return value;
+    }
+
+    QString read_refresh_token(const QString &key) {
+#ifdef Q_OS_WIN
+        PCREDENTIALW credential = nullptr;
+        if (!CredReadW(key.toStdWString().c_str(), CRED_TYPE_GENERIC, 0, &credential)) return {};
+        const QString token = QString::fromUtf8(reinterpret_cast<const char *>(credential->CredentialBlob),
+                                                credential->CredentialBlobSize);
+        CredFree(credential);
+        return token;
+#else
+        Q_UNUSED(key);
+        return {};
+#endif
+    }
+
+    void store_refresh_token(const QString &key, const QString &token) {
+#ifdef Q_OS_WIN
+        auto target = key.toStdWString();
+        if (token.isEmpty()) {
+            CredDeleteW(target.c_str(), CRED_TYPE_GENERIC, 0);
+            return;
+        }
+        QByteArray bytes = token.toUtf8();
+        CREDENTIALW credential{};
+        credential.Type = CRED_TYPE_GENERIC;
+        credential.TargetName = target.data();
+        credential.CredentialBlob = reinterpret_cast<LPBYTE>(bytes.data());
+        credential.CredentialBlobSize = static_cast<DWORD>(bytes.size());
+        credential.Persist = CRED_PERSIST_LOCAL_MACHINE;
+        CredWriteW(&credential, 0);
+#else
+        Q_UNUSED(key);
+        Q_UNUSED(token);
+#endif
+    }
+}
+
+void DriveSyncDialog::OAuthReplyHandler::set_error(const QString &code, const QString &description) {
+    error_code = code;
+    if (code == QStringLiteral("invalid_request") &&
+        description.contains(QStringLiteral("client_secret"), Qt::CaseInsensitive) &&
+        description.contains(QStringLiteral("missing"), Qt::CaseInsensitive)) {
+        error_message = tr("Google requires the Desktop client secret. Check the credentials in Google Drive Sync.");
+    } else if (!code.isEmpty()) {
+        error_message = tr("Google Drive authorization failed (%1). %2")
+                        .arg(code.left(80), description.simplified().left(240)).trimmed();
+    }
+}
+
+void DriveSyncDialog::OAuthReplyHandler::networkReplyFinished(QNetworkReply *reply) {
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    if (status >= 400) {
+        // Qt may report only the HTTP status for OAuth errors. Peek so its handler can still read the reply.
+        const auto body = QJsonDocument::fromJson(reply->peek(8192)).object();
+        set_error(body.value("error").toString(), body.value("error_description").toString());
+        if (error_message.isEmpty()) error_message = tr("Google's token endpoint returned HTTP %1.").arg(status);
+    } else if (reply->error() != QNetworkReply::NoError) {
+        error_message = tr("Could not reach Google's token endpoint. %1").arg(reply->errorString());
+    }
+    QOAuthHttpServerReplyHandler::networkReplyFinished(reply);
+}
+
+DriveSyncDialog::DriveSyncDialog(QString dictionary_path, std::function<bool()> can_apply, QWidget *parent)
+    : QDialog(parent), ui_(new Ui::DriveSyncDialog), path_(std::move(dictionary_path)),
+      can_apply_(std::move(can_apply)), oauth_(&network_, this), callback_(QHostAddress::LocalHost, 0, this) {
+    ui_->setupUi(this);
+    auto settings = load_drive_oauth_settings();
+    if (settings.client_id.isEmpty()) {
+        settings = {qEnvironmentVariable("HANVI_GOOGLE_DESKTOP_CLIENT_ID").trimmed(),
+                    qEnvironmentVariable("HANVI_GOOGLE_DESKTOP_CLIENT_SECRET").trimmed()};
+    }
+    ui_->client_id->setText(settings.client_id);
+    ui_->client_secret->setText(settings.client_secret);
+    oauth_.setClientIdentifier(settings.client_id);
+    oauth_.setClientIdentifierSharedKey(settings.client_secret);
+
+    network_.setTransferTimeout(120'000);
+    callback_.close();
+    callback_.setCallbackHost(QStringLiteral("127.0.0.1"));
+    callback_.setCallbackText(tr("Google's sign-in response reached Hanvi. Return to Hanvi to check the connection."));
+    oauth_.setAuthorizationUrl(QUrl("https://accounts.google.com/o/oauth2/v2/auth"));
+    oauth_.setTokenUrl(QUrl("https://oauth2.googleapis.com/token"));
+    oauth_.setRequestedScopeTokens({scope});
+    oauth_.setPkceMethod(QOAuth2AuthorizationCodeFlow::PkceMethod::S256);
+    oauth_.setReplyHandler(&callback_);
+    oauth_.setModifyParametersFunction([](QAbstractOAuth::Stage stage, QMultiMap<QString, QVariant> *parameters) {
+        if (stage == QAbstractOAuth::Stage::RequestingAuthorization) {
+            parameters->insert("access_type", "offline");
+            parameters->insert("prompt", "consent select_account");
+        }
+    });
+
+    auth_timeout_.setSingleShot(true);
+    auth_timeout_.setInterval(180'000);
+    connect(&auth_timeout_, &QTimer::timeout, this, [this] {
+        authorizing_ = false;
+        callback_.close();
+        finish(tr("Google Drive authorization timed out."));
+    });
+    connect(&oauth_, &QAbstractOAuth::authorizeWithBrowser, this, [this](const QUrl &url) {
+        if (QDesktopServices::openUrl(url)) return;
+        auth_timeout_.stop();
+        callback_.close();
+        authorizing_ = false;
+        finish(tr("Could not open the browser for Google sign-in."));
+    });
+    connect(&oauth_, &QAbstractOAuth::granted, this, [this] {
+        if (!authorizing_) return;
+        authorizing_ = false;
+        auth_timeout_.stop();
+        callback_.close();
+        const auto granted = oauth_.grantedScopeTokens();
+        if (!granted.isEmpty() && !granted.contains(scope)) {
+            oauth_.setToken({});
+            oauth_.setRefreshToken({});
+            store_refresh_token(credential_key(), {});
+            finish(tr("Google Drive access was not granted."));
+            return;
+        }
+        if (!oauth_.refreshToken().isEmpty()) store_refresh_token(credential_key(), oauth_.refreshToken());
+        finish(tr("Connected to Google Drive."));
+        sync(std::exchange(after_authorization_, Operation::Check));
+    });
+    connect(&oauth_, &QAbstractOAuth2::serverReportedErrorOccurred, this,
+            [this](const QString &error, const QString &description, const QUrl &) {
+        callback_.set_error(error, description);
+    });
+    connect(&oauth_, &QAbstractOAuth::requestFailed, this, [this](QAbstractOAuth::Error) {
+        if (!authorizing_) return;
+        authorizing_ = false;
+        auth_timeout_.stop();
+        callback_.close();
+        if (callback_.error_code == "invalid_grant") {
+            oauth_.setToken({});
+            oauth_.setRefreshToken({});
+            store_refresh_token(credential_key(), {});
+        }
+        finish(callback_.error_message.isEmpty() ? tr("Google Drive authorization failed. Reconnect and try again.")
+                                                 : callback_.error_message);
+    });
+
+    poll_.setInterval(60'000);
+    connect(&poll_, &QTimer::timeout, this, [this] {
+        if (QApplication::applicationState() == Qt::ApplicationActive) sync(Operation::Check);
+    });
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationActive) sync(Operation::Check);
+    });
+    connect(ui_->connect_google, &QPushButton::clicked, this, &DriveSyncDialog::connect_google);
+    connect(ui_->client_id, &QLineEdit::textChanged, this, &DriveSyncDialog::refresh_controls);
+    connect(ui_->client_secret, &QLineEdit::textChanged, this, &DriveSyncDialog::refresh_controls);
+    connect(ui_->check_now, &QPushButton::clicked, this, [this] { sync(Operation::Check); });
+    connect(ui_->publish, &QPushButton::clicked, this, [this] { sync(Operation::Publish); });
+    connect(ui_->use_drive, &QPushButton::clicked, this, [this] { sync(Operation::Download); });
+    connect(ui_->buttons, &QDialogButtonBox::rejected, this, &QDialog::hide);
+    refresh_controls();
+}
+
+DriveSyncDialog::~DriveSyncDialog() {
+    delete ui_;
+}
+
+void DriveSyncDialog::start() {
+    if (started_) return;
+    started_ = true;
+    if (!oauth_.clientIdentifier().isEmpty() && !oauth_.clientIdentifierSharedKey().isEmpty()) {
+        oauth_.setRefreshToken(read_refresh_token(credential_key()));
+    }
+    refresh_controls();
+    poll_.start();
+    sync(Operation::Check);
+}
+
+QString DriveSyncDialog::credential_key() const {
+    return QStringLiteral("Hanvi/GoogleDrive/") + oauth_.clientIdentifier() + u'/' + QString::fromLatin1(hash(path_.toUtf8()));
+}
+
+void DriveSyncDialog::connect_google() {
+    if (!oauth_.token().isEmpty() || !oauth_.refreshToken().isEmpty()) {
+        oauth_.setToken({});
+        oauth_.setRefreshToken({});
+        store_refresh_token(credential_key(), {});
+        finish(tr("Disconnected from Google Drive."));
+        return;
+    }
+    const DriveOAuthSettings settings{ui_->client_id->text().trimmed(), ui_->client_secret->text().trimmed()};
+    if (settings.client_id.isEmpty() || settings.client_secret.isEmpty()) return;
+    if (settings.client_id != oauth_.clientIdentifier() || settings.client_secret != oauth_.clientIdentifierSharedKey()) {
+        if (!save_drive_oauth_settings(settings)) {
+            finish(tr("Could not save the Google Drive credentials to Hanvi's settings."));
+            return;
+        }
+        oauth_.setClientIdentifier(settings.client_id);
+        oauth_.setClientIdentifierSharedKey(settings.client_secret);
+    }
+    if (!callback_.listen(QHostAddress::LocalHost, 0)) {
+        finish(tr("Could not open the local Google sign-in callback."));
+        return;
+    }
+    busy_ = authorizing_ = true;
+    after_authorization_ = Operation::Check;
+    callback_.error_code.clear();
+    callback_.error_message.clear();
+    refresh_controls();
+    auth_timeout_.start();
+    oauth_.setState(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    oauth_.grant();
+}
+
+void DriveSyncDialog::refresh_controls() {
+    const bool connected = !oauth_.token().isEmpty() || !oauth_.refreshToken().isEmpty();
+    const bool configured = !ui_->client_id->text().trimmed().isEmpty() && !ui_->client_secret->text().trimmed().isEmpty();
+    ui_->credentials->setVisible(!connected);
+    ui_->credentials->setEnabled(!busy_);
+    ui_->connect_google->setText(connected ? tr("Disconnect") : tr("Connect Google Drive"));
+    ui_->connect_google->setEnabled(!busy_ && (connected || configured));
+    ui_->check_now->setEnabled(!busy_ && connected);
+    ui_->publish->setEnabled(!busy_ && connected);
+    ui_->use_drive->setEnabled(!busy_ && connected);
+}
+
+void DriveSyncDialog::finish(const QString &message, bool notify) {
+    busy_ = false;
+    const bool changed = !message.isEmpty() && message != ui_->status->text();
+    if (!message.isEmpty()) ui_->status->setText(message);
+    if (notify && changed) emit notice(message);
+    refresh_controls();
+}
+
+void DriveSyncDialog::sync(Operation operation) {
+    if (!started_ || busy_ || !can_apply_()) return;
+    if (oauth_.token().isEmpty() || (oauth_.expirationAt().isValid() &&
+        oauth_.expirationAt() <= QDateTime::currentDateTime().addSecs(30))) {
+        if (oauth_.refreshToken().isEmpty()) return;
+        busy_ = authorizing_ = true;
+        after_authorization_ = operation;
+        callback_.error_code.clear();
+        callback_.error_message.clear();
+        refresh_controls();
+        auth_timeout_.start();
+        oauth_.refreshTokens();
+        return;
+    }
+    busy_ = true;
+    refresh_controls();
+    find_remote([this, operation](const auto &remote) { reconcile(operation, remote); });
+}
+
+void DriveSyncDialog::request(QNetworkRequest request, const QByteArray &method, const QByteArray &body,
+                              ReplyHandler handler) {
+    request.setRawHeader("Authorization", "Bearer " + oauth_.token().toUtf8());
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    request.setTransferTimeout(120'000);
+    auto *reply = network_.sendCustomRequest(request, method, body);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, handler = std::move(handler)] {
+        reply->deleteLater();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (reply->error() != QNetworkReply::NoError || status < 200 || status >= 300) {
+            if (status == 401) oauth_.setToken({});
+            finish(status ? tr("Google Drive request failed (HTTP %1). Check again.").arg(status)
+                          : tr("Could not reach Google Drive. Check your connection."));
+            return;
+        }
+        handler(*reply);
+    });
+}
+
+void DriveSyncDialog::find_remote(RemoteHandler handler, const QString &page, std::optional<RemoteFile> found) {
+    QUrl url(api);
+    QUrlQuery query;
+    query.addQueryItem("spaces", "appDataFolder");
+    query.addQueryItem("q", QStringLiteral("name = 'dict.db' and trashed = false"));
+    query.addQueryItem("fields", QStringLiteral("nextPageToken,files(%1)").arg(fields));
+    query.addQueryItem("pageSize", "2");
+    if (!page.isEmpty()) query.addQueryItem("pageToken", page);
+    url.setQuery(query);
+    request(QNetworkRequest(url), "GET", {}, [this, handler = std::move(handler), found](QNetworkReply &reply) mutable {
+        const auto result = QJsonDocument::fromJson(reply.readAll()).object();
+        if (!result.value("files").isArray()) {
+            finish(tr("Google Drive returned an invalid file list."));
+            return;
+        }
+        for (const auto &value: result.value("files").toArray()) {
+            if (found) {
+                finish(tr("Multiple Hanvi dictionaries were found in Drive."), true);
+                return;
+            }
+            const auto file = value.toObject();
+            found = RemoteFile{file.value("id").toString(), fingerprint(file)};
+            if (found->id.isEmpty() || found->hash.isEmpty()) {
+                finish(tr("Google Drive did not return the dictionary checksum. Check again."));
+                return;
+            }
+        }
+        const auto next = result.value("nextPageToken").toString();
+        if (next.isEmpty()) handler(found);
+        else find_remote(std::move(handler), next, found);
+    });
+}
+
+void DriveSyncDialog::reconcile(Operation operation, const std::optional<RemoteFile> &remote) {
+    if (!can_apply_()) { finish(); return; }
+    const auto baseline = QJsonDocument::fromJson(read_file(path_ + ".drive.json")).object();
+    const bool same_file = remote && remote->id == baseline.value("id").toString();
+    const bool remote_changed = !same_file || remote->hash != baseline.value("remote").toString().toLatin1();
+    if (!remote && operation != Operation::Publish) {
+        finish(tr("Drive has no dictionary yet. Publish this dictionary to start."));
+        return;
+    }
+    if (!remote_changed && operation == Operation::Check) {
+        finish(tr("The Drive dictionary is unchanged."));
+        return;
+    }
+    const auto local = hash_file(path_);
+    if (local.isEmpty()) { finish(tr("Could not read the local dictionary.")); return; }
+    const bool local_changed = !same_file || local != baseline.value("local").toString().toLatin1();
+    if (remote && remote->hash == local) {
+        finish(remember(*remote, local) ? tr("Both copies match.") : tr("Could not save Drive sync state."));
+        return;
+    }
+    if (!remote_changed && !local_changed) {
+        finish(tr("Both copies are up to date."));
+        return;
+    }
+
+    const bool conflict = remote && (operation == Operation::Publish ? remote_changed : local_changed);
+    if (conflict) {
+        if (operation == Operation::Check) {
+            finish(tr("Drive has a different dictionary. Open Google Drive Sync to choose a copy."), true);
+            return;
+        }
+        const bool publishing = operation == Operation::Publish;
+        QMessageBox prompt(QMessageBox::Question,
+                           publishing ? tr("Replace the Drive dictionary?") : tr("Replace the local dictionary?"),
+                           publishing ? tr("Would you like to export the Drive dictionary first?")
+                                      : tr("Would you like to export your local dictionary first?"),
+                           QMessageBox::Cancel, this);
+        auto *export_button = prompt.addButton(publishing ? tr("Export Drive copy…") : tr("Export local copy…"),
+                                               QMessageBox::ActionRole);
+        auto *replace_button = prompt.addButton(publishing ? tr("Replace Drive copy") : tr("Replace local copy"),
+                                                QMessageBox::DestructiveRole);
+        prompt.setDefaultButton(QMessageBox::Cancel);
+        prompt.exec();
+        if (prompt.clickedButton() == export_button) {
+            export_replaced_copy(operation, *remote, local);
+            return;
+        }
+        if (prompt.clickedButton() != replace_button) {
+            finish();
+            return;
+        }
+    }
+
+    if (operation == Operation::Publish) {
+        ui_->status->setText(tr("Publishing the local dictionary…"));
+        publish(local, remote);
+    } else if (remote) {
+        ui_->status->setText(tr("Downloading the Drive dictionary…"));
+        download(*remote, [this, local, remote](const QByteArray &bytes) { apply(*remote, local, bytes); });
+    }
+}
+
+void DriveSyncDialog::export_replaced_copy(Operation operation, const RemoteFile &remote, const QByteArray &local_hash) {
+    const bool publishing = operation == Operation::Publish;
+    const auto name = publishing ? QStringLiteral("dict.drive.db") : QStringLiteral("dict.local.db");
+    const auto destination = QFileDialog::getSaveFileName(this, tr("Export Dictionary"), QDir::home().filePath(name),
+                                                         tr("SQLite dictionaries (*.db)"));
+    if (destination.isEmpty()) { finish(); return; }
+    const auto target = resolved_file_path(destination);
+#ifdef Q_OS_WIN
+    constexpr auto path_case = Qt::CaseInsensitive;
+#else
+    constexpr auto path_case = Qt::CaseSensitive;
+#endif
+    if (target.compare(resolved_file_path(path_), path_case) == 0 ||
+        target.compare(resolved_file_path(path_ + ".drive.json"), path_case) == 0) {
+        finish(tr("Choose a different path for the export."));
+        return;
+    }
+    const auto save = [this, destination](const QByteArray &bytes) {
+        if (bytes.isEmpty() || !save_file(destination, bytes)) {
+            finish(tr("Could not export the dictionary."));
+            return;
+        }
+        finish(tr("Dictionary exported to %1.").arg(QDir::toNativeSeparators(destination)));
+    };
+    if (publishing) {
+        ui_->status->setText(tr("Downloading the Drive dictionary for export…"));
+        download(remote, save);
+    } else if (hash_file(path_) == local_hash) {
+        save(snapshot(path_));
+    } else {
+        finish(tr("The local dictionary changed. Check again."));
+    }
+}
+
+void DriveSyncDialog::download(const RemoteFile &remote, std::function<void(const QByteArray &)> handler) {
+    const QUrl url(api + u'/' + QString::fromLatin1(QUrl::toPercentEncoding(remote.id)) + QStringLiteral("?alt=media"));
+    request(QNetworkRequest(url), "GET", {}, [this, remote, handler = std::move(handler)](QNetworkReply &reply) {
+        const auto bytes = reply.readAll();
+        if (hash(bytes) != remote.hash) {
+            finish(tr("The Drive copy changed during the download. Check again."));
+            return;
+        }
+        handler(bytes);
+    });
+}
+
+void DriveSyncDialog::publish(const QByteArray &local_hash, const std::optional<RemoteFile> &expected) {
+    if (!can_apply_() || hash_file(path_) != local_hash) {
+        finish(tr("The local dictionary changed. Check again."));
+        return;
+    }
+    const auto bytes = snapshot(path_);
+    if (bytes.isEmpty()) { finish(tr("Could not copy the local dictionary.")); return; }
+    find_remote([this, local_hash, bytes, expected](const auto &current) {
+        if (current != expected) {
+            finish(tr("The Drive copy changed. Check again."));
+            return;
+        }
+        QUrl url(expected ? upload_api + u'/' + QString::fromLatin1(QUrl::toPercentEncoding(expected->id)) : upload_api);
+        QUrlQuery query;
+        query.addQueryItem("uploadType", "resumable");
+        query.addQueryItem("fields", fields);
+        url.setQuery(query);
+        QNetworkRequest init(url);
+        init.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+        init.setRawHeader("X-Upload-Content-Type", "application/octet-stream");
+        init.setRawHeader("X-Upload-Content-Length", QByteArray::number(bytes.size()));
+        QJsonObject metadata;
+        if (!expected) {
+            metadata.insert("name", file_name);
+            metadata.insert("parents", QJsonArray{"appDataFolder"});
+        }
+        request(init, expected ? "PATCH" : "POST", QJsonDocument(metadata).toJson(QJsonDocument::Compact),
+                [this, local_hash, bytes, body_hash = hash(bytes)](QNetworkReply &reply) {
+            const QUrl session(QString::fromLatin1(reply.rawHeader("Location")));
+            if (session.scheme() != "https" || !session.host().endsWith(QStringLiteral(".googleapis.com"))) {
+                finish(tr("Google Drive did not provide an upload URL."));
+                return;
+            }
+            QNetworkRequest upload(session);
+            upload.setHeader(QNetworkRequest::ContentTypeHeader, "application/octet-stream");
+            request(upload, "PUT", bytes, [this, local_hash, body_hash](QNetworkReply &result) {
+                const auto file = QJsonDocument::fromJson(result.readAll()).object();
+                const RemoteFile published{file.value("id").toString(), fingerprint(file)};
+                if (published.id.isEmpty() || published.hash != body_hash) {
+                    finish(tr("Could not verify the uploaded dictionary. Check Drive again."));
+                    return;
+                }
+                finish(remember(published, local_hash) ? tr("Published the local dictionary to Drive.")
+                                                       : tr("Published, but could not save Drive sync state."));
+            });
+        });
+    });
+}
+
+void DriveSyncDialog::apply(const RemoteFile &remote, const QByteArray &local_hash, const QByteArray &bytes) {
+    if (!can_apply_()) {
+        finish(tr("A Drive dictionary is available. Finish the current edit, then check again."));
+        return;
+    }
+    if (hash_file(path_) != local_hash) { finish(tr("The local dictionary changed. Check again.")); return; }
+
+    QTemporaryFile validate(path_ + QStringLiteral(".download.XXXXXX"));
+    if (!validate.open() || validate.write(bytes) != bytes.size() || !validate.flush()) {
+        finish(tr("Could not stage the Drive dictionary."));
+        return;
+    }
+    validate.close();
+    if (!hanvi::is_dictionary_db(validate.fileName().toStdString())) {
+        finish(tr("The Drive file is not a valid Hanvi dictionary."));
+        return;
+    }
+    // Keep the previous database in memory until the replacement has reopened.
+    const auto previous = snapshot(path_);
+    if (previous.isEmpty()) {
+        finish(tr("Could not prepare the dictionary replacement."));
+        return;
+    }
+
+    QSaveFile replacement(path_);
+    if (!replacement.open(QIODevice::WriteOnly) || replacement.write(bytes) != bytes.size()) {
+        finish(tr("Could not stage the replacement dictionary."));
+        return;
+    }
+    emit dictionary_about_to_change();
+    if (!hanvi::close_db()) { finish(tr("The local dictionary is busy. Check again.")); return; }
+    const auto path = path_.toStdString();
+    if (!replacement.commit()) {
+        hanvi::init_db(path);
+        finish(tr("Could not replace the dictionary file. Check whether another process has it open."));
+        return;
+    }
+    if (!hanvi::init_db(path)) {
+        const bool restored = save_file(path_, previous) && hanvi::init_db(path);
+        finish(restored ? tr("Could not open the Drive dictionary. Restored the local dictionary.")
+                        : tr("Could not reopen the Drive dictionary or restore the local file."), true);
+        return;
+    }
+    hanvi::reload_dict();
+    emit dictionary_changed();
+    finish(remember(remote, hash_file(path_)) ? tr("Loaded the Drive dictionary.") :
+                                               tr("Loaded the dictionary, but could not save Drive sync state."), true);
+}
+
+bool DriveSyncDialog::remember(const RemoteFile &remote, const QByteArray &local_hash) {
+    if (local_hash.isEmpty()) return false;
+    return save_file(path_ + ".drive.json", QJsonDocument(QJsonObject{
+        {"id", remote.id}, {"remote", QString::fromLatin1(remote.hash)}, {"local", QString::fromLatin1(local_hash)}
+    }).toJson(QJsonDocument::Compact));
+}

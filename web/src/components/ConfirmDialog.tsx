@@ -6,12 +6,13 @@ interface ConfirmDialogProps {
   confirmLabel: string
   // Offered besides confirming, e.g. exporting before a replace.
   extraAction?: { label: string; onClick: () => void }
+  busy?: boolean
   onConfirm: () => void
   onClose: () => void
   children: ReactNode
 }
 
-export function ConfirmDialog({ title, confirmLabel, extraAction, onConfirm, onClose, children }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, confirmLabel, extraAction, busy = false, onConfirm, onClose, children }: ConfirmDialogProps) {
   return (
     <Modal
       title={title}
@@ -23,12 +24,13 @@ export function ConfirmDialog({ title, confirmLabel, extraAction, onConfirm, onC
             Cancel
           </button>
           {extraAction && (
-            <button className="btn" onClick={extraAction.onClick}>
+            <button className="btn" disabled={busy} onClick={extraAction.onClick}>
               {extraAction.label}
             </button>
           )}
           <button
             className="btn btn-danger"
+            disabled={busy}
             onClick={() => {
               onConfirm()
               close()

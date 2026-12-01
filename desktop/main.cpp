@@ -26,6 +26,7 @@ int main(int argc, char *argv[]) {
             loading_screen.close();
             w.load_data();
             w.show();
+            w.start_drive_sync();
         }, Qt::QueuedConnection);
     });
 

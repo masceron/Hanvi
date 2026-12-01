@@ -643,6 +643,7 @@
     <addaction name="show_appearance"/>
     <addaction name="reconvert"/>
     <addaction name="reload_dictionary"/>
+    <addaction name="drive_sync"/>
     <addaction name="separator"/>
     <addaction name="new_tab"/>
     <addaction name="close_tab"/>
@@ -732,6 +733,11 @@
    </property>
    <property name="shortcut">
     <string>Ctrl+Shift+R</string>
+   </property>
+  </action>
+  <action name="drive_sync">
+   <property name="text">
+    <string>Google Drive Sync...</string>
    </property>
   </action>
   <action name="new_tab">

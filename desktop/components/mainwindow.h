@@ -25,6 +25,7 @@ using hanvi::AlignedDocument;
 using hanvi::Rule;
 using hanvi::TokenOverride;
 class DocumentSession;
+class DriveSyncDialog;
 class QCloseEvent;
 class QDragEnterEvent;
 class QDropEvent;
@@ -79,6 +80,7 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
 
     void load_data();
+    void start_drive_sync();
 
     ~MainWindow() override;
 
@@ -112,6 +114,7 @@ private:
     Ui::MainWindow *ui;
     AppearanceSettings appearance_;
     DocumentSession *session = nullptr;
+    DriveSyncDialog *drive_sync_ = nullptr;
     struct PageConversion {
         std::shared_ptr<AlignedDocument> document;
         std::vector<TokenOverride> stale_fixes;

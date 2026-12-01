@@ -99,6 +99,7 @@ jobs:
           target: 'desktop'
           arch: ${{ matrix.qt_arch }}
           aqtsource: ${{ env.AQT_SOURCE }}
+          modules: 'qtnetworkauth'
 
       - name: Install LLVM-MinGW
         if: runner.os == 'Windows'
@@ -220,6 +221,8 @@ jobs:
           npm ci
 
       - name: Build Web (Core WASM & Vite)
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
         run: |
           cd web
           npm run build

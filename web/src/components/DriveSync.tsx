@@ -1,0 +1,275 @@
+import * as Comlink from 'comlink'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { core } from '../core/client'
+import { authorizeDrive, defaultDriveClientId, DriveRequestError, GoogleDrive, loadDriveAuthorization, sameDriveFile,
+  type DriveBaseline, type DriveFile } from '../core/drive'
+import { download } from '../download'
+import { ConfirmDialog } from './ConfirmDialog'
+import { Modal } from './Modal'
+
+const baselineKey = 'hanvi-drive-baseline'
+const clientIdKey = 'hanvi-drive-web-client-id'
+const transferLock = 'hanvi-drive-transfer'
+type Operation = 'check' | 'publish' | 'download'
+type Conflict = { operation: 'publish' | 'download'; file: DriveFile; local: string }
+
+function readBaseline(): DriveBaseline | null {
+  try {
+    return JSON.parse(localStorage.getItem(baselineKey) ?? 'null') as DriveBaseline | null
+  } catch {
+    return null
+  }
+}
+
+function readClientId(): string {
+  try {
+    return localStorage.getItem(clientIdKey) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+interface DriveSyncProps {
+  open: boolean
+  canApply: boolean
+  onClose: () => void
+  onApplied: () => Promise<void>
+  onUpdateAvailable: (message: string) => void
+}
+
+export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailable }: DriveSyncProps) {
+  const [authorization, setAuthorization] = useState<{ token: string; expiresAt: number } | null>(null)
+  const [webClientId, setWebClientId] = useState(readClientId)
+  const [scriptReady, setScriptReady] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState('Connect your Google account to sync the dictionary.')
+  const [conflict, setConflict] = useState<Conflict | null>(null)
+  const [exportMessage, setExportMessage] = useState('')
+  const working = useRef(false)
+  const allowed = useRef(canApply)
+  const refreshReader = useRef(onApplied)
+  const customClientId = webClientId.trim()
+  const clientId = customClientId || defaultDriveClientId
+  const configured = clientId !== ''
+
+  useEffect(() => { allowed.current = canApply }, [canApply])
+  useEffect(() => { refreshReader.current = onApplied }, [onApplied])
+  useEffect(() => {
+    if (!open || !configured || scriptReady) return
+    void loadDriveAuthorization().then(() => setScriptReady(true), (error: Error) => setStatus(error.message))
+  }, [open, configured, scriptReady])
+
+  async function run(operation: Operation, confirm?: Conflict) {
+    if (!authorization || working.current || !allowed.current) return
+    working.current = true
+    setBusy(true)
+    try {
+      const drive = new GoogleDrive(authorization.token)
+      if (navigator.locks) {
+        await navigator.locks.request(transferLock, { ifAvailable: true }, async (lock) => {
+          if (lock) await reconcile(drive, operation, confirm)
+          else if (operation !== 'check') setStatus('Another tab is syncing. Try again in a moment.')
+        })
+      } else {
+        await reconcile(drive, operation, confirm)
+      }
+    } catch (error) {
+      if (error instanceof DriveRequestError && error.status === 401) setAuthorization(null)
+      setStatus(error instanceof Error ? error.message : String(error))
+    } finally {
+      working.current = false
+      setBusy(false)
+    }
+  }
+
+  async function reconcile(drive: GoogleDrive, operation: Operation, confirm?: Conflict) {
+    if (!allowed.current) return
+    const baseline = readBaseline()
+    const remote = await drive.find()
+    const remoteChanged = !sameDriveFile(remote, baseline?.file ?? null)
+    if (operation !== 'publish' && !remote) {
+      setStatus('Drive has no dictionary yet. Publish this dictionary to start.')
+      return
+    }
+    if (operation === 'check' && !remoteChanged) {
+      setStatus('The Drive dictionary is unchanged.')
+      return
+    }
+
+    const local = await core.driveFingerprint()
+    const localChanged = baseline?.file?.id !== remote?.id || local !== baseline?.local
+    const remember = (file: DriveFile, fingerprint: string) =>
+      localStorage.setItem(baselineKey, JSON.stringify({ file, local: fingerprint } satisfies DriveBaseline))
+
+    if (confirm && (!sameDriveFile(remote, confirm.file) || confirm.local !== local)) {
+      throw new Error('A dictionary changed since the prompt. Check again.')
+    }
+    if (remote?.sha256Checksum === local) {
+      remember(remote, local)
+      setStatus('Both copies match.')
+      return
+    }
+    if (!remoteChanged && !localChanged) {
+      setStatus('Both copies are up to date.')
+      return
+    }
+    const needsConfirmation = remote &&
+      (operation === 'publish' ? remoteChanged : localChanged)
+    if (needsConfirmation && !confirm) {
+      if (operation !== 'check') {
+        setExportMessage('')
+        setConflict({ operation, file: remote, local })
+      } else {
+        const message = 'Drive has a different dictionary. Open Google Drive Sync to choose a copy.'
+        setStatus(message)
+        if (status !== message) onUpdateAvailable(message)
+      }
+      return
+    }
+
+    if (operation === 'publish') {
+      setStatus('Publishing the local dictionary…')
+      const snapshot = await core.driveSnapshot(local)
+      const file = await drive.publish(snapshot, remote)
+      remember(file, local)
+      setStatus('Published the local dictionary to Drive.')
+    } else if (remote) {
+      setStatus('Downloading the Drive dictionary…')
+      const bytes = await drive.download(remote)
+      if (!allowed.current) {
+        setStatus('A Drive dictionary is available. Finish the current edit, then check again.')
+        return
+      }
+      const fingerprint = await core.applyDriveSnapshot(Comlink.transfer(bytes, [bytes.buffer]), local)
+      await refreshReader.current()
+      remember(remote, fingerprint)
+      setStatus('Loaded the Drive dictionary.')
+    }
+  }
+
+  async function exportReplacedCopy(conflict: Conflict) {
+    if (working.current) return
+    working.current = true
+    setBusy(true)
+    setExportMessage('Preparing the export…')
+    try {
+      const publishing = conflict.operation === 'publish'
+      if (publishing && !authorization) throw new Error('Reconnect Google Drive to export its dictionary.')
+      const bytes = publishing && authorization
+        ? await new GoogleDrive(authorization.token).download(conflict.file)
+        : await core.driveSnapshot(conflict.local)
+      download(publishing ? 'dict.drive.db' : 'dict.local.db', bytes)
+      setExportMessage('Check your downloads before replacing the dictionary.')
+    } catch (error) {
+      if (error instanceof DriveRequestError && error.status === 401) setAuthorization(null)
+      setExportMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      working.current = false
+      setBusy(false)
+    }
+  }
+
+  const check = useEffectEvent(() => {
+    if (!conflict && document.visibilityState === 'visible') void run('check')
+  })
+  useEffect(() => {
+    if (!authorization) return
+    const initial = window.setTimeout(() => check(), 0)
+    const timer = window.setInterval(() => check(), 60_000)
+    const expiry = window.setTimeout(() => {
+      setAuthorization(null)
+      setStatus('Google Drive access expired. Connect again.')
+    }, Math.max(0, authorization.expiresAt - Date.now()))
+    const onFocus = () => check()
+    window.addEventListener('focus', onFocus)
+    return () => {
+      window.clearTimeout(initial)
+      window.clearInterval(timer)
+      window.clearTimeout(expiry)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [authorization])
+
+  function connect() {
+    if (working.current || !configured) return
+    try {
+      if (customClientId) localStorage.setItem(clientIdKey, customClientId)
+      else localStorage.removeItem(clientIdKey)
+    } catch {
+      setStatus('Could not save the Google Drive settings in this browser.')
+      return
+    }
+    working.current = true
+    setBusy(true)
+    void authorizeDrive(clientId)
+      .then((access) => {
+        setAuthorization(access)
+        setStatus('Connected to Google Drive.')
+      }, (error: Error) => setStatus(error.message))
+      .finally(() => {
+        working.current = false
+        setBusy(false)
+      })
+  }
+
+  if (!open) return null
+  return (
+    <>
+      <Modal
+        title="Google Drive Sync"
+        className="confirm-dialog"
+        onClose={onClose}
+        footer={(close) => <button className="btn close-popup-btn" onClick={close}>Close</button>}
+      >
+        <div className="popup-body confirm-body">
+          <p role="status">{status}</p>
+          {!authorization && (
+            <label>
+              Web client ID
+              <input
+                className="dict-input"
+                value={webClientId}
+                disabled={busy}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={defaultDriveClientId ? 'Use this site’s default client ID' : undefined}
+                onChange={(event) => setWebClientId(event.target.value)}
+              />
+            </label>
+          )}
+          <div className="dict-actions">
+            {authorization ? (
+              <>
+                <button className="btn" disabled={busy} onClick={() => void run('check')}>Check now</button>
+                <button className="btn btn-primary" disabled={busy} onClick={() => void run('publish')}>Publish to Drive</button>
+                <button className="btn" disabled={busy} onClick={() => void run('download')}>Use Drive copy</button>
+                <button className="btn" disabled={busy} onClick={() => {
+                  setAuthorization(null)
+                  setStatus('Disconnected from Google Drive.')
+                }}>Disconnect</button>
+              </>
+            ) : (
+              <button className="btn btn-primary" disabled={busy || !configured || !scriptReady} onClick={connect}>Connect Google Drive</button>
+            )}
+          </div>
+        </div>
+      </Modal>
+      {conflict && (
+        <ConfirmDialog
+          title={conflict.operation === 'publish' ? 'Replace the Drive dictionary?' : 'Replace the local dictionary?'}
+          confirmLabel={conflict.operation === 'publish' ? 'Replace Drive copy' : 'Replace local copy'}
+          extraAction={{
+            label: conflict.operation === 'publish' ? 'Export Drive copy…' : 'Export local copy…',
+            onClick: () => void exportReplacedCopy(conflict),
+          }}
+          busy={busy}
+          onConfirm={() => void run(conflict.operation, conflict)}
+          onClose={() => setConflict(null)}
+        >
+          <p>Would you like to export the {conflict.operation === 'publish' ? 'Drive' : 'local'} dictionary first?</p>
+          {exportMessage && <p role="status">{exportMessage}</p>}
+        </ConfirmDialog>
+      )}
+    </>
+  )
+}

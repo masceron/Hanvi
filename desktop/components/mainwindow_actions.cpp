@@ -8,6 +8,7 @@
 #include "core/dict.h"
 #include "core/unicode_utils.h"
 #include "dictpopup.h"
+#include "drive_sync_dialog.h"
 #include "entrieseditor.h"
 #include "historydialog.h"
 #include "namesetchooser.h"
@@ -121,6 +122,10 @@ void MainWindow::setup_file_actions() {
         cur->is_saved_file = true;
         convert_to_file();
     });
+}
+
+void MainWindow::start_drive_sync() {
+    drive_sync_->start();
 }
 
 void MainWindow::setup_nameset_controls() {
@@ -290,6 +295,34 @@ void MainWindow::setup_hamburger_menu() {
     });
 
     auto *reload_dict_action = ui->reload_dictionary;
+    drive_sync_ = new DriveSyncDialog(QFileInfo(dict_db_path()).absoluteFilePath(), [this] {
+        return isVisible() && ui->reload_dictionary->isEnabled() && !QApplication::activeModalWidget();
+    }, this);
+    connect(ui->drive_sync, &QAction::triggered, drive_sync_, [dialog = drive_sync_] {
+        dialog->show();
+        dialog->raise();
+        dialog->activateWindow();
+    });
+    connect(drive_sync_, &DriveSyncDialog::notice, this, [this](const QString &message) {
+        ui->statusbar->showMessage(message, 10'000);
+    });
+    connect(drive_sync_, &DriveSyncDialog::dictionary_about_to_change, this, [this] {
+        watcher.waitForFinished();
+        plain_watcher.waitForFinished();
+    });
+    connect(drive_sync_, &DriveSyncDialog::dictionary_changed, this, [this] {
+        converting_tab_index = -1;
+        for (auto &tab : tabs) {
+            tab->current_doc = nullptr;
+            if (std::ranges::none_of(name_sets, [&](const auto &set) { return set.index == tab->name_set_id; }))
+                tab->name_set_id = -1;
+        }
+        if (auto *tab = current_tab(); tab && tab->name_set_id != current_name_set_id)
+            load_name_set(tab->name_set_id);
+        update_segmentation_controls();
+        load_data();
+        convert_and_display(true);
+    });
     connect(reload_dict_action, &QAction::triggered, this, [this, reload_dict_action] {
         ui->progress_bar->setValue(0);
         ui->statusbar->showMessage("Reloading dictionary...");

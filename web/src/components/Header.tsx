@@ -23,6 +23,7 @@ interface HeaderProps {
   onOpenAppearance: () => void
   onReconvert: () => void
   onReloadDict: () => void
+  onDriveSync: () => void
   onExportDict: () => void
   onImportDict: () => void
   onResetDict: () => void
@@ -54,6 +55,7 @@ export function Header({
   onOpenAppearance,
   onReconvert,
   onReloadDict,
+  onDriveSync,
   onExportDict,
   onImportDict,
   onResetDict,
@@ -79,6 +81,7 @@ export function Header({
         onOpenAppearance={onOpenAppearance}
         onReconvert={onReconvert}
         onReloadDict={onReloadDict}
+        onDriveSync={onDriveSync}
         onExportDict={onExportDict}
         onImportDict={onImportDict}
         onResetDict={onResetDict}

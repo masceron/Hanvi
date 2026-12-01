@@ -145,6 +145,17 @@ void save_frequency_segmentation(const bool enabled) {
     write_settings(settings);
 }
 
+DriveOAuthSettings load_drive_oauth_settings() {
+    const auto oauth = read_settings().value("googleDrive").toObject();
+    return {oauth.value("clientId").toString().trimmed(), oauth.value("clientSecret").toString().trimmed()};
+}
+
+bool save_drive_oauth_settings(const DriveOAuthSettings &oauth) {
+    auto settings = read_settings();
+    settings.insert("googleDrive", QJsonObject{{"clientId", oauth.client_id}, {"clientSecret", oauth.client_secret}});
+    return write_settings(settings);
+}
+
 bool same_novel_path(const QString &first, const QString &second) {
 #ifdef Q_OS_WIN
     return first.compare(second, Qt::CaseInsensitive) == 0;
