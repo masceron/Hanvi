@@ -3,4 +3,5 @@
 *.db-shm
 *.db-wal
 cmake-build-*/
+/train
 train/

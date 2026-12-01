@@ -90,6 +90,23 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
+      - name: Check PGO Configuration
+        id: pgo_config
+        if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        shell: bash
+        env:
+          PGO_CORPUS_REPO: ${{ vars.HANVI_PGO_CORPUS_REPO }}
+          PGO_CORPUS_TOKEN: ${{ secrets.HANVI_PGO_CORPUS_TOKEN }}
+        run: |
+          if [[ -z "$PGO_CORPUS_REPO" ]]; then
+            echo "::warning::PGO skipped. Set the HANVI_PGO_CORPUS_REPO repository variable in Hanvi under Settings > Secrets and variables > Actions > Variables."
+          elif [[ -z "$PGO_CORPUS_TOKEN" ]]; then
+            echo "::error::Set the HANVI_PGO_CORPUS_TOKEN repository secret in Hanvi under Settings > Secrets and variables > Actions > Secrets."
+            exit 1
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout code
         uses: actions/checkout@v7
         with:
@@ -125,12 +142,33 @@ jobs:
             | sort -n | tail -n 1)
           test -n "$llvm_ver"
           sudo bash llvm.sh "$llvm_ver"
+          sudo apt-get install -y "llvm-${llvm_ver}" "libclang-rt-${llvm_ver}-dev"
           echo "/usr/lib/llvm-${llvm_ver}/bin" >> "$GITHUB_PATH"
+
+      - name: Check Out PGO Training Corpus
+        id: pgo_corpus
+        if: steps.pgo_config.outputs.enabled == 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ vars.HANVI_PGO_CORPUS_REPO }}
+          token: ${{ secrets.HANVI_PGO_CORPUS_TOKEN }}
+          path: train
+          persist-credentials: false
 
       - name: Configure CMake
         run: >-
           cmake -B build -S . -G "Ninja" -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=Release
           -DHANVI_BUILD_NUMBER=${{ github.run_number }} -DHANVI_BUILD_COMMIT=${{ github.sha }}
+
+      - name: Verify PGO Is Enabled
+        if: steps.pgo_corpus.outcome == 'success'
+        shell: bash
+        run: |
+          if [[ ! -s build/pgo/hanvi.profdata ]] ||
+             ! grep -qF -- '-fprofile-use=' build/build.ninja; then
+            echo "::error::PGO is missing. Check the training files and llvm-profdata."
+            exit 1
+          fi
 
       - name: Build
         run: cmake --build build --config Release -j 16
