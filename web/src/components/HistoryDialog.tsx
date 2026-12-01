@@ -170,35 +170,37 @@ export function HistoryDialog({ nameSets, onClose }: HistoryDialogProps) {
         }
       >
         <div className="entries-list" tabIndex={0} onKeyDown={handleKey}>
-          <table className="entries-table history-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>When</th>
-                <th>Entry</th>
-                <th>Change</th>
-                <th>Status</th>
+          {/* Keep the table semantics when CSS stacks the rows on narrow screens. */}
+          <table className="entries-table history-table" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col">#</th>
+                <th role="columnheader" scope="col">When</th>
+                <th role="columnheader" scope="col">Entry</th>
+                <th role="columnheader" scope="col">Change</th>
+                <th role="columnheader" scope="col">Status</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {actions?.map((action) => (
                 <tr
                   key={action.id}
+                  role="row"
                   className={[action.id === selectedId ? 'selected' : '', action.state === 'undoable' ? '' : 'inactive']
                     .join(' ')
                     .trim()}
                   onClick={() => setSelectedId(action.id)}
                   onDoubleClick={() => undo(action)}
                 >
-                  <td>{action.id}</td>
-                  <td className="nowrap">{when(action.time)}</td>
-                  <td className="nowrap">
+                  <td className="history-id" role="cell">{action.id}</td>
+                  <td className="history-when" role="cell">{when(action.time)}</td>
+                  <td className="history-entry" role="cell">
                     {where(action, nameSets)} <span className="cn-text">{action.original}</span>
                   </td>
-                  <td className="history-change" title={describe(action)}>
+                  <td className="history-change" role="cell" title={describe(action)}>
                     {describe(action)}
                   </td>
-                  <td className="nowrap">{stateText(action)}</td>
+                  <td className="history-status" role="cell">{stateText(action)}</td>
                 </tr>
               ))}
             </tbody>
