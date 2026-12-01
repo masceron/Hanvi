@@ -9,6 +9,7 @@ Chinese-to-Vietnamese reader and converter inspired by QuickTranslator.
 ## Build desktop and CLI
 
 Use CMake 3.29+, a C++23 compiler, and Qt 6. Desktop builds also require Qt Network Authorization.
+Desktop builds on Linux also need Qt DBus, pkg-config, and the libsecret development package (`libsecret-1-dev` on Ubuntu).
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="/path/to/Qt"
@@ -34,7 +35,7 @@ Use **Publish to Drive** to create or update the private dictionary copy. Connec
 
 Hanvi compresses Drive uploads with zstd and reads existing SQLite copies. Update desktop and web before publishing a compressed copy.
 
-Windows keeps the sign-in in Credential Manager. Reconnect after restarting on Linux or web.
+Desktop saves the Drive sign-in in the system keyring. Reconnect after restarting if the keyring is unavailable or you use the web app.
 
 ## Data sources
 

@@ -1,5 +1,21 @@
 find_package(Qt6 REQUIRED COMPONENTS Network NetworkAuth)
 
+include(FetchContent)
+FetchContent_Declare(QtKeychain # 0.18.0
+        URL https://codeload.github.com/frankosterfeld/qtkeychain/tar.gz/e86bc3cbb50b172be61ed857803a372412b6ad85
+        URL_HASH SHA256=a3364fe6b33b6272fc451788b44186e15b866d7afee42d67a5052df02de05ec2
+        EXCLUDE_FROM_ALL)
+block()
+    set(BUILD_TRANSLATIONS OFF)
+    set(USE_CREDENTIAL_STORE ON)
+    # Keep the Credential Manager target name used by earlier Hanvi releases.
+    set(USE_COMPAT_NAMING_SCHEME ON)
+    FetchContent_MakeAvailable(QtKeychain)
+endblock()
+FetchContent_GetProperties(QtKeychain SOURCE_DIR _qtkeychain_source)
+configure_file("${_qtkeychain_source}/COPYING" "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.qtkeychain" COPYONLY)
+set(HANVI_QTKEYCHAIN_LICENSE "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.qtkeychain" PARENT_SCOPE)
+
 set(HANVI_BUILD_NUMBER "0" CACHE STRING "Rolling desktop release build number")
 set(HANVI_BUILD_COMMIT "" CACHE STRING "Commit SHA of the desktop build")
 if (NOT HANVI_BUILD_NUMBER MATCHES "^(0|[1-9][0-9]*)$" OR NOT HANVI_BUILD_COMMIT MATCHES "^[0-9a-fA-F]*$")
@@ -87,10 +103,16 @@ target_link_libraries(Hanvi PRIVATE
         Qt::Concurrent
         Qt::Network
         Qt::NetworkAuth
+        qt6keychain
         hanvi_flags
         $<$<PLATFORM_ID:Windows>:dwmapi>
         $<$<PLATFORM_ID:Windows>:advapi32>
 )
+
+if (LINUX)
+    # QtKeychain loads libsecret on demand, so it need not be present at startup.
+    target_link_options(Hanvi PRIVATE "LINKER:--as-needed")
+endif ()
 
 if (WIN32)
     target_sources(Hanvi PRIVATE resources/icon.rc)

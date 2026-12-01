@@ -13,6 +13,13 @@
     </widget>
    </item>
    <item>
+    <widget class="QLabel" name="session_only">
+     <property name="visible"><bool>false</bool></property>
+     <property name="text"><string>Sign-in could not be saved. Reconnect after restarting Hanvi.</string></property>
+     <property name="wordWrap"><bool>true</bool></property>
+    </widget>
+   </item>
+   <item>
     <widget class="QProgressBar" name="transfer_progress">
      <property name="visible"><bool>false</bool></property>
      <property name="accessibleName"><string>Drive transfer progress</string></property>

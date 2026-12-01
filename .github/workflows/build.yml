@@ -133,7 +133,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build 7zip libgl-dev libegl-dev libxkbcommon-dev
+          sudo apt-get install -y ninja-build 7zip libgl-dev libegl-dev libxkbcommon-dev pkg-config libsecret-1-dev
           codename=$(lsb_release -cs)
           curl -sSfL -o llvm.sh https://apt.llvm.org/llvm.sh
           llvm_ver=$(comm -12 \

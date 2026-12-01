@@ -22,13 +22,9 @@
 #include <QUuid>
 #include <QUrlQuery>
 #include <QtConcurrentRun>
+#include <qtkeychain/keychain.h>
 #include <algorithm>
 #include <utility>
-
-#ifdef Q_OS_WIN
-#include <windows.h>
-#include <wincred.h>
-#endif
 
 namespace {
     const QString api = QStringLiteral("https://www.googleapis.com/drive/v3/files");
@@ -36,6 +32,7 @@ namespace {
     const QString fields = QStringLiteral("id,sha256Checksum,appProperties,size");
     const QString file_name = QStringLiteral("dict.db");
     const QByteArray scope = "https://www.googleapis.com/auth/drive.appdata";
+    const QString keyring_service = QStringLiteral("Hanvi Google Drive");
 
     QByteArray hash(const QByteArray &bytes) {
         return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
@@ -82,41 +79,6 @@ namespace {
 
     bool is_sqlite(const QByteArray &bytes) {
         return bytes.startsWith(QByteArrayView("SQLite format 3\0", 16));
-    }
-
-    QString read_refresh_token(const QString &key) {
-#ifdef Q_OS_WIN
-        PCREDENTIALW credential = nullptr;
-        if (!CredReadW(key.toStdWString().c_str(), CRED_TYPE_GENERIC, 0, &credential)) return {};
-        const QString token = QString::fromUtf8(reinterpret_cast<const char *>(credential->CredentialBlob),
-                                                credential->CredentialBlobSize);
-        CredFree(credential);
-        return token;
-#else
-        Q_UNUSED(key);
-        return {};
-#endif
-    }
-
-    void store_refresh_token(const QString &key, const QString &token) {
-#ifdef Q_OS_WIN
-        auto target = key.toStdWString();
-        if (token.isEmpty()) {
-            CredDeleteW(target.c_str(), CRED_TYPE_GENERIC, 0);
-            return;
-        }
-        QByteArray bytes = token.toUtf8();
-        CREDENTIALW credential{};
-        credential.Type = CRED_TYPE_GENERIC;
-        credential.TargetName = target.data();
-        credential.CredentialBlob = reinterpret_cast<LPBYTE>(bytes.data());
-        credential.CredentialBlobSize = static_cast<DWORD>(bytes.size());
-        credential.Persist = CRED_PERSIST_LOCAL_MACHINE;
-        CredWriteW(&credential, 0);
-#else
-        Q_UNUSED(key);
-        Q_UNUSED(token);
-#endif
     }
 }
 
@@ -196,15 +158,17 @@ DriveSyncDialog::DriveSyncDialog(QString dictionary_path, std::function<bool()> 
         callback_.close();
         const auto granted = oauth_.grantedScopeTokens();
         if (!granted.isEmpty() && !granted.contains(scope)) {
-            oauth_.setToken({});
-            oauth_.setRefreshToken({});
-            store_refresh_token(credential_key(), {});
-            finish(tr("Google Drive access was not granted."));
+            forget_sign_in(tr("Google Drive access was not granted."));
             return;
         }
-        if (!oauth_.refreshToken().isEmpty()) store_refresh_token(credential_key(), oauth_.refreshToken());
-        finish(tr("Connected to Google Drive."));
-        sync(std::exchange(after_authorization_, Operation::Check));
+        const auto operation = std::exchange(after_authorization_, Operation::Check);
+        const auto connected = [this, operation](bool saved) {
+            ui_->session_only->setVisible(!saved);
+            finish(tr("Connected to Google Drive."));
+            sync(operation);
+        };
+        if (oauth_.refreshToken().isEmpty()) connected(false);
+        else store_refresh_token(oauth_.refreshToken(), connected);
     });
     connect(&oauth_, &QAbstractOAuth2::serverReportedErrorOccurred, this,
             [this](const QString &error, const QString &description, const QUrl &) {
@@ -215,13 +179,10 @@ DriveSyncDialog::DriveSyncDialog(QString dictionary_path, std::function<bool()> 
         authorizing_ = false;
         auth_timeout_.stop();
         callback_.close();
-        if (callback_.error_code == "invalid_grant") {
-            oauth_.setToken({});
-            oauth_.setRefreshToken({});
-            store_refresh_token(credential_key(), {});
-        }
-        finish(callback_.error_message.isEmpty() ? tr("Google Drive authorization failed. Reconnect and try again.")
-                                                 : callback_.error_message);
+        const auto message = callback_.error_message.isEmpty()
+            ? tr("Google Drive authorization failed. Reconnect and try again.") : callback_.error_message;
+        if (callback_.error_code == "invalid_grant") forget_sign_in(message);
+        else finish(message);
     });
 
     poll_.setInterval(60'000);
@@ -248,24 +209,61 @@ DriveSyncDialog::~DriveSyncDialog() {
 void DriveSyncDialog::start() {
     if (started_) return;
     started_ = true;
-    if (!oauth_.clientIdentifier().isEmpty() && !oauth_.clientIdentifierSharedKey().isEmpty()) {
-        oauth_.setRefreshToken(read_refresh_token(credential_key()));
-    }
-    refresh_controls();
     poll_.start();
-    sync(Operation::Check);
+    if (oauth_.clientIdentifier().isEmpty() || oauth_.clientIdentifierSharedKey().isEmpty()) return;
+
+    busy_ = true;
+    refresh_controls();
+    auto *job = new QKeychain::ReadPasswordJob(keyring_service, qApp);
+    job->setKey(credential_key());
+    connect(job, &QKeychain::Job::finished, this, [this, job] {
+        if (job->error() == QKeychain::NoError) oauth_.setRefreshToken(job->textData());
+        if (job->error() != QKeychain::NoError && job->error() != QKeychain::EntryNotFound) {
+            finish(tr("Could not read the system keyring. Reconnect to Google Drive."));
+            return;
+        }
+        finish();
+        sync(Operation::Check);
+    });
+    job->start();
 }
 
 QString DriveSyncDialog::credential_key() const {
     return QStringLiteral("Hanvi/GoogleDrive/") + oauth_.clientIdentifier() + u'/' + QString::fromLatin1(hash(path_.toUtf8()));
 }
 
+void DriveSyncDialog::store_refresh_token(const QString &token, std::function<void(bool)> completed) {
+    const bool removing = token.isEmpty();
+    // Keyring callbacks can outlive the dialog.
+    QKeychain::Job *job;
+    if (removing) {
+        job = new QKeychain::DeletePasswordJob(keyring_service, qApp);
+    } else {
+        auto *write = new QKeychain::WritePasswordJob(keyring_service, qApp);
+        write->setTextData(token);
+        job = write;
+    }
+    job->setKey(credential_key());
+    connect(job, &QKeychain::Job::finished, this, [removing, completed = std::move(completed)](const QKeychain::Job *result) {
+        completed(result->error() == QKeychain::NoError || (removing && result->error() == QKeychain::EntryNotFound));
+    });
+    job->start();
+}
+
+void DriveSyncDialog::forget_sign_in(const QString &message) {
+    oauth_.setToken({});
+    oauth_.setRefreshToken({});
+    ui_->session_only->hide();
+    busy_ = true;
+    refresh_controls();
+    store_refresh_token({}, [this, message](bool removed) {
+        finish(removed ? message : message + u' ' + tr("Could not clear the saved sign-in from the system keyring."));
+    });
+}
+
 void DriveSyncDialog::connect_google() {
     if (!oauth_.token().isEmpty() || !oauth_.refreshToken().isEmpty()) {
-        oauth_.setToken({});
-        oauth_.setRefreshToken({});
-        store_refresh_token(credential_key(), {});
-        finish(tr("Disconnected from Google Drive."));
+        forget_sign_in(tr("Disconnected from Google Drive."));
         return;
     }
     const DriveOAuthSettings settings{ui_->client_id->text().trimmed(), ui_->client_secret->text().trimmed()};

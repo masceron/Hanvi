@@ -55,6 +55,8 @@ private:
     using ReplyHandler = std::function<void(QNetworkReply &)>;
 
     void connect_google();
+    void store_refresh_token(const QString &token, std::function<void(bool)> completed);
+    void forget_sign_in(const QString &message);
     void refresh_controls();
     void update_transfer_progress(qint64 transferred, qint64 total);
     void finish(const QString &message = {}, bool notify = false);
