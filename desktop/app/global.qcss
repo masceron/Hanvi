@@ -175,6 +175,17 @@ QProgressBar::chunk {
     margin-bottom: 20px;
 }
 
+QProgressBar#transfer_progress {
+    background-color: #2b2b2b;
+    border-radius: 4px;
+    text-align: center;
+}
+
+QProgressBar#transfer_progress::chunk {
+    border-radius: 4px;
+    margin: 0;
+}
+
 QWidget#tab_container {
     background-color: #1c1b22;
     padding: 0;

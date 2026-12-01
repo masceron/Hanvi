@@ -39,9 +39,12 @@ private:
         QString id;
         QByteArray hash;
         QByteArray sqlite_hash;
+        qint64 size = 0;
 
         [[nodiscard]] const QByteArray &dictionary_hash() const { return sqlite_hash.isEmpty() ? hash : sqlite_hash; }
-        bool operator==(const RemoteFile &) const = default;
+        bool operator==(const RemoteFile &other) const {
+            return id == other.id && hash == other.hash && sqlite_hash == other.sqlite_hash;
+        }
     };
     struct UploadSnapshot {
         QByteArray bytes;
@@ -53,12 +56,13 @@ private:
 
     void connect_google();
     void refresh_controls();
+    void update_transfer_progress(qint64 transferred, qint64 total);
     void finish(const QString &message = {}, bool notify = false);
     void sync(Operation operation);
     void reconcile(Operation operation, const std::optional<RemoteFile> &remote);
     static RemoteFile remote_file(const QJsonObject &file);
     void find_remote(RemoteHandler handler, const QString &page = {}, std::optional<RemoteFile> found = {});
-    void request(QNetworkRequest request, const QByteArray &method, const QByteArray &body, ReplyHandler handler);
+    QNetworkReply *request(QNetworkRequest request, const QByteArray &method, const QByteArray &body, ReplyHandler handler);
     void download(const RemoteFile &remote, std::function<void(const QByteArray &)> handler);
     void export_replaced_copy(Operation operation, const RemoteFile &remote, const QByteArray &local_hash);
     void publish(const QByteArray &local_hash, const std::optional<RemoteFile> &expected);

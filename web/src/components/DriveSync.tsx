@@ -13,6 +13,15 @@ const transferLock = 'hanvi-drive-transfer'
 type Operation = 'check' | 'publish' | 'download'
 type Conflict = { operation: 'publish' | 'download'; file: DriveFile; local: string }
 
+function TransferProgress({ percent, label }: { percent: number | null; label: string }) {
+  return (
+    <div className="drive-progress">
+      <progress max={100} value={percent ?? undefined} aria-label={label} />
+      {percent !== null && <span aria-hidden="true">{percent}%</span>}
+    </div>
+  )
+}
+
 function readBaseline(): DriveBaseline | null {
   try {
     return JSON.parse(localStorage.getItem(baselineKey) ?? 'null') as DriveBaseline | null
@@ -45,6 +54,8 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
   const [status, setStatus] = useState('Connect your Google account to sync the dictionary.')
   const [conflict, setConflict] = useState<Conflict | null>(null)
   const [exportMessage, setExportMessage] = useState('')
+  const [progress, setProgress] = useState<number | null>()
+  const [exportProgress, setExportProgress] = useState<number | null>()
   const working = useRef(false)
   const allowed = useRef(canApply)
   const refreshReader = useRef(onApplied)
@@ -77,6 +88,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
       if (error instanceof DriveRequestError && error.status === 401) setAuthorization(null)
       setStatus(error instanceof Error ? error.message : String(error))
     } finally {
+      setProgress(undefined)
       working.current = false
       setBusy(false)
     }
@@ -131,18 +143,23 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
     }
 
     if (operation === 'publish') {
-      setStatus('Publishing the local dictionary…')
+      setStatus('Preparing the dictionary for upload…')
       const snapshot = await core.driveSnapshot(local, true)
-      const file = await drive.publish(snapshot, remote)
+      const file = await drive.publish(snapshot, remote, (percent) => {
+        setStatus('Uploading the dictionary to Drive…')
+        setProgress(percent)
+      })
       remember(file, local)
       setStatus('Published the local dictionary to Drive.')
     } else if (remote) {
       setStatus('Downloading the Drive dictionary…')
-      const bytes = await drive.download(remote)
+      const bytes = await drive.download(remote, setProgress)
+      setProgress(undefined)
       if (!allowed.current) {
         setStatus('A Drive dictionary is available. Finish the current edit, then check again.')
         return
       }
+      setStatus('Verifying the Drive dictionary…')
       const fingerprint = await core.applyDriveSnapshot(Comlink.transfer(bytes, [bytes.buffer]), local, remote.sqliteSha256)
       await refreshReader.current()
       remember(remote, fingerprint)
@@ -152,14 +169,16 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
 
   async function exportReplacedCopy(conflict: Conflict) {
     if (working.current) return
+    const publishing = conflict.operation === 'publish'
     working.current = true
     setBusy(true)
-    setExportMessage('Preparing the export…')
+    setExportMessage(publishing ? 'Downloading the Drive dictionary…' : 'Preparing the export…')
     try {
-      const publishing = conflict.operation === 'publish'
       if (publishing && !authorization) throw new Error('Reconnect Google Drive to export its dictionary.')
       if (publishing && authorization) {
-        const bytes = await new GoogleDrive(authorization.token).download(conflict.file)
+        const bytes = await new GoogleDrive(authorization.token).download(conflict.file, setExportProgress)
+        setExportProgress(undefined)
+        setExportMessage('Preparing the export…')
         const sqlite = await core.decodeDriveSnapshot(Comlink.transfer(bytes, [bytes.buffer]), conflict.file.sqliteSha256)
         download('dict.drive.db', sqlite)
       } else {
@@ -171,6 +190,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
       if (error instanceof DriveRequestError && error.status === 401) setAuthorization(null)
       setExportMessage(error instanceof Error ? error.message : String(error))
     } finally {
+      setExportProgress(undefined)
       working.current = false
       setBusy(false)
     }
@@ -230,6 +250,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
       >
         <div className="popup-body confirm-body">
           <p role="status">{status}</p>
+          {progress !== undefined && <TransferProgress percent={progress} label="Drive transfer progress" />}
           {!authorization && (
             <label>
               Web client ID
@@ -275,6 +296,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
         >
           <p>Would you like to export the {conflict.operation === 'publish' ? 'Drive' : 'local'} dictionary first?</p>
           {exportMessage && <p role="status">{exportMessage}</p>}
+          {exportProgress !== undefined && <TransferProgress percent={exportProgress} label="Drive export download progress" />}
         </ConfirmDialog>
       )}
     </>

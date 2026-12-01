@@ -22,6 +22,7 @@
 #include <QUuid>
 #include <QUrlQuery>
 #include <QtConcurrentRun>
+#include <algorithm>
 #include <utility>
 
 #ifdef Q_OS_WIN
@@ -32,7 +33,7 @@
 namespace {
     const QString api = QStringLiteral("https://www.googleapis.com/drive/v3/files");
     const QString upload_api = QStringLiteral("https://www.googleapis.com/upload/drive/v3/files");
-    const QString fields = QStringLiteral("id,sha256Checksum,appProperties");
+    const QString fields = QStringLiteral("id,sha256Checksum,appProperties,size");
     const QString file_name = QStringLiteral("dict.db");
     const QByteArray scope = "https://www.googleapis.com/auth/drive.appdata";
 
@@ -305,10 +306,20 @@ void DriveSyncDialog::refresh_controls() {
 
 void DriveSyncDialog::finish(const QString &message, bool notify) {
     busy_ = false;
+    ui_->transfer_progress->hide();
     const bool changed = !message.isEmpty() && message != ui_->status->text();
     if (!message.isEmpty()) ui_->status->setText(message);
     if (notify && changed) emit notice(message);
     refresh_controls();
+}
+
+void DriveSyncDialog::update_transfer_progress(qint64 transferred, qint64 total) {
+    ui_->transfer_progress->setRange(0, total > 0 ? 100 : 0);
+    if (total > 0) {
+        const auto fraction = std::clamp(static_cast<double>(transferred) / static_cast<double>(total), 0.0, 1.0);
+        ui_->transfer_progress->setValue(static_cast<int>(100 * fraction));
+    }
+    ui_->transfer_progress->show();
 }
 
 void DriveSyncDialog::sync(Operation operation) {
@@ -330,8 +341,8 @@ void DriveSyncDialog::sync(Operation operation) {
     find_remote([this, operation](const auto &remote) { reconcile(operation, remote); });
 }
 
-void DriveSyncDialog::request(QNetworkRequest request, const QByteArray &method, const QByteArray &body,
-                              ReplyHandler handler) {
+QNetworkReply *DriveSyncDialog::request(QNetworkRequest request, const QByteArray &method, const QByteArray &body,
+                                       ReplyHandler handler) {
     request.setRawHeader("Authorization", "Bearer " + oauth_.token().toUtf8());
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     request.setTransferTimeout(120'000);
@@ -347,6 +358,7 @@ void DriveSyncDialog::request(QNetworkRequest request, const QByteArray &method,
         }
         handler(*reply);
     });
+    return reply;
 }
 
 DriveSyncDialog::RemoteFile DriveSyncDialog::remote_file(const QJsonObject &file) {
@@ -355,7 +367,7 @@ DriveSyncDialog::RemoteFile DriveSyncDialog::remote_file(const QJsonObject &file
     // A raw upload from an older client may leave the previous zstd metadata in place.
     const auto sqlite_hash = properties.value("hanviZstdSha256").toString().toLatin1() == stored_hash
         ? fingerprint(properties.value("hanviSqliteSha256")) : QByteArray{};
-    return {file.value("id").toString(), stored_hash, sqlite_hash};
+    return {file.value("id").toString(), stored_hash, sqlite_hash, file.value("size").toString().toLongLong()};
 }
 
 void DriveSyncDialog::find_remote(RemoteHandler handler, const QString &page, std::optional<RemoteFile> found) {
@@ -447,7 +459,7 @@ void DriveSyncDialog::reconcile(Operation operation, const std::optional<RemoteF
     }
 
     if (operation == Operation::Publish) {
-        ui_->status->setText(tr("Publishing the local dictionary…"));
+        ui_->status->setText(tr("Preparing the dictionary for upload…"));
         publish(local, remote);
     } else if (remote) {
         ui_->status->setText(tr("Downloading the Drive dictionary…"));
@@ -491,7 +503,10 @@ void DriveSyncDialog::export_replaced_copy(Operation operation, const RemoteFile
 
 void DriveSyncDialog::download(const RemoteFile &remote, std::function<void(const QByteArray &)> handler) {
     const QUrl url(api + u'/' + QString::fromLatin1(QUrl::toPercentEncoding(remote.id)) + QStringLiteral("?alt=media"));
-    request(QNetworkRequest(url), "GET", {}, [this, remote, handler = std::move(handler)](QNetworkReply &reply) {
+    update_transfer_progress(0, remote.size);
+    auto *transfer = request(QNetworkRequest(url), "GET", {}, [this, remote, handler = std::move(handler)](QNetworkReply &reply) {
+        ui_->transfer_progress->hide();
+        ui_->status->setText(tr("Verifying the Drive dictionary…"));
         const auto bytes = reply.readAll();
         if (hash(bytes) != remote.hash) {
             finish(tr("The Drive copy changed during the download. Check again."));
@@ -506,6 +521,9 @@ void DriveSyncDialog::download(const RemoteFile &remote, std::function<void(cons
             if (sqlite.isEmpty()) finish(tr("Could not verify the Drive dictionary."));
             else handler(sqlite);
         }).onFailed(this, [this] { finish(tr("Could not unpack the Drive dictionary.")); });
+    });
+    connect(transfer, &QNetworkReply::downloadProgress, this, [this, size = remote.size](qint64 received, qint64 total) {
+        update_transfer_progress(received, size > 0 ? size : total);
     });
 }
 
@@ -566,7 +584,9 @@ void DriveSyncDialog::upload_snapshot(const QByteArray &local_hash, const std::o
             }
             QNetworkRequest upload(session);
             upload.setHeader(QNetworkRequest::ContentTypeHeader, "application/octet-stream");
-            request(upload, "PUT", snapshot.bytes, [this, local_hash, wire_hash = snapshot.hash,
+            ui_->status->setText(tr("Uploading the dictionary to Drive…"));
+            update_transfer_progress(0, snapshot.bytes.size());
+            auto *transfer = request(upload, "PUT", snapshot.bytes, [this, local_hash, wire_hash = snapshot.hash,
                                                      sqlite_hash = snapshot.sqlite_hash](QNetworkReply &result) {
                 const auto published = remote_file(QJsonDocument::fromJson(result.readAll()).object());
                 if (published.id.isEmpty() || published.hash != wire_hash || published.sqlite_hash != sqlite_hash) {
@@ -576,6 +596,7 @@ void DriveSyncDialog::upload_snapshot(const QByteArray &local_hash, const std::o
                 finish(remember(published, local_hash) ? tr("Published the local dictionary to Drive.")
                                                        : tr("Published, but could not save Drive sync state."));
             });
+            connect(transfer, &QNetworkReply::uploadProgress, this, &DriveSyncDialog::update_transfer_progress);
         });
     });
 }

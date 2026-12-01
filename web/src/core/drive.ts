@@ -3,8 +3,11 @@ import { sha256 } from './sha256'
 const scope = 'https://www.googleapis.com/auth/drive.appdata'
 const api = 'https://www.googleapis.com/drive/v3/files'
 const uploadApi = 'https://www.googleapis.com/upload/drive/v3/files'
-const fields = 'id,sha256Checksum,appProperties'
+const fields = 'id,sha256Checksum,appProperties,size'
 const fileName = 'dict.db'
+const timeout = 120_000
+
+type OnProgress = (percent: number | null) => void
 
 export const defaultDriveClientId = (import.meta.env?.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() ?? ''
 
@@ -12,6 +15,7 @@ export interface DriveFile {
   id: string
   sha256Checksum: string
   sqliteSha256?: string
+  size?: number
 }
 
 export interface DriveBaseline {
@@ -94,6 +98,7 @@ interface DriveMetadata {
   id: string
   sha256Checksum: string
   appProperties?: { hanviZstdSha256?: string; hanviSqliteSha256?: string }
+  size?: string
 }
 
 function checkedFile(value: DriveMetadata): DriveFile {
@@ -105,7 +110,8 @@ function checkedFile(value: DriveMetadata): DriveFile {
   // An older client may replace the bytes with raw SQLite and leave the metadata behind.
   const sqliteSha256 = hanviZstdSha256 === sha256Checksum && /^[0-9a-f]{64}$/.test(hanviSqliteSha256 ?? '')
     ? hanviSqliteSha256 : undefined
-  return { id: value.id, sha256Checksum, sqliteSha256 }
+  const size = Number(value.size)
+  return { id: value.id, sha256Checksum, sqliteSha256, size: Number.isSafeInteger(size) && size > 0 ? size : undefined }
 }
 
 export function sameDriveFile(a: DriveFile | null, b: DriveFile | null): boolean {
@@ -127,7 +133,7 @@ export class GoogleDrive {
     const headers = new Headers(init.headers)
     headers.set('Authorization', `Bearer ${this.token}`)
     const response = await fetch(url, { ...init, headers, cache: 'no-store', redirect: 'error',
-      signal: AbortSignal.timeout(120_000) })
+      signal: AbortSignal.timeout(timeout) })
     if (!response.ok) throw new DriveRequestError(response.status)
     return response
   }
@@ -154,17 +160,55 @@ export class GoogleDrive {
     return found
   }
 
-  async download(file: DriveFile): Promise<Uint8Array<ArrayBuffer>> {
+  async download(file: DriveFile, onProgress?: OnProgress): Promise<Uint8Array<ArrayBuffer>> {
+    const size = file.size
+    onProgress?.(size ? 0 : null)
     const response = await this.request(`${api}/${encodeURIComponent(file.id)}?alt=media`)
-    const bytes = new Uint8Array(await response.arrayBuffer())
+    let body = response
+    if (response.body && onProgress && size) {
+      let received = 0
+      const stream = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          received += chunk.byteLength
+          onProgress(received <= size ? Math.floor(100 * received / size) : null)
+          controller.enqueue(chunk)
+        },
+      }))
+      body = new Response(stream)
+    }
+    const bytes = new Uint8Array(await body.arrayBuffer())
     if (await sha256(bytes) !== file.sha256Checksum) {
       throw new Error('The Drive copy changed during the download. Check again.')
     }
     return bytes
   }
 
+  private upload(url: URL, bytes: Uint8Array<ArrayBuffer>, onProgress?: OnProgress): Promise<DriveMetadata> {
+    return new Promise((resolve, reject) => {
+      const request = new XMLHttpRequest()
+      if (onProgress) {
+        request.upload.onprogress = ({ loaded }) => onProgress(Math.min(100, Math.floor(100 * loaded / bytes.byteLength)))
+      }
+      request.open('PUT', url.href)
+      request.setRequestHeader('Authorization', `Bearer ${this.token}`)
+      request.setRequestHeader('Content-Type', 'application/octet-stream')
+      request.responseType = 'json'
+      request.timeout = timeout
+      request.onload = () => {
+        if (request.responseURL !== url.href) reject(new Error('Google Drive returned an unexpected upload response.'))
+        else if (request.status < 200 || request.status >= 300) reject(new DriveRequestError(request.status))
+        else resolve(request.response as DriveMetadata)
+      }
+      request.onerror = () => reject(new Error('Could not reach Google Drive. Check your connection.'))
+      request.ontimeout = () => reject(new Error('The Google Drive upload timed out.'))
+      request.onabort = () => reject(new Error('The Google Drive upload was interrupted.'))
+      onProgress?.(0)
+      request.send(bytes)
+    })
+  }
+
   async publish({ bytes, sqliteSha256 }: { bytes: Uint8Array<ArrayBuffer>; sqliteSha256?: string },
-                expected: DriveFile | null): Promise<DriveFile> {
+                expected: DriveFile | null, onProgress?: OnProgress): Promise<DriveFile> {
     const hash = await sha256(bytes)
     if (!sameDriveFile(await this.find(), expected)) throw new Error('The Drive copy changed. Check again.')
     const query = new URLSearchParams({ uploadType: 'resumable', fields })
@@ -182,8 +226,7 @@ export class GoogleDrive {
     if (!url || url.protocol !== 'https:' || !url.hostname.endsWith('.googleapis.com')) {
       throw new Error('Google Drive did not provide an upload URL.')
     }
-    const response = await this.request(url.href, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes })
-    const file = checkedFile(await response.json() as DriveMetadata)
+    const file = checkedFile(await this.upload(url, bytes, onProgress))
     if (file.sha256Checksum !== hash || file.sqliteSha256 !== sqliteSha256) {
       throw new Error('Could not verify the uploaded dictionary. Check Drive again.')
     }
