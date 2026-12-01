@@ -13,6 +13,7 @@ on:
       - 'dict.db'
       - 'web/**'
       - '.github/workflows/build.yml'
+      - '!**/README.md'
   workflow_dispatch:
     inputs:
       target:
@@ -49,6 +50,7 @@ jobs:
         uses: dorny/paths-filter@v4
         id: filter
         with:
+          predicate-quantifier: 'some-with-excludes'
           filters: |
             desktop:
               - 'core/**'
@@ -59,12 +61,14 @@ jobs:
               - 'CMakeLists.txt'
               - 'dict.db'
               - '.github/workflows/build.yml'
+              - '!**/README.md'
             web:
               - 'core/**'
               - 'web/**'
               - 'CMakeLists.txt'
               - 'dict.db'
               - '.github/workflows/build.yml'
+              - '!**/README.md'
 
   build-desktop:
     name: Build Desktop (${{ matrix.artifact }})

@@ -1,48 +1,22 @@
 # Hanvi Web
 
-The browser frontend: the core compiled to WebAssembly, running in a Web Worker, behind a React + TypeScript UI built with Vite.
+The React app calls the single-threaded C++ WebAssembly core through Comlink. [Web Worker](src/core/worker.ts) · [C++ bindings](wasm/)
 
+## Build
+
+Install Node.js and CMake, then activate [emsdk](https://emscripten.org/docs/getting_started/downloads.html). Install Emscripten’s TypeScript dependencies once per SDK installation, then run the build from `web/`.
+
+```sh
+npm ci --prefix "$EMSDK/upstream/emscripten"
+npm ci
+npm run build
+npm run preview
 ```
-web/
-├── wasm/             embind bindings over the core (C++, built by CMake)
-└── src/
-    ├── core/
-    │   ├── worker.ts     loads the module and data, exposes the API with Comlink
-    │   ├── client.ts     `core` proxy the UI awaits (`await core.convert(text)`)
-    │   ├── types.ts      shapes returned by the bindings
-    │   └── generated/    hanvi.js / hanvi.wasm / hanvi.d.ts (build output, ignored)
-    └── App.tsx
-```
 
-The module is single-threaded, so the page needs no cross-origin isolation headers; it runs in a worker so loading and long conversions don't block the UI.
+`npm run build:core` rebuilds WebAssembly. `npm run dev` starts the UI development server. The build generates OpenCC dictionaries when needed.
 
-## Building
+## Deploy
 
-Prerequisites: [emsdk](https://emscripten.org/docs/getting_started/downloads.html), Node.js, and CMake. (Host OpenCC dictionary tools are built automatically if missing).
+Serve `dist/` over HTTPS. The PWA caches the app, WebAssembly, OpenCC data, and `dict.db.gz` for offline use. The browser stores dictionary edits in OPFS and keeps tabs in sync with Web Locks and `BroadcastChannel`.
 
-1. Once per emsdk install, install Emscripten's TypeScript compiler:
-
-   ```sh
-   (cd "$EMSDK/upstream/emscripten" && npm ci)
-   ```
-
-2. Build and run:
-
-   ```sh
-   npm install
-   npm run build     # compiles the core (HanviWasm), runs tsc, and bundles dist/
-   npm run preview   # or: npm run dev
-   ```
-
-   To rebuild only the C++ core and bindings during development:
-
-   ```sh
-   npm run build:core
-   ```
-
-## Notes
-
-- `dict.db` is compressed to `dict.db.gz` (~14 MB) during build to stay within Cloudflare Pages' 25MB asset limit, and decompressed on load via `DecompressionStream('gzip')`.
-- Dictionary edits are saved in the browser's origin private file system (OPFS).
-- Each browser tab has its own in-memory copy, kept in sync via Web Locks and `BroadcastChannel`.
-- Packaged as an installable PWA via `vite-plugin-pwa`, precaching the app bundle, WASM core, OpenCC data, and `dict.db.gz` for offline use.
+Set `VITE_GOOGLE_CLIENT_ID` at build time to supply a default public Web client ID. [Google Drive setup](../README.md#google-drive-dictionary-sync)
