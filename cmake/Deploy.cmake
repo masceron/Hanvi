@@ -8,6 +8,9 @@ set(APP_DATA
 if (HANVI_ZSTD_LICENSE)
     list(APPEND APP_DATA "${HANVI_ZSTD_LICENSE}")
 endif ()
+if (HANVI_BUILD_MARKER)
+    list(APPEND APP_DATA "${HANVI_BUILD_MARKER}")
+endif ()
 set(_out "${CMAKE_BINARY_DIR}")
 set(_data_stamp "${CMAKE_CURRENT_BINARY_DIR}/HanviData.stamp")
 

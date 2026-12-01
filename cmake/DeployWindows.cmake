@@ -31,6 +31,13 @@ endif ()
 
 set(DIST_DIR "${CMAKE_BINARY_DIR}/Hanvi")
 set(ARCHIVE  "${CMAKE_BINARY_DIR}/Hanvi.7z")
+if (HANVI_BUILD_DESKTOP)
+    set(_update_archive
+            COMMAND ${CMAKE_COMMAND} -E rm -f "${DIST_DIR}/dict.db"
+            COMMAND ${CMAKE_COMMAND} -E chdir "${CMAKE_BINARY_DIR}"
+                    ${CMAKE_COMMAND} "-DUPDATE_ARCHIVE=${CMAKE_BINARY_DIR}/Hanvi-update.tar.zst"
+                    -P "${CMAKE_CURRENT_LIST_DIR}/CreateUpdateArchive.cmake")
+endif ()
 
 set(_dist_files ${HANVI_APPS})
 list(TRANSFORM _dist_files REPLACE "(.+)" "${DIST_DIR}/$<TARGET_FILE_NAME:\\1>")
@@ -52,6 +59,7 @@ add_custom_target(MakePortableZip
         COMMAND "${WINDEPLOYQT_EXECUTABLE}" --no-translations ${_crt} ${_dist_files}
         ${_zip_runtimes}
         COMMAND "${SEVENZIP_EXECUTABLE}" a -t7z -mx=9 "${ARCHIVE}" "${DIST_DIR}"
+        ${_update_archive}
         COMMAND ${CMAKE_COMMAND} -E rm -rf "${DIST_DIR}"
         VERBATIM)
 

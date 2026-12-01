@@ -19,6 +19,10 @@ See the [core guide](core/README.md) for integration and benchmarks.
 
 For profile-guided optimization (PGO), put UTF-8 `.txt` files in `train/` and configure a native Clang Release build with `llvm-profdata` available. CMake retrains when the texts or `dict.db` change. Delete `build/pgo` to retrain after code changes. Set `-DHANVI_PGO=OFF` to disable PGO.
 
+## Desktop updates
+
+Nightly builds check for updates on startup. Use **Check for updates** in the app menu to install and restart on Windows or Linux, or to save an archive. Installation preserves your working dictionary and its Drive sync state.
+
 ## Google Drive dictionary sync
 
 Enable the Drive API in Google Cloud and add `https://www.googleapis.com/auth/drive.appdata` to OAuth consent. Create both OAuth clients in the same project to share a dictionary across desktop and web.

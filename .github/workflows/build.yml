@@ -128,7 +128,9 @@ jobs:
           echo "/usr/lib/llvm-${llvm_ver}/bin" >> "$GITHUB_PATH"
 
       - name: Configure CMake
-        run: cmake -B build -S . -G "Ninja" -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=Release
+        run: >-
+          cmake -B build -S . -G "Ninja" -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=Release
+          -DHANVI_BUILD_NUMBER=${{ github.run_number }} -DHANVI_BUILD_COMMIT=${{ github.sha }}
 
       - name: Build
         run: cmake --build build --config Release -j 16
@@ -140,13 +142,19 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
-          path: build/Hanvi.7z
+          path: |
+            build/Hanvi.7z
+            build/Hanvi-update.tar.zst
+          if-no-files-found: error
 
   release-desktop:
     name: Release Desktop
     needs: [changes, build-desktop]
     if: ${{ needs.changes.outputs.desktop == 'true' || (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'desktop')) }}
     runs-on: ubuntu-latest
+    concurrency:
+      group: desktop-nightly
+      queue: max
     permissions:
       contents: write
 
@@ -163,8 +171,53 @@ jobs:
         run: |
           mv dist/windows/Hanvi.7z dist/Hanvi-windows-x64.7z
           mv dist/linux/Hanvi.7z dist/Hanvi-linux-x64.7z
+          mv dist/windows/Hanvi-update.tar.zst dist/Hanvi-windows-x64-update.tar.zst
+          mv dist/linux/Hanvi-update.tar.zst dist/Hanvi-linux-x64-update.tar.zst
+
+      - name: Prepare Update Manifest
+        id: update
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          manifest_asset=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq \
+            '.[] | select(.tag_name == "nightly") | .assets[] | select(.name == "update.json") | .id')
+          previous=
+          if [[ -n "$manifest_asset" ]]; then
+            previous="$RUNNER_TEMP/hanvi-current-update.json"
+            gh release download nightly --pattern update.json --output "$previous" --clobber
+          fi
+
+          python3 - "$previous" <<'PY'
+          import hashlib
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          env = os.environ
+          build = int(env['GITHUB_RUN_NUMBER'])
+          if sys.argv[1]:
+              published = json.loads(Path(sys.argv[1]).read_text())['build']
+              if published > build:
+                  print(f'Nightly already has newer build {published}.')
+                  sys.exit(0)
+
+          base = f"{env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}/releases/download/nightly"
+          assets = {}
+          for platform in ('windows', 'linux'):
+              for suffix in ('.7z', '-update.tar.zst'):
+                  path = Path(f'dist/Hanvi-{platform}-x64{suffix}')
+                  with path.open('rb') as archive:
+                      checksum = hashlib.file_digest(archive, 'sha256').hexdigest()
+                  assets[path.name] = {'url': f'{base}/{path.name}', 'sha256': checksum, 'size': path.stat().st_size}
+          Path('dist/update.json').write_text(json.dumps({'build': build, 'commit': env['GITHUB_SHA'], 'assets': assets}))
+          with open(env['GITHUB_OUTPUT'], 'a') as output:
+              output.write('publish=true\n')
+          PY
 
       - name: Update Nightly Tag
+        if: steps.update.outputs.publish == 'true'
         run: |
           git config user.name "GitHub Actions"
           git config user.email "actions@github.com"
@@ -173,6 +226,7 @@ jobs:
           git push -f origin nightly
 
       - name: Update Nightly Release
+        if: steps.update.outputs.publish == 'true'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: nightly
@@ -181,8 +235,16 @@ jobs:
           files: |
             dist/Hanvi-windows-x64.7z
             dist/Hanvi-linux-x64.7z
+            dist/Hanvi-windows-x64-update.tar.zst
+            dist/Hanvi-linux-x64-update.tar.zst
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish Update Manifest
+        if: steps.update.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload nightly dist/update.json --clobber
 
   deploy-web:
     name: Deploy Web to Cloudflare Pages

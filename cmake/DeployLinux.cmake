@@ -49,12 +49,20 @@ endif ()
 
 set(DIST_DIR "${CMAKE_BINARY_DIR}/dist/Hanvi")
 set(ARCHIVE  "${CMAKE_BINARY_DIR}/Hanvi.7z")
+if (HANVI_BUILD_DESKTOP)
+    set(_update_archive
+            COMMAND ${CMAKE_COMMAND} -E rm -f "${DIST_DIR}/dict.db"
+            COMMAND ${CMAKE_COMMAND} -E chdir "${CMAKE_BINARY_DIR}/dist"
+                    ${CMAKE_COMMAND} "-DUPDATE_ARCHIVE=${CMAKE_BINARY_DIR}/Hanvi-update.tar.zst"
+                    -P "${CMAKE_CURRENT_LIST_DIR}/CreateUpdateArchive.cmake")
+endif ()
 
 # -snl stores the Qt library symlinks as links instead of duplicating the files.
 add_custom_target(MakePortableZip
         COMMAND ${CMAKE_COMMAND} -E rm -rf "${DIST_DIR}" "${ARCHIVE}"
         COMMAND ${CMAKE_COMMAND} --install "${CMAKE_BINARY_DIR}" --prefix "${DIST_DIR}" --config $<CONFIG>
         COMMAND "${SEVENZIP_EXECUTABLE}" a -t7z -mx=9 -snl "${ARCHIVE}" "${DIST_DIR}"
+        ${_update_archive}
         COMMAND ${CMAKE_COMMAND} -E rm -rf "${DIST_DIR}"
         VERBATIM)
 

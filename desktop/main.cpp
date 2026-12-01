@@ -1,12 +1,19 @@
 #include "app/app.h"
+#include "app/update_install.h"
 #include "components/loader.h"
 #include "components/mainwindow.h"
 #include "core/converter.h"
 #include "core/dict.h"
 
 #include <QFile>
+#include <QMessageBox>
+#include <string_view>
 
 int main(int argc, char *argv[]) {
+    if (argc > 1 && std::string_view(argv[1]) == "--apply-update") {
+        QCoreApplication app(argc, argv);
+        return apply_staged_update();
+    }
     QApplication a(argc, argv);
     init_style(a);
 
@@ -26,7 +33,10 @@ int main(int argc, char *argv[]) {
             loading_screen.close();
             w.load_data();
             w.show();
-            w.start_drive_sync();
+            w.start_background_services();
+            if (const auto error = finish_update_startup(&w); !error.isEmpty()) {
+                QMessageBox::warning(&w, QObject::tr("Hanvi Update"), error);
+            }
         }, Qt::QueuedConnection);
     });
 

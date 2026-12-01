@@ -1,5 +1,15 @@
 find_package(Qt6 REQUIRED COMPONENTS Network NetworkAuth)
 
+set(HANVI_BUILD_NUMBER "0" CACHE STRING "Rolling desktop release build number")
+set(HANVI_BUILD_COMMIT "" CACHE STRING "Commit SHA of the desktop build")
+if (NOT HANVI_BUILD_NUMBER MATCHES "^(0|[1-9][0-9]*)$" OR NOT HANVI_BUILD_COMMIT MATCHES "^[0-9a-fA-F]*$")
+    message(FATAL_ERROR "Invalid Hanvi build number or commit SHA")
+endif ()
+set_source_files_properties(components/update_dialog.cpp PROPERTIES COMPILE_DEFINITIONS
+        "HANVI_BUILD_NUMBER=${HANVI_BUILD_NUMBER};HANVI_BUILD_COMMIT=\"${HANVI_BUILD_COMMIT}\"")
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/hanvi-build.txt" CONTENT "${HANVI_BUILD_NUMBER}\n")
+set(HANVI_BUILD_MARKER "${CMAKE_CURRENT_BINARY_DIR}/hanvi-build.txt" PARENT_SCOPE)
+
 add_executable(Hanvi WIN32
         main.cpp
         resources.qrc
@@ -9,6 +19,8 @@ add_executable(Hanvi WIN32
         app/appearance.h
         app/desktop_io.cpp
         app/desktop_io.h
+        app/update_install.cpp
+        app/update_install.h
         app/recent_novels.h
         components/appearancedialog.cpp
         components/appearancedialog.h
@@ -51,6 +63,9 @@ add_executable(Hanvi WIN32
         components/drive_sync_dialog.cpp
         components/drive_sync_dialog.h
         components/drive_sync_dialog.ui
+        components/update_dialog.cpp
+        components/update_dialog.h
+        components/update_dialog.ui
 )
 
 target_include_directories(Hanvi PRIVATE
@@ -65,6 +80,7 @@ set_target_properties(Hanvi PROPERTIES
 target_link_libraries(Hanvi PRIVATE
         CoreLogic
         HanviDriveCodec
+        libzstd_static
         Qt::Core
         Qt::Gui
         Qt::Widgets

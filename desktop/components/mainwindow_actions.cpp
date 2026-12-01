@@ -15,6 +15,7 @@
 #include "namesetsmanager.h"
 #include "qt_utils.h"
 #include "rulepopup.h"
+#include "update_dialog.h"
 
 #include <QDesktopServices>
 #include <QDir>
@@ -124,8 +125,9 @@ void MainWindow::setup_file_actions() {
     });
 }
 
-void MainWindow::start_drive_sync() {
+void MainWindow::start_background_services() {
     drive_sync_->start();
+    updates_->check();
 }
 
 void MainWindow::setup_nameset_controls() {
@@ -292,6 +294,13 @@ void MainWindow::setup_hamburger_menu() {
             cur->current_doc = nullptr;
             convert_and_display(true);
         }
+    });
+
+    updates_ = new UpdateDialog(this);
+    connect(ui->check_for_updates, &QAction::triggered, updates_, [dialog = updates_] { dialog->check(true); });
+    connect(updates_, &UpdateDialog::availability_changed, this, [this](bool available) {
+        ui->check_for_updates->setText(available ? tr("Update available…") : tr("Check for updates…"));
+        if (available) ui->statusbar->showMessage(tr("A Hanvi update is available."), 10'000);
     });
 
     auto *reload_dict_action = ui->reload_dictionary;

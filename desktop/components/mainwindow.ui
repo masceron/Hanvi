@@ -648,6 +648,7 @@
     <addaction name="new_tab"/>
     <addaction name="close_tab"/>
     <addaction name="separator"/>
+    <addaction name="check_for_updates"/>
     <addaction name="exit_app"/>
    </widget>
   </widget>
@@ -751,6 +752,11 @@
    </property>
    <property name="shortcut">
     <string>Ctrl+W</string>
+   </property>
+  </action>
+  <action name="check_for_updates">
+   <property name="text">
+    <string>Check for updates…</string>
    </property>
   </action>
   <action name="exit_app">
