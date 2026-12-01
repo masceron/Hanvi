@@ -146,7 +146,12 @@ namespace hanvi {
             value.find_first_of(u" \t\r\n", 0) != std::u16string_view::npos) return false;
         const std::unique_lock lock(sv_readings_mutex);
         HistoryRecord record(HistoryKind::SvReading, -1, key);
-        if (!record.active() || !db_set_sv_reading(key, value) || !record.commit()) return false;
+        if (!record.active()) return false;
+        if (!db_set_sv_reading(key, value)) {
+            record.rollback();
+            return false;
+        }
+        if (!record.commit()) return false;
         sv_readings.insert_or_assign(utf16_code_point_at(key, 0), std::u16string(value));
         return true;
     }

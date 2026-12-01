@@ -258,10 +258,15 @@ namespace hanvi {
         if (db_) commit();
     }
 
+    void HistoryRecord::rollback() {
+        if (!db_) return;
+        sqlite3_exec(db_, "ROLLBACK TO history_record; RELEASE history_record", nullptr, nullptr, nullptr);
+        db_ = nullptr;
+    }
+
     bool HistoryRecord::commit() {
         if (!db_) return false;
         sqlite3 *db = db_;
-        db_ = nullptr;
         bool recorded = true;
         if (const auto after = stored_value(db, kind_, set_id_, original_); after != before_) {
             const SqliteStmt insert(db, "INSERT INTO history (time, kind, set_id, original, before, after) "
@@ -277,9 +282,10 @@ namespace hanvi {
             }
         }
         if (recorded && sqlite3_exec(db, "RELEASE history_record", nullptr, nullptr, nullptr) == SQLITE_OK) {
+            db_ = nullptr;
             return true;
         }
-        sqlite3_exec(db, "ROLLBACK TO history_record; RELEASE history_record", nullptr, nullptr, nullptr);
+        rollback();
         return false;
     }
 } // namespace hanvi

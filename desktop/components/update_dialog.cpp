@@ -4,6 +4,7 @@
 
 #include <QCryptographicHash>
 #include <QDir>
+#include <QEventLoopLocker>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -264,18 +265,32 @@ void UpdateDialog::start_installer(const std::shared_ptr<QTemporaryDir> &stage, 
         return;
     }
     QSaveFile approval(staging.filePath("install-approved"));
-    const auto parent_pid = QString::number(QCoreApplication::applicationPid());
-    if (!approval.open(QIODevice::WriteOnly) ||
-        !QProcess::startDetached(executable.absoluteFilePath(), {"--apply-update", parent_pid, QDir::currentPath()}, stage->path())) {
-        ui_->status->setText(tr("Could not start the Hanvi installer."));
+    if (!approval.open(QIODevice::WriteOnly) || approval.write("install", 7) != 7 || !approval.commit()) {
+        ui_->status->setText(tr("Could not write update approval."));
         set_busy(false);
         return;
     }
-    stage->setAutoRemove(false);
+
+    const QEventLoopLocker keep_running;
+    auto *window = parentWidget();
     hide();
-    if (!parentWidget()->close() || approval.write("install", 7) != 7 || !approval.commit()) {
+    if (!window->close()) {
+        ui_->status->setText(tr("Update installation canceled."));
         set_busy(false);
+        show();
+        return;
     }
+
+    const auto parent_pid = QString::number(QCoreApplication::applicationPid());
+    if (!QProcess::startDetached(executable.absoluteFilePath(), {"--apply-update", parent_pid, QDir::currentPath()}, stage->path())) {
+        ui_->status->setText(tr("Could not start the Hanvi installer."));
+        set_busy(false);
+        window->show();
+        show();
+        return;
+    }
+    stage->setAutoRemove(false);
+    QCoreApplication::quit();
 }
 
 void UpdateDialog::save_archive(const Asset &asset, qint64 build, const QString &path, std::function<void()> verified) {

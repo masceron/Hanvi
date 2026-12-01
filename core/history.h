@@ -78,6 +78,7 @@ namespace hanvi {
         ~HistoryRecord();
         [[nodiscard]] bool active() const { return db_ != nullptr; }
         bool commit();
+        void rollback();
 
         HistoryRecord(const HistoryRecord &) = delete;
 
