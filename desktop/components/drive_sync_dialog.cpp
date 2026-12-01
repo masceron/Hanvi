@@ -3,6 +3,7 @@
 
 #include "app/app.h"
 #include "core/dict.h"
+#include "core/drive_codec.h"
 
 #include <QApplication>
 #include <QCryptographicHash>
@@ -20,6 +21,7 @@
 #include <QTemporaryFile>
 #include <QUuid>
 #include <QUrlQuery>
+#include <QtConcurrentRun>
 #include <utility>
 
 #ifdef Q_OS_WIN
@@ -30,7 +32,7 @@
 namespace {
     const QString api = QStringLiteral("https://www.googleapis.com/drive/v3/files");
     const QString upload_api = QStringLiteral("https://www.googleapis.com/upload/drive/v3/files");
-    const QString fields = QStringLiteral("id,sha256Checksum");
+    const QString fields = QStringLiteral("id,sha256Checksum,appProperties");
     const QString file_name = QStringLiteral("dict.db");
     const QByteArray scope = "https://www.googleapis.com/auth/drive.appdata";
 
@@ -71,10 +73,14 @@ namespace {
         return read_file(file.fileName());
     }
 
-    QByteArray fingerprint(const QJsonObject &file) {
-        const QByteArray value = file.value("sha256Checksum").toString().toLatin1().toLower();
+    QByteArray fingerprint(const QJsonValue &checksum) {
+        const QByteArray value = checksum.toString().toLatin1().toLower();
         if (value.size() != 64 || QByteArray::fromHex(value).toHex() != value) return {};
         return value;
+    }
+
+    bool is_sqlite(const QByteArray &bytes) {
+        return bytes.startsWith(QByteArrayView("SQLite format 3\0", 16));
     }
 
     QString read_refresh_token(const QString &key) {
@@ -343,6 +349,15 @@ void DriveSyncDialog::request(QNetworkRequest request, const QByteArray &method,
     });
 }
 
+DriveSyncDialog::RemoteFile DriveSyncDialog::remote_file(const QJsonObject &file) {
+    const auto stored_hash = fingerprint(file.value("sha256Checksum"));
+    const auto properties = file.value("appProperties").toObject();
+    // A raw upload from an older client may leave the previous zstd metadata in place.
+    const auto sqlite_hash = properties.value("hanviZstdSha256").toString().toLatin1() == stored_hash
+        ? fingerprint(properties.value("hanviSqliteSha256")) : QByteArray{};
+    return {file.value("id").toString(), stored_hash, sqlite_hash};
+}
+
 void DriveSyncDialog::find_remote(RemoteHandler handler, const QString &page, std::optional<RemoteFile> found) {
     QUrl url(api);
     QUrlQuery query;
@@ -363,8 +378,7 @@ void DriveSyncDialog::find_remote(RemoteHandler handler, const QString &page, st
                 finish(tr("Multiple Hanvi dictionaries were found in Drive."), true);
                 return;
             }
-            const auto file = value.toObject();
-            found = RemoteFile{file.value("id").toString(), fingerprint(file)};
+            found = remote_file(value.toObject());
             if (found->id.isEmpty() || found->hash.isEmpty()) {
                 finish(tr("Google Drive did not return the dictionary checksum. Check again."));
                 return;
@@ -380,7 +394,7 @@ void DriveSyncDialog::reconcile(Operation operation, const std::optional<RemoteF
     if (!can_apply_()) { finish(); return; }
     const auto baseline = QJsonDocument::fromJson(read_file(path_ + ".drive.json")).object();
     const bool same_file = remote && remote->id == baseline.value("id").toString();
-    const bool remote_changed = !same_file || remote->hash != baseline.value("remote").toString().toLatin1();
+    const bool remote_changed = !same_file || remote->dictionary_hash() != baseline.value("remote").toString().toLatin1();
     if (!remote && operation != Operation::Publish) {
         finish(tr("Drive has no dictionary yet. Publish this dictionary to start."));
         return;
@@ -392,16 +406,19 @@ void DriveSyncDialog::reconcile(Operation operation, const std::optional<RemoteF
     const auto local = hash_file(path_);
     if (local.isEmpty()) { finish(tr("Could not read the local dictionary.")); return; }
     const bool local_changed = !same_file || local != baseline.value("local").toString().toLatin1();
-    if (remote && remote->hash == local) {
+    const bool copies_match = remote && remote->dictionary_hash() == local;
+    const bool compress_existing = operation == Operation::Publish && remote && remote->sqlite_hash.isEmpty() &&
+                                   (copies_match || !remote_changed);
+    if (copies_match && !compress_existing) {
         finish(remember(*remote, local) ? tr("Both copies match.") : tr("Could not save Drive sync state."));
         return;
     }
-    if (!remote_changed && !local_changed) {
+    if (!remote_changed && !local_changed && !compress_existing) {
         finish(tr("Both copies are up to date."));
         return;
     }
 
-    const bool conflict = remote && (operation == Operation::Publish ? remote_changed : local_changed);
+    const bool conflict = remote && (operation == Operation::Publish ? remote_changed && !copies_match : local_changed);
     if (conflict) {
         if (operation == Operation::Check) {
             finish(tr("Drive has a different dictionary. Open Google Drive Sync to choose a copy."), true);
@@ -480,7 +497,15 @@ void DriveSyncDialog::download(const RemoteFile &remote, std::function<void(cons
             finish(tr("The Drive copy changed during the download. Check again."));
             return;
         }
-        handler(bytes);
+        QtConcurrent::run([bytes, sqlite_hash = remote.sqlite_hash] {
+            const auto sqlite = is_sqlite(bytes) ? bytes
+                : QByteArray::fromStdString(hanvi::decompress_drive_snapshot(bytes));
+            if (!is_sqlite(sqlite) || (!sqlite_hash.isEmpty() && hash(sqlite) != sqlite_hash)) return QByteArray{};
+            return sqlite;
+        }).then(this, [this, handler](const QByteArray &sqlite) {
+            if (sqlite.isEmpty()) finish(tr("Could not verify the Drive dictionary."));
+            else handler(sqlite);
+        }).onFailed(this, [this] { finish(tr("Could not unpack the Drive dictionary.")); });
     });
 }
 
@@ -491,7 +516,23 @@ void DriveSyncDialog::publish(const QByteArray &local_hash, const std::optional<
     }
     const auto bytes = snapshot(path_);
     if (bytes.isEmpty()) { finish(tr("Could not copy the local dictionary.")); return; }
-    find_remote([this, local_hash, bytes, expected](const auto &current) {
+    QtConcurrent::run([bytes] {
+        const auto compressed = hanvi::compress_drive_snapshot(bytes);
+        if (compressed.empty()) return UploadSnapshot{bytes, hash(bytes), {}};
+        const auto encoded = QByteArray::fromStdString(compressed);
+        return UploadSnapshot{encoded, hash(encoded), hash(bytes)};
+    }).then(this, [this, local_hash, expected](const UploadSnapshot &encoded) {
+        if (!can_apply_() || hash_file(path_) != local_hash) {
+            finish(tr("The local dictionary changed. Check again."));
+            return;
+        }
+        upload_snapshot(local_hash, expected, encoded);
+    }).onFailed(this, [this] { finish(tr("Could not compress the local dictionary.")); });
+}
+
+void DriveSyncDialog::upload_snapshot(const QByteArray &local_hash, const std::optional<RemoteFile> &expected,
+                                      const UploadSnapshot &snapshot) {
+    find_remote([this, local_hash, snapshot, expected](const auto &current) {
         if (current != expected) {
             finish(tr("The Drive copy changed. Check again."));
             return;
@@ -504,14 +545,20 @@ void DriveSyncDialog::publish(const QByteArray &local_hash, const std::optional<
         QNetworkRequest init(url);
         init.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
         init.setRawHeader("X-Upload-Content-Type", "application/octet-stream");
-        init.setRawHeader("X-Upload-Content-Length", QByteArray::number(bytes.size()));
+        init.setRawHeader("X-Upload-Content-Length", QByteArray::number(snapshot.bytes.size()));
         QJsonObject metadata;
         if (!expected) {
             metadata.insert("name", file_name);
             metadata.insert("parents", QJsonArray{"appDataFolder"});
         }
+        if (!snapshot.sqlite_hash.isEmpty()) {
+            metadata.insert("appProperties", QJsonObject{
+                {"hanviZstdSha256", QString::fromLatin1(snapshot.hash)},
+                {"hanviSqliteSha256", QString::fromLatin1(snapshot.sqlite_hash)},
+            });
+        }
         request(init, expected ? "PATCH" : "POST", QJsonDocument(metadata).toJson(QJsonDocument::Compact),
-                [this, local_hash, bytes, body_hash = hash(bytes)](QNetworkReply &reply) {
+                [this, local_hash, snapshot](QNetworkReply &reply) {
             const QUrl session(QString::fromLatin1(reply.rawHeader("Location")));
             if (session.scheme() != "https" || !session.host().endsWith(QStringLiteral(".googleapis.com"))) {
                 finish(tr("Google Drive did not provide an upload URL."));
@@ -519,10 +566,10 @@ void DriveSyncDialog::publish(const QByteArray &local_hash, const std::optional<
             }
             QNetworkRequest upload(session);
             upload.setHeader(QNetworkRequest::ContentTypeHeader, "application/octet-stream");
-            request(upload, "PUT", bytes, [this, local_hash, body_hash](QNetworkReply &result) {
-                const auto file = QJsonDocument::fromJson(result.readAll()).object();
-                const RemoteFile published{file.value("id").toString(), fingerprint(file)};
-                if (published.id.isEmpty() || published.hash != body_hash) {
+            request(upload, "PUT", snapshot.bytes, [this, local_hash, wire_hash = snapshot.hash,
+                                                     sqlite_hash = snapshot.sqlite_hash](QNetworkReply &result) {
+                const auto published = remote_file(QJsonDocument::fromJson(result.readAll()).object());
+                if (published.id.isEmpty() || published.hash != wire_hash || published.sqlite_hash != sqlite_hash) {
                     finish(tr("Could not verify the uploaded dictionary. Check Drive again."));
                     return;
                 }
@@ -585,6 +632,6 @@ void DriveSyncDialog::apply(const RemoteFile &remote, const QByteArray &local_ha
 bool DriveSyncDialog::remember(const RemoteFile &remote, const QByteArray &local_hash) {
     if (local_hash.isEmpty()) return false;
     return save_file(path_ + ".drive.json", QJsonDocument(QJsonObject{
-        {"id", remote.id}, {"remote", QString::fromLatin1(remote.hash)}, {"local", QString::fromLatin1(local_hash)}
+        {"id", remote.id}, {"remote", QString::fromLatin1(remote.dictionary_hash())}, {"local", QString::fromLatin1(local_hash)}
     }).toJson(QJsonDocument::Compact));
 }

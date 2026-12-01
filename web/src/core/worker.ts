@@ -168,6 +168,15 @@ function dictionaryHash(): Promise<string> {
   return sha256(hanvi.FS.readFile(DB_PATH))
 }
 
+async function unpackDriveSnapshot(bytes: Uint8Array<ArrayBuffer>, sqliteSha256?: string) {
+  await api.init()
+  const sqlite: Uint8Array<ArrayBuffer> = isSqlite(bytes) ? bytes : hanvi.decompressDriveSnapshot(bytes)
+  if (!isSqlite(sqlite) || (sqliteSha256 && await sha256(sqlite) !== sqliteSha256)) {
+    throw new Error('Could not verify the Drive dictionary.')
+  }
+  return sqlite
+}
+
 // Makes bytes the stored dictionary and tells the other tabs. Call with the lock held.
 async function store(bytes: Uint8Array<ArrayBuffer>) {
   const started = performance.now()
@@ -270,16 +279,24 @@ const api = {
     })
   },
   driveFingerprint: () => withDriveDictionary(dictionaryHash),
-  driveSnapshot: (expectedLocal: string) => withDriveDictionary(async () => {
+  driveSnapshot: (expectedLocal: string, compress = false) => withDriveDictionary(async () => {
     if (await dictionaryHash() !== expectedLocal) throw new Error('The local dictionary changed. Check again.')
-    const bytes = snapshot()
-    return Comlink.transfer(bytes, [bytes.buffer])
+    const sqlite = snapshot()
+    const compressed: Uint8Array<ArrayBuffer> | undefined = compress ? hanvi.compressDriveSnapshot(sqlite) : undefined
+    const bytes = compressed?.byteLength ? compressed : sqlite
+    const sqliteSha256 = bytes === sqlite ? undefined : await sha256(sqlite)
+    return Comlink.transfer({ bytes, sqliteSha256 }, [bytes.buffer])
   }),
-  applyDriveSnapshot: (bytes: Uint8Array<ArrayBuffer>, expectedLocal: string) => withDriveDictionary(async () => {
+  decodeDriveSnapshot: async (bytes: Uint8Array<ArrayBuffer>, sqliteSha256?: string) => {
+    const sqlite = await unpackDriveSnapshot(bytes, sqliteSha256)
+    return Comlink.transfer(sqlite, [sqlite.buffer])
+  },
+  applyDriveSnapshot: (bytes: Uint8Array<ArrayBuffer>, expectedLocal: string, sqliteSha256?: string) => withDriveDictionary(async () => {
     if (await dictionaryHash() !== expectedLocal) throw new Error('The local dictionary changed. Check again.')
-    validateDictionary(bytes)
-    await store(bytes)
-    replaceDb(bytes)
+    const sqlite = await unpackDriveSnapshot(bytes, sqliteSha256)
+    validateDictionary(sqlite)
+    await store(sqlite)
+    replaceDb(sqlite)
     return dictionaryHash()
   }),
   // Goes back to the bundled dictionary, dropping the stored one with all edits.

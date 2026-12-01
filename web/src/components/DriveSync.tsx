@@ -1,7 +1,7 @@
 import * as Comlink from 'comlink'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { core } from '../core/client'
-import { authorizeDrive, defaultDriveClientId, DriveRequestError, GoogleDrive, loadDriveAuthorization, sameDriveFile,
+import { authorizeDrive, defaultDriveClientId, driveDictionaryHash, DriveRequestError, GoogleDrive, loadDriveAuthorization, sameDriveFile,
   type DriveBaseline, type DriveFile } from '../core/drive'
 import { download } from '../download'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -86,7 +86,8 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
     if (!allowed.current) return
     const baseline = readBaseline()
     const remote = await drive.find()
-    const remoteChanged = !sameDriveFile(remote, baseline?.file ?? null)
+    const remoteChanged = remote?.id !== baseline?.file?.id ||
+      driveDictionaryHash(remote) !== driveDictionaryHash(baseline?.file)
     if (operation !== 'publish' && !remote) {
       setStatus('Drive has no dictionary yet. Publish this dictionary to start.')
       return
@@ -104,17 +105,19 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
     if (confirm && (!sameDriveFile(remote, confirm.file) || confirm.local !== local)) {
       throw new Error('A dictionary changed since the prompt. Check again.')
     }
-    if (remote?.sha256Checksum === local) {
+    const copiesMatch = remote && driveDictionaryHash(remote) === local
+    const compressExisting = operation === 'publish' && remote && !remote.sqliteSha256 && (copiesMatch || !remoteChanged)
+    if (copiesMatch && !compressExisting) {
       remember(remote, local)
       setStatus('Both copies match.')
       return
     }
-    if (!remoteChanged && !localChanged) {
+    if (!remoteChanged && !localChanged && !compressExisting) {
       setStatus('Both copies are up to date.')
       return
     }
     const needsConfirmation = remote &&
-      (operation === 'publish' ? remoteChanged : localChanged)
+      (operation === 'publish' ? remoteChanged && !copiesMatch : localChanged)
     if (needsConfirmation && !confirm) {
       if (operation !== 'check') {
         setExportMessage('')
@@ -129,7 +132,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
 
     if (operation === 'publish') {
       setStatus('Publishing the local dictionary…')
-      const snapshot = await core.driveSnapshot(local)
+      const snapshot = await core.driveSnapshot(local, true)
       const file = await drive.publish(snapshot, remote)
       remember(file, local)
       setStatus('Published the local dictionary to Drive.')
@@ -140,7 +143,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
         setStatus('A Drive dictionary is available. Finish the current edit, then check again.')
         return
       }
-      const fingerprint = await core.applyDriveSnapshot(Comlink.transfer(bytes, [bytes.buffer]), local)
+      const fingerprint = await core.applyDriveSnapshot(Comlink.transfer(bytes, [bytes.buffer]), local, remote.sqliteSha256)
       await refreshReader.current()
       remember(remote, fingerprint)
       setStatus('Loaded the Drive dictionary.')
@@ -155,10 +158,14 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
     try {
       const publishing = conflict.operation === 'publish'
       if (publishing && !authorization) throw new Error('Reconnect Google Drive to export its dictionary.')
-      const bytes = publishing && authorization
-        ? await new GoogleDrive(authorization.token).download(conflict.file)
-        : await core.driveSnapshot(conflict.local)
-      download(publishing ? 'dict.drive.db' : 'dict.local.db', bytes)
+      if (publishing && authorization) {
+        const bytes = await new GoogleDrive(authorization.token).download(conflict.file)
+        const sqlite = await core.decodeDriveSnapshot(Comlink.transfer(bytes, [bytes.buffer]), conflict.file.sqliteSha256)
+        download('dict.drive.db', sqlite)
+      } else {
+        const { bytes } = await core.driveSnapshot(conflict.local)
+        download('dict.local.db', bytes)
+      }
       setExportMessage('Check your downloads before replacing the dictionary.')
     } catch (error) {
       if (error instanceof DriveRequestError && error.status === 401) setAuthorization(null)

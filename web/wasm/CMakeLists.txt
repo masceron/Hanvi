@@ -10,7 +10,7 @@ if (NOT HANVI_OPENCC_DATA_DIR)
 endif ()
 
 add_executable(HanviWasm bindings.cpp)
-target_link_libraries(HanviWasm PRIVATE CoreLogic hanvi_flags)
+target_link_libraries(HanviWasm PRIVATE CoreLogic HanviDriveCodec hanvi_flags)
 set_target_properties(HanviWasm PROPERTIES
         OUTPUT_NAME hanvi
         SUFFIX .js
@@ -27,5 +27,6 @@ target_link_options(HanviWasm PRIVATE
 add_custom_command(TARGET HanviWasm POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory "${_data_dir}/opencc"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${PROJECT_SOURCE_DIR}/dict.db" "${_data_dir}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${HANVI_ZSTD_LICENSE}" "${_data_dir}"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${OPENCC_DATA_FILES} "${_data_dir}/opencc"
         VERBATIM)

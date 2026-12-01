@@ -38,7 +38,15 @@ private:
     struct RemoteFile {
         QString id;
         QByteArray hash;
+        QByteArray sqlite_hash;
+
+        [[nodiscard]] const QByteArray &dictionary_hash() const { return sqlite_hash.isEmpty() ? hash : sqlite_hash; }
         bool operator==(const RemoteFile &) const = default;
+    };
+    struct UploadSnapshot {
+        QByteArray bytes;
+        QByteArray hash;
+        QByteArray sqlite_hash;
     };
     using RemoteHandler = std::function<void(const std::optional<RemoteFile> &)>;
     using ReplyHandler = std::function<void(QNetworkReply &)>;
@@ -48,11 +56,13 @@ private:
     void finish(const QString &message = {}, bool notify = false);
     void sync(Operation operation);
     void reconcile(Operation operation, const std::optional<RemoteFile> &remote);
+    static RemoteFile remote_file(const QJsonObject &file);
     void find_remote(RemoteHandler handler, const QString &page = {}, std::optional<RemoteFile> found = {});
     void request(QNetworkRequest request, const QByteArray &method, const QByteArray &body, ReplyHandler handler);
     void download(const RemoteFile &remote, std::function<void(const QByteArray &)> handler);
     void export_replaced_copy(Operation operation, const RemoteFile &remote, const QByteArray &local_hash);
     void publish(const QByteArray &local_hash, const std::optional<RemoteFile> &expected);
+    void upload_snapshot(const QByteArray &local_hash, const std::optional<RemoteFile> &expected, const UploadSnapshot &snapshot);
     void apply(const RemoteFile &remote, const QByteArray &local_hash, const QByteArray &bytes);
     bool remember(const RemoteFile &remote, const QByteArray &local_hash);
     [[nodiscard]] QString credential_key() const;

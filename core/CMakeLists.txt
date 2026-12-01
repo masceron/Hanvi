@@ -89,3 +89,27 @@ target_link_libraries(CoreLogic
         PRIVATE libopencc hanvi_flags
 )
 
+if (HANVI_BUILD_DESKTOP OR EMSCRIPTEN)
+    FetchContent_Declare(Zstd
+            GIT_REPOSITORY https://github.com/meta/zstd.git
+            GIT_TAG        v1.6.0
+            GIT_SHALLOW    TRUE
+            SOURCE_SUBDIR  build/cmake
+            EXCLUDE_FROM_ALL)
+
+    set(ZSTD_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
+    set(ZSTD_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(ZSTD_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+    set(ZSTD_BUILD_STATIC ON CACHE BOOL "" FORCE)
+    set(ZSTD_BUILD_DICTBUILDER OFF CACHE BOOL "" FORCE)
+    set(ZSTD_MULTITHREAD_SUPPORT OFF CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(Zstd)
+
+    configure_file("${zstd_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.zstd" COPYONLY)
+    set(HANVI_ZSTD_LICENSE "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.zstd" PARENT_SCOPE)
+
+    add_library(HanviDriveCodec STATIC drive_codec.cpp drive_codec.h)
+    target_include_directories(HanviDriveCodec PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+    target_link_libraries(HanviDriveCodec PRIVATE libzstd_static hanvi_flags)
+endif ()
+

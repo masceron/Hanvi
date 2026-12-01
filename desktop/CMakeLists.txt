@@ -64,6 +64,7 @@ set_target_properties(Hanvi PROPERTIES
 
 target_link_libraries(Hanvi PRIVATE
         CoreLogic
+        HanviDriveCodec
         Qt::Core
         Qt::Gui
         Qt::Widgets

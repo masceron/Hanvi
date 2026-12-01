@@ -5,6 +5,9 @@ set(APP_DATA
         "${PROJECT_SOURCE_DIR}/desktop/resources/NotoSansSC.ttf"
         "${PROJECT_SOURCE_DIR}/desktop/resources/NotoSans-Regular.ttf"
         "${PROJECT_SOURCE_DIR}/desktop/resources/NotoSans-Bold.ttf")
+if (HANVI_ZSTD_LICENSE)
+    list(APPEND APP_DATA "${HANVI_ZSTD_LICENSE}")
+endif ()
 set(_out "${CMAKE_BINARY_DIR}")
 set(_data_stamp "${CMAKE_CURRENT_BINARY_DIR}/HanviData.stamp")
 

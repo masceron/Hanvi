@@ -6,12 +6,26 @@
 #include "core/converter.h"
 #include "core/db.h"
 #include "core/dict.h"
+#include "core/drive_codec.h"
 #include "core/io.h"
 #include "core/unicode_utils.h"
 
 using emscripten::val;
 
 namespace {
+    val drive_codec(const val &bytes, std::string (*codec)(std::string_view)) {
+        const auto length = bytes["byteLength"].as<unsigned>();
+        const auto byte_array = val::global("Uint8Array");
+        if (length > hanvi::max_compressed_snapshot_size) return byte_array.new_(0);
+
+        std::string input(length, '\0');
+        val(emscripten::typed_memory_view(input.size(), reinterpret_cast<uint8_t *>(input.data())))
+            .call<void>("set", bytes);
+        const auto output = codec(input);
+        return byte_array.new_(val(emscripten::typed_memory_view(output.size(),
+                                                                  reinterpret_cast<const uint8_t *>(output.data()))));
+    }
+
     // Whether a space goes before each token when the paragraph is laid out in `role`,
     // following AlignedDocument::get_text_range.
     std::vector<bool> spaces_before(const Paragraph &paragraph, const LanguageRole role) {
@@ -365,6 +379,12 @@ EMSCRIPTEN_BINDINGS (hanvi) {
     emscripten::function("frequencySegmentationAvailable", &hanvi::frequency_segmentation_available);
     emscripten::function("closeDb", &hanvi::close_db);
     emscripten::function("saveDbCopy", &hanvi::save_db_copy);
+    emscripten::function("compressDriveSnapshot", +[](const val &bytes) {
+        return drive_codec(bytes, hanvi::compress_drive_snapshot);
+    });
+    emscripten::function("decompressDriveSnapshot", +[](const val &bytes) {
+        return drive_codec(bytes, hanvi::decompress_drive_snapshot);
+    });
     emscripten::function("exportDb", &hanvi::export_db);
     emscripten::function("dbChangeCount", &hanvi::db_change_count);
     emscripten::function("isDictionaryDb", &hanvi::is_dictionary_db);

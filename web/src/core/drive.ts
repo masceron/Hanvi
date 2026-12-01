@@ -3,7 +3,7 @@ import { sha256 } from './sha256'
 const scope = 'https://www.googleapis.com/auth/drive.appdata'
 const api = 'https://www.googleapis.com/drive/v3/files'
 const uploadApi = 'https://www.googleapis.com/upload/drive/v3/files'
-const fields = 'id,sha256Checksum'
+const fields = 'id,sha256Checksum,appProperties'
 const fileName = 'dict.db'
 
 export const defaultDriveClientId = (import.meta.env?.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() ?? ''
@@ -11,6 +11,7 @@ export const defaultDriveClientId = (import.meta.env?.VITE_GOOGLE_CLIENT_ID as s
 export interface DriveFile {
   id: string
   sha256Checksum: string
+  sqliteSha256?: string
 }
 
 export interface DriveBaseline {
@@ -89,15 +90,30 @@ export class DriveRequestError extends Error {
   }
 }
 
-function checkedFile(value: DriveFile): DriveFile {
+interface DriveMetadata {
+  id: string
+  sha256Checksum: string
+  appProperties?: { hanviZstdSha256?: string; hanviSqliteSha256?: string }
+}
+
+function checkedFile(value: DriveMetadata): DriveFile {
   if (!value?.id || !/^[0-9a-f]{64}$/i.test(value.sha256Checksum)) {
     throw new Error('Google Drive did not return the dictionary checksum. Check again.')
   }
-  return { id: value.id, sha256Checksum: value.sha256Checksum.toLowerCase() }
+  const sha256Checksum = value.sha256Checksum.toLowerCase()
+  const { hanviZstdSha256, hanviSqliteSha256 } = value.appProperties ?? {}
+  // An older client may replace the bytes with raw SQLite and leave the metadata behind.
+  const sqliteSha256 = hanviZstdSha256 === sha256Checksum && /^[0-9a-f]{64}$/.test(hanviSqliteSha256 ?? '')
+    ? hanviSqliteSha256 : undefined
+  return { id: value.id, sha256Checksum, sqliteSha256 }
 }
 
 export function sameDriveFile(a: DriveFile | null, b: DriveFile | null): boolean {
   return a?.id === b?.id && a?.sha256Checksum === b?.sha256Checksum
+}
+
+export function driveDictionaryHash(file?: DriveFile | null): string | undefined {
+  return file?.sqliteSha256 ?? file?.sha256Checksum
 }
 
 export class GoogleDrive {
@@ -127,7 +143,7 @@ export class GoogleDrive {
     let pageToken: string | undefined
     do {
       const response = await this.request(`${api}?${query}`)
-      const page = await response.json() as { files?: DriveFile[]; nextPageToken?: string }
+      const page = await response.json() as { files?: DriveMetadata[]; nextPageToken?: string }
       for (const file of page.files ?? []) {
         if (found) throw new Error('Multiple Hanvi dictionaries were found in Drive.')
         found = checkedFile(file)
@@ -147,7 +163,8 @@ export class GoogleDrive {
     return bytes
   }
 
-  async publish(bytes: Uint8Array<ArrayBuffer>, expected: DriveFile | null): Promise<DriveFile> {
+  async publish({ bytes, sqliteSha256 }: { bytes: Uint8Array<ArrayBuffer>; sqliteSha256?: string },
+                expected: DriveFile | null): Promise<DriveFile> {
     const hash = await sha256(bytes)
     if (!sameDriveFile(await this.find(), expected)) throw new Error('The Drive copy changed. Check again.')
     const query = new URLSearchParams({ uploadType: 'resumable', fields })
@@ -155,7 +172,10 @@ export class GoogleDrive {
       method: expected ? 'PATCH' : 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Upload-Content-Type': 'application/octet-stream',
         'X-Upload-Content-Length': String(bytes.byteLength) },
-      body: JSON.stringify(expected ? {} : { name: fileName, parents: ['appDataFolder'] }),
+      body: JSON.stringify({
+        ...(expected ? {} : { name: fileName, parents: ['appDataFolder'] }),
+        appProperties: sqliteSha256 ? { hanviZstdSha256: hash, hanviSqliteSha256: sqliteSha256 } : undefined,
+      }),
     })
     const session = start.headers.get('Location')
     const url = session && new URL(session)
@@ -163,8 +183,10 @@ export class GoogleDrive {
       throw new Error('Google Drive did not provide an upload URL.')
     }
     const response = await this.request(url.href, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes })
-    const file = checkedFile(await response.json() as DriveFile)
-    if (file.sha256Checksum !== hash) throw new Error('Could not verify the uploaded dictionary. Check Drive again.')
+    const file = checkedFile(await response.json() as DriveMetadata)
+    if (file.sha256Checksum !== hash || file.sqliteSha256 !== sqliteSha256) {
+      throw new Error('Could not verify the uploaded dictionary. Check Drive again.')
+    }
     return file
   }
 }
