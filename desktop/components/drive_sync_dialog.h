@@ -41,7 +41,6 @@ private:
         QByteArray sqlite_hash;
         qint64 size = 0;
 
-        [[nodiscard]] const QByteArray &dictionary_hash() const { return sqlite_hash.isEmpty() ? hash : sqlite_hash; }
         bool operator==(const RemoteFile &other) const {
             return id == other.id && hash == other.hash && sqlite_hash == other.sqlite_hash;
         }
@@ -62,7 +61,7 @@ private:
     void finish(const QString &message = {}, bool notify = false);
     void sync(Operation operation);
     void reconcile(Operation operation, const std::optional<RemoteFile> &remote);
-    static RemoteFile remote_file(const QJsonObject &file);
+    static std::optional<RemoteFile> remote_file(const QJsonObject &file);
     void find_remote(RemoteHandler handler, const QString &page = {}, std::optional<RemoteFile> found = {});
     QNetworkReply *request(QNetworkRequest request, const QByteArray &method, const QByteArray &body, ReplyHandler handler);
     void download(const RemoteFile &remote, std::function<void(const QByteArray &)> handler);

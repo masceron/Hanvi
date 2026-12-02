@@ -6,9 +6,9 @@ namespace hanvi {
     std::string compress_drive_snapshot(const std::string_view sqlite) {
         if (sqlite.empty() || sqlite.size() > max_compressed_snapshot_size) return {};
 
-        std::string compressed(sqlite.size(), '\0');
+        std::string compressed(ZSTD_compressBound(sqlite.size()), '\0');
         const auto size = ZSTD_compress(compressed.data(), compressed.size(), sqlite.data(), sqlite.size(), 9);
-        if (ZSTD_isError(size) || size >= sqlite.size()) return {};
+        if (ZSTD_isError(size) || size > max_compressed_snapshot_size) return {};
         compressed.resize(size);
         return compressed;
     }

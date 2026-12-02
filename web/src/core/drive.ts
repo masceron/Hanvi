@@ -14,12 +14,12 @@ export const defaultDriveClientId = (import.meta.env?.VITE_GOOGLE_CLIENT_ID as s
 export interface DriveFile {
   id: string
   sha256Checksum: string
-  sqliteSha256?: string
+  sqliteSha256: string
   size?: number
 }
 
 export interface DriveBaseline {
-  file: DriveFile
+  file: { id: string; sha256Checksum: string; sqliteSha256?: string }
   local: string
 }
 
@@ -106,20 +106,16 @@ function checkedFile(value: DriveMetadata): DriveFile {
     throw new Error('Google Drive did not return the dictionary checksum. Check again.')
   }
   const sha256Checksum = value.sha256Checksum.toLowerCase()
-  const { hanviZstdSha256, hanviSqliteSha256 } = value.appProperties ?? {}
-  // An older client may replace the bytes with raw SQLite and leave the metadata behind.
-  const sqliteSha256 = hanviZstdSha256 === sha256Checksum && /^[0-9a-f]{64}$/.test(hanviSqliteSha256 ?? '')
-    ? hanviSqliteSha256 : undefined
+  const { hanviZstdSha256, hanviSqliteSha256: sqliteSha256 } = value.appProperties ?? {}
+  if (hanviZstdSha256 !== sha256Checksum || !sqliteSha256 || !/^[0-9a-f]{64}$/.test(sqliteSha256)) {
+    throw new Error('The Drive dictionary is missing valid zstd checksums.')
+  }
   const size = Number(value.size)
   return { id: value.id, sha256Checksum, sqliteSha256, size: Number.isSafeInteger(size) && size > 0 ? size : undefined }
 }
 
 export function sameDriveFile(a: DriveFile | null, b: DriveFile | null): boolean {
-  return a?.id === b?.id && a?.sha256Checksum === b?.sha256Checksum
-}
-
-export function driveDictionaryHash(file?: DriveFile | null): string | undefined {
-  return file?.sqliteSha256 ?? file?.sha256Checksum
+  return a?.id === b?.id && a?.sha256Checksum === b?.sha256Checksum && a?.sqliteSha256 === b?.sqliteSha256
 }
 
 export class GoogleDrive {
@@ -207,7 +203,7 @@ export class GoogleDrive {
     })
   }
 
-  async publish({ bytes, sqliteSha256 }: { bytes: Uint8Array<ArrayBuffer>; sqliteSha256?: string },
+  async publish({ bytes, sqliteSha256 }: { bytes: Uint8Array<ArrayBuffer>; sqliteSha256: string },
                 expected: DriveFile | null, onProgress?: OnProgress): Promise<DriveFile> {
     const hash = await sha256(bytes)
     if (!sameDriveFile(await this.find(), expected)) throw new Error('The Drive copy changed. Check again.')
@@ -218,7 +214,7 @@ export class GoogleDrive {
         'X-Upload-Content-Length': String(bytes.byteLength) },
       body: JSON.stringify({
         ...(expected ? {} : { name: fileName, parents: ['appDataFolder'] }),
-        appProperties: sqliteSha256 ? { hanviZstdSha256: hash, hanviSqliteSha256: sqliteSha256 } : undefined,
+        appProperties: { hanviZstdSha256: hash, hanviSqliteSha256: sqliteSha256 },
       }),
     })
     const session = start.headers.get('Location')

@@ -33,7 +33,7 @@ Enable the Drive API in Google Cloud and add `https://www.googleapis.com/auth/dr
 
 Use **Publish to Drive** to create or update the private dictionary copy. Connected sessions check on focus and once a minute while active. If a replacement would overwrite edits, you can export the copy first.
 
-Hanvi compresses Drive uploads with zstd and reads existing SQLite copies. Update desktop and web before publishing a compressed copy.
+Hanvi stores one zstd-compressed dictionary on Drive. Local dictionaries and exports use SQLite.
 
 Desktop saves the Drive sign-in in the system keyring. Reconnect after restarting if the keyring is unavailable or you use the web app.
 

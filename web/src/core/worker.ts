@@ -168,10 +168,15 @@ function dictionaryHash(): Promise<string> {
   return sha256(hanvi.FS.readFile(DB_PATH))
 }
 
-async function unpackDriveSnapshot(bytes: Uint8Array<ArrayBuffer>, sqliteSha256?: string) {
+async function snapshotForDrive(expectedLocal: string): Promise<Uint8Array<ArrayBuffer>> {
+  if (await dictionaryHash() !== expectedLocal) throw new Error('The local dictionary changed. Check again.')
+  return snapshot()
+}
+
+async function unpackDriveSnapshot(bytes: Uint8Array<ArrayBuffer>, sqliteSha256: string) {
   await api.init()
-  const sqlite: Uint8Array<ArrayBuffer> = isSqlite(bytes) ? bytes : hanvi.decompressDriveSnapshot(bytes)
-  if (!isSqlite(sqlite) || (sqliteSha256 && await sha256(sqlite) !== sqliteSha256)) {
+  const sqlite: Uint8Array<ArrayBuffer> = hanvi.decompressDriveSnapshot(bytes)
+  if (!isSqlite(sqlite) || await sha256(sqlite) !== sqliteSha256) {
     throw new Error('Could not verify the Drive dictionary.')
   }
   return sqlite
@@ -279,19 +284,22 @@ const api = {
     })
   },
   driveFingerprint: () => withDriveDictionary(dictionaryHash),
-  driveSnapshot: (expectedLocal: string, compress = false) => withDriveDictionary(async () => {
-    if (await dictionaryHash() !== expectedLocal) throw new Error('The local dictionary changed. Check again.')
-    const sqlite = snapshot()
-    const compressed: Uint8Array<ArrayBuffer> | undefined = compress ? hanvi.compressDriveSnapshot(sqlite) : undefined
-    const bytes = compressed?.byteLength ? compressed : sqlite
-    const sqliteSha256 = bytes === sqlite ? undefined : await sha256(sqlite)
+  driveSnapshot: (expectedLocal: string) => withDriveDictionary(async () => {
+    const sqlite = await snapshotForDrive(expectedLocal)
+    const bytes: Uint8Array<ArrayBuffer> = hanvi.compressDriveSnapshot(sqlite)
+    if (!bytes.byteLength) throw new Error('Could not compress the local dictionary.')
+    const sqliteSha256 = await sha256(sqlite)
     return Comlink.transfer({ bytes, sqliteSha256 }, [bytes.buffer])
   }),
-  decodeDriveSnapshot: async (bytes: Uint8Array<ArrayBuffer>, sqliteSha256?: string) => {
+  exportDriveLocalCopy: (expectedLocal: string) => withDriveDictionary(async () => {
+    const bytes = await snapshotForDrive(expectedLocal)
+    return Comlink.transfer(bytes, [bytes.buffer])
+  }),
+  decodeDriveSnapshot: async (bytes: Uint8Array<ArrayBuffer>, sqliteSha256: string) => {
     const sqlite = await unpackDriveSnapshot(bytes, sqliteSha256)
     return Comlink.transfer(sqlite, [sqlite.buffer])
   },
-  applyDriveSnapshot: (bytes: Uint8Array<ArrayBuffer>, expectedLocal: string, sqliteSha256?: string) => withDriveDictionary(async () => {
+  applyDriveSnapshot: (bytes: Uint8Array<ArrayBuffer>, expectedLocal: string, sqliteSha256: string) => withDriveDictionary(async () => {
     if (await dictionaryHash() !== expectedLocal) throw new Error('The local dictionary changed. Check again.')
     const sqlite = await unpackDriveSnapshot(bytes, sqliteSha256)
     validateDictionary(sqlite)
