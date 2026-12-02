@@ -92,6 +92,7 @@ function findOpenccDir() {
     'cli',
     'core',
     'cmake',
+    'train',
   ])
 
   const matches = []
@@ -311,10 +312,13 @@ function main() {
   console.log(`[build-core] Using OpenCC data directory at: ${openccDir}`)
 
   const cacheFile = path.join(wasmBuildDir, 'CMakeCache.txt')
+  const wasmPgo = env.HANVI_WASM_PGO === '1' ? 'ON' : 'OFF'
   let needsConfigure = !fs.existsSync(cacheFile)
 
   if (!needsConfigure) {
     const cacheContent = fs.readFileSync(cacheFile, 'utf8')
+    const configuredPgo = cacheContent.match(/^HANVI_WASM_PGO:BOOL=(.*)$/m)?.[1].trim() ?? 'OFF'
+    needsConfigure = configuredPgo !== wasmPgo
     const match = cacheContent.match(/HANVI_OPENCC_DATA_DIR:PATH=(.*)/)
     if (!match || !match[1] || !fs.existsSync(match[1].trim())) {
       console.log('[build-core] Reconfiguring WebAssembly build because cached OpenCC directory is invalid or missing.')
@@ -331,6 +335,7 @@ function main() {
       '-B',
       wasmBuildDir,
       '-DCMAKE_BUILD_TYPE=Release',
+      `-DHANVI_WASM_PGO=${wasmPgo}`,
       `-DHANVI_OPENCC_DATA_DIR=${openccDir.replace(/\\/g, '/')}`,
     ]
 

@@ -22,15 +22,23 @@ endif ()
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ${HANVI_IPO})
 
 # ---- Profile-guided optimization ---------------------------------------------
+if (EMSCRIPTEN AND (HANVI_WASM_PGO OR HANVI_PGO_TRAINING))
+    find_program(LLVM_PROFDATA_EXECUTABLE llvm-profdata
+            PATHS "${EMSCRIPTEN_ROOT_PATH}/../bin" NO_DEFAULT_PATH REQUIRED)
+endif ()
 if (HANVI_PGO_TRAINING)
-    if (NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR MSVC OR EMSCRIPTEN)
+    if (NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR MSVC)
         message(FATAL_ERROR "HANVI_PGO_TRAINING needs Clang (not clang-cl).")
     endif ()
     find_program(LLVM_PROFDATA_EXECUTABLE llvm-profdata HINTS "${_compiler_dir}" REQUIRED)
     set(_pgo_flags "-fprofile-generate=${CMAKE_BINARY_DIR}/pgo/unused")
 elseif (HANVI_PGO AND CMAKE_BUILD_TYPE STREQUAL "Release"
-        AND CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT MSVC AND NOT EMSCRIPTEN AND NOT CMAKE_CROSSCOMPILING)
+        AND CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT MSVC
+        AND ((EMSCRIPTEN AND HANVI_WASM_PGO) OR (NOT EMSCRIPTEN AND NOT CMAKE_CROSSCOMPILING)))
     file(GLOB_RECURSE _training_texts CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/train/*.txt")
+    if (EMSCRIPTEN AND NOT _training_texts)
+        message(FATAL_ERROR "WASM PGO requires UTF-8 text files in train/.")
+    endif ()
     find_program(LLVM_PROFDATA_EXECUTABLE llvm-profdata HINTS "${_compiler_dir}")
     if (_training_texts AND LLVM_PROFDATA_EXECUTABLE)
         include(PgoTraining)

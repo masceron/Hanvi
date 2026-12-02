@@ -29,12 +29,24 @@ endif ()
 
 if (HANVI_PGO_TRAINING)
     set(_raw_profile "${CMAKE_BINARY_DIR}/pgo/bench.profraw")
+    set(_profile_env "LLVM_PROFILE_FILE=${_raw_profile}")
+    set(_training_args "${HANVI_PGO_TRAINING}")
+    if (EMSCRIPTEN)
+        set(_training_script "${CMAKE_CURRENT_SOURCE_DIR}/wasm_pgo.js")
+        target_link_options(HanviBench PRIVATE -sENVIRONMENT=node -sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1
+                -lnodefs.js "SHELL:--pre-js \"${_training_script}\"")
+        set_property(TARGET HanviBench APPEND PROPERTY LINK_DEPENDS "${_training_script}")
+        set(_raw_profile "${CMAKE_BINARY_DIR}/bench.profraw")
+        set(_profile_env "HANVI_PGO_CORPUS=${HANVI_PGO_TRAINING}")
+        set(_training_args --dict /dict.db --opencc /opencc/t2s.json /train)
+    endif ()
     add_custom_target(PgoProfile
             COMMAND ${CMAKE_COMMAND} -E rm -f "${_raw_profile}"
-            COMMAND ${CMAKE_COMMAND} -E env "LLVM_PROFILE_FILE=${_raw_profile}"
-                    "$<TARGET_FILE:HanviBench>" --rounds 1 "${HANVI_PGO_TRAINING}"
+            COMMAND ${CMAKE_COMMAND} -E env "${_profile_env}"
+                    ${CMAKE_CROSSCOMPILING_EMULATOR} "$<TARGET_FILE:HanviBench>" --rounds 1 ${_training_args}
             COMMAND "${LLVM_PROFDATA_EXECUTABLE}" merge -o "${CMAKE_BINARY_DIR}/hanvi.profdata" "${_raw_profile}"
             DEPENDS HanviBench
+            WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
             COMMENT "Training the PGO profile on ${HANVI_PGO_TRAINING}"
             VERBATIM)
 endif ()

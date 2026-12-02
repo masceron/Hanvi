@@ -5,7 +5,7 @@
 # after changing the code.
 set(_pgo_dir "${CMAKE_BINARY_DIR}/pgo")
 set(_pgo_inputs "${PROJECT_SOURCE_DIR}/dict.db" ${_training_texts})
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/dict.db")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_pgo_inputs})
 
 set(_signature "")
 foreach (_input IN LISTS _pgo_inputs)
@@ -30,6 +30,8 @@ if (NOT _trained_on STREQUAL _signature)
                     "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}"
                     "-DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
                     "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}"
+                    "-DCMAKE_CROSSCOMPILING_EMULATOR=${CMAKE_CROSSCOMPILING_EMULATOR}"
+                    "-DHANVI_OPENCC_DATA_DIR=${HANVI_OPENCC_DATA_DIR}"
                     "-DHANVI_IPO=${HANVI_IPO}"
                     "-DHANVI_PGO_TRAINING=${PROJECT_SOURCE_DIR}/train"
             OUTPUT_FILE "${_pgo_dir}/training.log"
@@ -57,3 +59,4 @@ if (NOT EXISTS "${_pgo_profile}")
     file(REMOVE ${_old_profiles})
     file(COPY_FILE "${_pgo_dir}/hanvi.profdata" "${_pgo_profile}")
 endif ()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_pgo_profile}")
