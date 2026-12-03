@@ -14,7 +14,7 @@
 NamesetsManager::NamesetsManager(QWidget *parent) : QDialog(parent), ui(new Ui::NamesetsManager) {
     ui->setupUi(this);
 
-    setWindowTitle("Namesets");
+    setWindowTitle(tr("Namesets"));
 
     ui->name_sets_list->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     ui->name_sets_list->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
@@ -79,7 +79,7 @@ QWidget *NamesetsManager::create_action_widget(int id, const QString &current_ti
     layout->setContentsMargins(2, 2, 2, 2);
     layout->setSpacing(5);
 
-    const auto entries_btn = new QPushButton("Entries");
+    const auto entries_btn = new QPushButton(tr("Entries"));
     entries_btn->setObjectName("entries_set");
     connect(entries_btn, &QPushButton::clicked, this, [this, id, current_title] {
         auto *editor = new entrieseditor(this);
@@ -89,27 +89,27 @@ QWidget *NamesetsManager::create_action_widget(int id, const QString &current_ti
         editor->exec();
     });
 
-    const auto edit = new QPushButton("Rename");
+    const auto edit = new QPushButton(tr("Rename"));
     edit->setObjectName("edit_set");
     connect(edit, &QPushButton::clicked, this, [this, id, current_title]() {
         bool ok;
-        const QString text = QInputDialog::getText(this, "Edit Nameset",
-                                                   "New title:", QLineEdit::Normal,
+        const QString text = QInputDialog::getText(this, tr("Edit Nameset"),
+                                                   tr("New title:"), QLineEdit::Normal,
                                                    current_title, &ok);
         if (ok && !text.isEmpty()) {
             if (!io_rename_name_set(id, q_to_u16(text))) {
-                QMessageBox::warning(this, "Error", "Could not rename nameset (Duplicate name?).");
+                QMessageBox::warning(this, tr("Error"), tr("Could not rename nameset (Duplicate name?)."));
             }
             load_data();
         }
     });
 
-    const auto delete_button = new QPushButton("Delete");
+    const auto delete_button = new QPushButton(tr("Delete"));
     delete_button->setObjectName("delete_set");
 
     connect(delete_button, &QPushButton::clicked, this, [this, id]() {
-        const auto reply = QMessageBox::question(this, "Confirm deletion",
-                                                 "Are you sure? This will delete all names inside this set.",
+        const auto reply = QMessageBox::question(this, tr("Confirm deletion"),
+                                                 tr("Are you sure? This will delete all names inside this set."),
                                                  QMessageBox::Yes | QMessageBox::No);
         if (reply == QMessageBox::Yes) {
             io_delete_name_set(id);
@@ -117,10 +117,10 @@ QWidget *NamesetsManager::create_action_widget(int id, const QString &current_ti
         }
     });
 
-    const auto dump_button = new QPushButton("Save");
+    const auto dump_button = new QPushButton(tr("Save"));
     dump_button->setObjectName("dump_set");
     connect(dump_button, &QPushButton::clicked, this, [this, id] {
-        const auto file_name = QFileDialog::getSaveFileName(this, "Save to...", "/", "Text files (*.txt)");
+        const auto file_name = QFileDialog::getSaveFileName(this, tr("Save to..."), "/", tr("Text files (*.txt)"));
         if (file_name.isEmpty()) return;
 
         QFile file(file_name);
@@ -151,28 +151,28 @@ QWidget *NamesetsManager::create_action_widget(int id, const QString &current_ti
 void NamesetsManager::add_new_name_set() {
     bool ok;
 
-    if (const QString text = QInputDialog::getText(this, "New Nameset", "Name:", QLineEdit::Normal, "", &ok); ok && !
+    if (const QString text = QInputDialog::getText(this, tr("New Nameset"), tr("Name:"), QLineEdit::Normal, "", &ok); ok && !
         text.isEmpty()) {
         if (io_create_name_set(q_to_u16(text))) {
             load_data();
         } else {
-            QMessageBox::warning(this, "Error", "Could not create nameset (Duplicate name?).");
+            QMessageBox::warning(this, tr("Error"), tr("Could not create nameset (Duplicate name?)."));
         }
     }
 }
 
 void NamesetsManager::import_set() {
     bool ok;
-    const QString text = QInputDialog::getText(this, "New Nameset", "Name:", QLineEdit::Normal, "", &ok);
+    const QString text = QInputDialog::getText(this, tr("New Nameset"), tr("Name:"), QLineEdit::Normal, "", &ok);
 
     if (!ok || text.isEmpty()) return;
 
-    const QString file_name = QFileDialog::getOpenFileName(this, "Import Nameset", "/", "Text files (*.txt)");
+    const QString file_name = QFileDialog::getOpenFileName(this, tr("Import Nameset"), "/", tr("Text files (*.txt)"));
     if (file_name.isEmpty()) return;
 
     QFile file(file_name);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        QMessageBox::warning(this, "Error", "Could not open the selected file.");
+        QMessageBox::warning(this, tr("Error"), tr("Could not open the selected file."));
         return;
     }
 
@@ -190,7 +190,7 @@ void NamesetsManager::import_set() {
         const int separator_index = static_cast<int>(line.indexOf('='));
 
         if (separator_index == -1) {
-            error_message = QString("Format error at line %1: Missing '=' separator.").arg(line_number);
+            error_message = tr("Format error at line %1: Missing '=' separator.").arg(line_number);
             break;
         }
 
@@ -198,7 +198,7 @@ void NamesetsManager::import_set() {
         const QString translated = line.mid(separator_index + 1);
 
         if (original.isEmpty() || translated.isEmpty()) {
-            error_message = QString("Format error at line %1: Original or translated text is empty.").arg(
+            error_message = tr("Format error at line %1: Original or translated text is empty.").arg(
                 line_number);
             break;
         }
@@ -210,13 +210,13 @@ void NamesetsManager::import_set() {
 
     if (error_message.isEmpty() && !io_import_name_set(q_to_u16(text), entries)) {
         error_message =
-                "Could not create nameset. The name might already exist, or the file contains duplicate entries.";
+                tr("Could not create nameset. The name might already exist, or the file contains duplicate entries.");
     }
 
     if (error_message.isEmpty()) {
         load_data();
-        QMessageBox::information(this, "Success", "Nameset imported successfully.");
+        QMessageBox::information(this, tr("Success"), tr("Nameset imported successfully."));
     } else {
-        QMessageBox::critical(this, "Import Failed", error_message + "\n\nNo changes were made to the database.");
+        QMessageBox::critical(this, tr("Import Failed"), tr("%1\n\nNo changes were made to the database.").arg(error_message));
     }
 }

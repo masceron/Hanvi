@@ -1,4 +1,4 @@
-find_package(Qt6 REQUIRED COMPONENTS Network NetworkAuth)
+find_package(Qt6 REQUIRED COMPONENTS Network NetworkAuth LinguistTools)
 
 include(FetchContent)
 FetchContent_Declare(QtKeychain # 0.18.0
@@ -87,6 +87,24 @@ add_executable(Hanvi WIN32
 target_include_directories(Hanvi PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
         "${CMAKE_CURRENT_SOURCE_DIR}/components"
+)
+
+qt_add_translations(Hanvi
+        TS_FILES translations/hanvi_vi.ts
+        NO_GENERATE_PLURALS_TS_FILE
+        RESOURCE_PREFIX "/i18n"
+        LUPDATE_OPTIONS -locations none
+)
+
+# The Qt distribution does not provide a Vietnamese Widgets catalog.
+qt_add_lrelease(
+        TS_FILES translations/qt_widgets_vi.ts
+        QM_FILES_OUTPUT_VARIABLE qt_widgets_qm
+)
+qt_add_resources(Hanvi "qt_widgets_translations"
+        PREFIX "/i18n"
+        BASE "${CMAKE_CURRENT_BINARY_DIR}"
+        FILES ${qt_widgets_qm}
 )
 
 set_target_properties(Hanvi PROPERTIES

@@ -18,8 +18,8 @@ namespace {
         if (!tab) return {};
         const size_t count = tab->current_page_chinese_char_count();
         return count == 1
-                   ? QStringLiteral(" (1 character)")
-                   : QStringLiteral(" (%1 characters)").arg(count);
+                   ? MainWindow::tr(" (1 character)")
+                   : MainWindow::tr(" (%1 characters)").arg(count);
     }
 }
 
@@ -100,7 +100,7 @@ void MainWindow::setup_reader_controls() {
     });
 
     connect(ui->add_tab_btn, &QPushButton::clicked, this, [this] {
-        create_new_tab("Untitled");
+        create_new_tab(tr("Untitled"));
     });
 
     connect(&watcher, &QFutureWatcher<PageConversion>::finished, this,
@@ -142,7 +142,7 @@ void MainWindow::setup_reader_controls() {
 
 void MainWindow::open_dropped_text(const QString &text) {
     if (auto *cur = current_tab(); cur && cur->input_text.isEmpty()) {
-        cur->title = QStringLiteral("Dropped");
+        cur->title = tr("Dropped");
         cur->file_name.clear();
         cur->is_saved_file = false;
         cur->current_page = 0;
@@ -154,7 +154,7 @@ void MainWindow::open_dropped_text(const QString &text) {
         setWindowTitle(cur->title + " - Hanvi");
         convert_and_display(false);
     } else {
-        create_new_tab(QStringLiteral("Dropped"), text, QString());
+        create_new_tab(tr("Dropped"), text, QString());
     }
 }
 
@@ -270,7 +270,7 @@ void MainWindow::switch_to_tab(const int index) {
     if (cur->current_doc) {
         session->set_document(cur->current_doc);
         restore_reading_scroll(*cur);
-        ui->statusbar->showMessage(QStringLiteral("Ready%1.").arg(chinese_char_count_suffix(cur)));
+        ui->statusbar->showMessage(tr("Ready%1.").arg(chinese_char_count_suffix(cur)));
     } else if (!cur->input_text.isEmpty()) {
         session->set_document(nullptr);
         if (converting_tab_index != index) convert_and_display(false, cur->saved_scroll);
@@ -279,7 +279,7 @@ void MainWindow::switch_to_tab(const int index) {
         ui->cn_input->set_scroll_value(0);
         ui->sv_output->set_scroll_value(0);
         ui->vn_output->set_scroll_value(0);
-        ui->statusbar->showMessage("Ready.");
+        ui->statusbar->showMessage(tr("Ready."));
     }
 }
 
@@ -299,7 +299,7 @@ void MainWindow::load_data() {
     }
 
     if (!found) {
-        ui->current_name_set->setText("None");
+        ui->current_name_set->setText(tr("None"));
         if (active_set_id != -1) {
             load_name_set(-1);
             if (cur) const_cast<NovelTab *>(cur)->name_set_id = -1;
@@ -313,8 +313,8 @@ void MainWindow::update_segmentation_controls() const {
     ui->seg_freq_btn->setEnabled(available);
     ui->seg_freq_btn->setToolTip(
         available
-            ? QStringLiteral("Segment by word frequency: picks the likeliest word split across each line")
-            : QStringLiteral("Unavailable: this dictionary has no segment weights."));
+            ? tr("Segment by word frequency: picks the likeliest word split across each line")
+            : tr("Unavailable: this dictionary has no segment weights."));
     const bool freq_active = available && hanvi::segmentation == Segmentation::Frequency;
     (freq_active ? ui->seg_freq_btn : ui->seg_greedy_btn)->setChecked(true);
 }
@@ -413,7 +413,7 @@ void MainWindow::convert_and_display(const bool scroll_back, const SavedScroll i
     }
     if (!cur->input_text.isEmpty() && cur->current_page < cur->pages.size() &&
         !cur->pages[cur->current_page].isEmpty()) {
-        ui->statusbar->showMessage("Converting...");
+        ui->statusbar->showMessage(tr("Converting..."));
         conversion_in_progress = true;
         converting_tab_index = active_tab_index;
         // Pages are views into input_text, which the overrides' offsets refer to.
@@ -457,7 +457,7 @@ void MainWindow::update_display() {
         if (converting_tab_index == active_tab_index) {
             update_pagination_controls();
             ui->progress_bar->setValue(100);
-            QString message = QStringLiteral("Conversion completed%1.").arg(chinese_char_count_suffix(cur));
+            QString message = tr("Conversion completed%1.").arg(chinese_char_count_suffix(cur));
             size_t newly_stale = 0;
             for (const auto &stale: result.stale_fixes) {
                 if (cur->reported_stale_offsets.contains(stale.offset)) continue;
@@ -470,11 +470,11 @@ void MainWindow::update_display() {
             }
             if (newly_stale > 0) {
                 message += newly_stale == 1
-                    ? QStringLiteral(" One saved occurrence fix did not match this page.")
-                    : QStringLiteral(" %1 saved occurrence fixes did not match this page.").arg(newly_stale);
+                    ? tr(" One saved occurrence fix did not match this page.")
+                    : tr(" %1 saved occurrence fixes did not match this page.").arg(newly_stale);
             }
             if (std::exchange(cur->skipped_saved_fixes, false))
-                message += QStringLiteral(" The source text changed. Saved occurrence fixes were kept for the matching version.");
+                message += tr(" The source text changed. Saved occurrence fixes were kept for the matching version.");
             ui->statusbar->showMessage(message);
 
             session->set_document(doc);

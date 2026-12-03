@@ -27,7 +27,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     setup_nameset_controls();
     setup_hamburger_menu();
     setup_reader_shortcuts();
-    create_new_tab("Untitled");
+    create_new_tab(tr("Untitled"));
 }
 
 void MainWindow::setup_reader_panes() {

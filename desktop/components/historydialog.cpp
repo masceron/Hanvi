@@ -22,33 +22,33 @@ namespace {
     QString where(const HistoryAction &action) {
         switch (action.kind) {
             case HistoryKind::Phrase:
-                return QStringLiteral("Phrase");
+                return HistoryDialog::tr("Phrase");
             case HistoryKind::Variant:
-                return QStringLiteral("Variant");
+                return HistoryDialog::tr("Variant");
             case HistoryKind::SvReading:
-                return QStringLiteral("Sino-Vietnamese");
+                return HistoryDialog::tr("Sino-Vietnamese");
             case HistoryKind::Name:
                 break;
         }
-        if (action.set_id == -1) return QStringLiteral("Name");
+        if (action.set_id == -1) return HistoryDialog::tr("Name");
         for (const auto &[index, title]: name_sets) {
-            if (index == action.set_id) return QStringLiteral("Nameset “%1”").arg(to_qstring(title));
+            if (index == action.set_id) return HistoryDialog::tr("Nameset “%1”").arg(to_qstring(title));
         }
-        return QStringLiteral("Deleted nameset");
+        return HistoryDialog::tr("Deleted nameset");
     }
 
     QString describe(const HistoryAction &action) {
         switch (action.change) {
             case HistoryChange::Add:
-                return QStringLiteral("Added: %1").arg(shown(action.after));
+                return HistoryDialog::tr("Added: %1").arg(shown(action.after));
             case HistoryChange::Delete:
-                return QStringLiteral("Deleted: %1").arg(shown(action.before));
+                return HistoryDialog::tr("Deleted: %1").arg(shown(action.before));
             case HistoryChange::Reorder:
-                return QStringLiteral("Reordered: %1").arg(shown(action.after));
+                return HistoryDialog::tr("Reordered: %1").arg(shown(action.after));
             case HistoryChange::AddMeaning:
-                return QStringLiteral("Added meaning: %1").arg(to_qstring(action.meaning));
+                return HistoryDialog::tr("Added meaning: %1").arg(to_qstring(action.meaning));
             case HistoryChange::RemoveMeaning:
-                return QStringLiteral("Removed meaning: %1").arg(to_qstring(action.meaning));
+                return HistoryDialog::tr("Removed meaning: %1").arg(to_qstring(action.meaning));
             case HistoryChange::Edit:
                 break;
         }
@@ -60,15 +60,15 @@ namespace {
             case UndoState::Undoable:
                 return {};
             case UndoState::Undone:
-                return QStringLiteral("Undone");
+                return HistoryDialog::tr("Undone");
             case UndoState::ChangedLater:
-                return QStringLiteral("Changed again by #%1").arg(action.changed_by);
+                return HistoryDialog::tr("Changed again by #%1").arg(action.changed_by);
             case UndoState::ChangedOutside:
-                return QStringLiteral("Changed outside Hanvi");
+                return HistoryDialog::tr("Changed outside Hanvi");
             case UndoState::NameSetDeleted:
-                return QStringLiteral("Nameset deleted");
+                return HistoryDialog::tr("Nameset deleted");
             case UndoState::WriteFailed:
-                return QStringLiteral("Could not write to the dictionary");
+                return HistoryDialog::tr("Could not write to the dictionary");
         }
         return {};
     }
@@ -82,14 +82,14 @@ namespace {
 } // namespace
 
 HistoryDialog::HistoryDialog(QWidget *parent) : QDialog(parent) {
-    setWindowTitle(QStringLiteral("Recent Changes"));
+    setWindowTitle(tr("Recent Changes"));
     resize(820, 520);
 
     table_ = new QTableWidget(0, 5, this);
     table_->setObjectName(QStringLiteral("history_table"));
     table_->setHorizontalHeaderLabels({
-        QStringLiteral("#"), QStringLiteral("When"), QStringLiteral("Entry"), QStringLiteral("Change"),
-        QStringLiteral("Status")
+        QStringLiteral("#"), tr("When"), tr("Entry"), tr("Change"),
+        tr("Status")
     });
     table_->verticalHeader()->hide();
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -103,11 +103,11 @@ HistoryDialog::HistoryDialog(QWidget *parent) : QDialog(parent) {
 
     status_ = new QLabel(this);
     status_->setObjectName(QStringLiteral("history_status"));
-    clear_button_ = new QPushButton(QStringLiteral("Clear History"), this);
+    clear_button_ = new QPushButton(tr("Clear History"), this);
     clear_button_->setObjectName(QStringLiteral("clear_history_button"));
-    undo_button_ = new QPushButton(QStringLiteral("Undo"), this);
+    undo_button_ = new QPushButton(tr("Undo"), this);
     undo_button_->setObjectName(QStringLiteral("undo_button"));
-    auto *close_button = new QPushButton(QStringLiteral("Close"), this);
+    auto *close_button = new QPushButton(tr("Close"), this);
     close_button->setObjectName(QStringLiteral("close_button"));
 
     auto *buttons = new QHBoxLayout;
@@ -149,8 +149,8 @@ void HistoryDialog::reload(const int select_id) {
     }
     if (select_row != -1) table_->selectRow(select_row);
     status_->setText(actions_.empty()
-                         ? QStringLiteral("No changes yet.")
-                         : QStringLiteral("The last %1 changes are kept.").arg(hanvi::HISTORY_LIMIT));
+                         ? tr("No changes yet.")
+                         : tr("The last %1 changes are kept.").arg(hanvi::HISTORY_LIMIT));
     clear_button_->setEnabled(!actions_.empty());
     update_undo_button();
 }
@@ -182,9 +182,9 @@ void HistoryDialog::undo_selected() {
 }
 
 void HistoryDialog::clear_history() {
-    if (QMessageBox::question(this, QStringLiteral("Clear History"),
-                              QStringLiteral("Forget every recorded change? The dictionary stays as it is, but none "
-                                             "of these changes can be undone afterwards."),
+    if (QMessageBox::question(this, tr("Clear History"),
+                              tr("Forget every recorded change? The dictionary stays as it is, but none "
+                                 "of these changes can be undone afterwards."),
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
         return;
     }

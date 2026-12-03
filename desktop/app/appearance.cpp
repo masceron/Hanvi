@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QPixmap>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <algorithm>
 #include <array>
@@ -113,6 +114,8 @@ AppearanceSettings load_appearance() {
     const QJsonObject obj = doc.object();
     settings.theme = theme_from_string(obj.value(QStringLiteral("theme")).toString());
     settings.font = font_from_string(obj.value(QStringLiteral("font")).toString());
+    if (obj.value(QStringLiteral("language")).toString() == QLatin1String("vi"))
+        settings.language = InterfaceLanguage::Vietnamese;
     if (obj.contains(QStringLiteral("fontSize"))) {
         settings.font_size = std::clamp(obj.value(QStringLiteral("fontSize")).toInt(settings.font_size),
                                         AppearanceSettings::kMinFontSize,
@@ -127,19 +130,22 @@ AppearanceSettings load_appearance() {
     return settings;
 }
 
-void save_appearance(const AppearanceSettings &settings) {
+bool save_appearance(const AppearanceSettings &settings) {
     const QString path = appearance_file_path();
-    QDir().mkpath(QFileInfo(path).absolutePath());
+    if (!QDir().mkpath(QFileInfo(path).absolutePath())) return false;
 
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return;
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) return false;
 
     QJsonObject obj;
     obj.insert(QStringLiteral("theme"), theme_to_string(settings.theme));
     obj.insert(QStringLiteral("font"), font_to_string(settings.font));
     obj.insert(QStringLiteral("fontSize"), settings.font_size);
     obj.insert(QStringLiteral("lineHeightPercent"), settings.line_height_percent);
-    file.write(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+    obj.insert(QStringLiteral("language"), settings.language == InterfaceLanguage::Vietnamese
+                                               ? QStringLiteral("vi") : QStringLiteral("en"));
+    const auto data = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+    return file.write(data) == data.size() && file.commit();
 }
 
 ThemeColors theme_colors_for(const ThemeId theme) {

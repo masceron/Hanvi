@@ -25,7 +25,7 @@ public:
 
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
         QString text = index.data().toString();
-        if (text.isEmpty()) text = "New Meaning";
+        if (text.isEmpty()) text = tr("New Meaning");
         const int width = option.fontMetrics.horizontalAdvance(text) + 50;
         return {width, 36};
     }

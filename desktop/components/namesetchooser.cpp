@@ -6,7 +6,7 @@
 
 namesetchooser::namesetchooser(QWidget *parent) : QDialog(parent), ui(new Ui::namesetchooser) {
     ui->setupUi(this);
-    setWindowTitle("Choose Nameset");
+    setWindowTitle(tr("Choose Nameset"));
     resize(500, 500);
 
     ui->name_set_list->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
@@ -68,7 +68,7 @@ void namesetchooser::load_data(const QString &filter) {
         layout->setContentsMargins(2, 2, 2, 2);
         layout->setSpacing(5);
 
-        const auto choose_button = new QPushButton("Choose");
+        const auto choose_button = new QPushButton(tr("Choose"));
         choose_button->setObjectName("choose_set");
         connect(choose_button, &QPushButton::clicked, this, [this, index] {
             chosen_id = index;

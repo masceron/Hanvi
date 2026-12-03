@@ -47,7 +47,7 @@ AppearanceDialog::AppearanceDialog(const AppearanceSettings &initial, QWidget *p
     });
 
     connect(ui->reset_btn, &QPushButton::clicked, this, [this] {
-        current_ = AppearanceSettings{};
+        current_ = AppearanceSettings{.language = current_.language};
         update_controls();
         apply_change();
     });
@@ -77,12 +77,12 @@ void AppearanceDialog::update_controls() {
     ui->line_height_slider->blockSignals(false);
     ui->line_height_value->setText(QStringLiteral("%1%").arg(current_.line_height_percent));
 
-    ui->reset_btn->setEnabled(current_ != AppearanceSettings{});
+    ui->reset_btn->setEnabled(current_ != AppearanceSettings{.language = current_.language});
 }
 
 void AppearanceDialog::apply_change() {
     ui->font_size_value->setText(QStringLiteral("%1 px").arg(current_.font_size));
     ui->line_height_value->setText(QStringLiteral("%1%").arg(current_.line_height_percent));
-    ui->reset_btn->setEnabled(current_ != AppearanceSettings{});
+    ui->reset_btn->setEnabled(current_ != AppearanceSettings{.language = current_.language});
     emit settings_changed(current_);
 }

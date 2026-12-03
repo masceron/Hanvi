@@ -641,6 +641,7 @@
     <addaction name="edit_global_names"/>
     <addaction name="show_history"/>
     <addaction name="show_appearance"/>
+    <addaction name="switch_language"/>
     <addaction name="reconvert"/>
     <addaction name="reload_dictionary"/>
     <addaction name="drive_sync"/>
@@ -720,6 +721,7 @@
     <string>Appearance...</string>
    </property>
   </action>
+  <action name="switch_language"/>
   <action name="reconvert">
    <property name="text">
     <string>Re-convert</string>

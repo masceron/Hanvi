@@ -23,7 +23,7 @@ public:
         movie->setScaledSize(QSize(400, 225));
         movie->start();
 
-        const auto textLabel = new QLabel("Loading...", this);
+        const auto textLabel = new QLabel(tr("Loading..."), this);
         textLabel->setStyleSheet("color: white; font-weight: bold; font-size: 14px;");
 
         layout->addWidget(loadingLabel, 0, Qt::AlignCenter);

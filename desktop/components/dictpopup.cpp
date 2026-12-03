@@ -14,7 +14,7 @@ DictPopup::DictPopup(QWidget *parent) : QDialog(parent), ui(new Ui::DictPopup) {
     ui->setupUi(this);
 
     setWindowFlags(Qt::Dialog | Qt::WindowTitleHint | Qt::CustomizeWindowHint);
-    setWindowTitle("Change name/phrase");
+    setWindowTitle(tr("Change name/phrase"));
 
     connect(ui->close_popup, &QPushButton::clicked, this, &DictPopup::reject);
     connect(ui->edit_sv_reading, &QPushButton::clicked, this, &DictPopup::edit_sv_reading);
@@ -175,10 +175,10 @@ void DictPopup::update_only_here() const {
 
     ui->only_here->setToolTip(
         !ui->only_here->isEnabled()
-            ? "Open this on a single word to change only that occurrence"
+            ? tr("Open this on a single word to change only that occurrence")
             : picked
-                  ? QString("Picked here: %1").arg(*picked)
-                  : "Name and phrase edits pick this occurrence's translation");
+                  ? tr("Picked here: %1").arg(*picked)
+                  : tr("Name and phrase edits pick this occurrence's translation"));
 
     ui->use_current_nameset->setEnabled(!on && current_name_set_id != -1);
     ui->list_phrases->setDragEnabled(!on && !phrase_chip_delegate->editing());
@@ -188,9 +188,9 @@ void DictPopup::update_only_here() const {
 
     // Removing the pick is all the delete buttons do here. "Reset" fits the button's share of the row,
     // so the row keeps its layout as the box is ticked.
-    const QString remove_pick = "Remove the pick: this occurrence follows the dictionary again";
-    ui->delete_name->setText(on ? "Reset" : "Delete");
-    ui->delete_node_phrase->setText(on ? "Reset" : "Delete");
+    const QString remove_pick = tr("Remove the pick: this occurrence follows the dictionary again");
+    ui->delete_name->setText(on ? tr("Reset") : tr("Delete"));
+    ui->delete_node_phrase->setText(on ? tr("Reset") : tr("Delete"));
     ui->delete_name->setEnabled(!on || picked.has_value());
     ui->delete_name->setToolTip(on ? remove_pick : QString());
     ui->delete_node_phrase->setEnabled(!on || picked.has_value());

@@ -71,8 +71,8 @@ QVariant EntriesModel::data(const QModelIndex &index, const int role) const {
 
 QVariant EntriesModel::headerData(const int section, const Qt::Orientation orientation, const int role) const {
     if (orientation == Qt::Horizontal && role == Qt::DisplayRole) {
-        if (section == 0) return QStringLiteral("Original (Chinese)");
-        if (section == 1) return QStringLiteral("Translation (Vietnamese)");
+        if (section == 0) return entrieseditor::tr("Original (Chinese)");
+        if (section == 1) return entrieseditor::tr("Translation (Vietnamese)");
     }
     return {};
 }
@@ -199,8 +199,8 @@ void entrieseditor::set_nameset(const int set_id, const QString &title) {
     set_id_ = set_id;
     set_title_ = title;
     cached_total_count_ = -1;
-    setWindowTitle(QStringLiteral("Nameset: %1").arg(title));
-    ui->add_translation->setPlaceholderText(QStringLiteral("Translation (Vietnamese)..."));
+    setWindowTitle(tr("Nameset: %1").arg(title));
+    ui->add_translation->setPlaceholderText(tr("Translation (Vietnamese)..."));
     reload_data();
 }
 
@@ -209,8 +209,8 @@ void entrieseditor::set_phrases() {
     set_id_ = -1;
     set_title_.clear();
     cached_total_count_ = -1;
-    setWindowTitle(QStringLiteral("Dictionary: Phrases"));
-    ui->add_translation->setPlaceholderText(QStringLiteral("Translation (use / for multiple meanings)..."));
+    setWindowTitle(tr("Dictionary: Phrases"));
+    ui->add_translation->setPlaceholderText(tr("Translation (use / for multiple meanings)..."));
     reload_data();
 }
 
@@ -219,8 +219,8 @@ void entrieseditor::set_global_names() {
     set_id_ = -1;
     set_title_.clear();
     cached_total_count_ = -1;
-    setWindowTitle(QStringLiteral("Dictionary: Global Names"));
-    ui->add_translation->setPlaceholderText(QStringLiteral("Translation (Vietnamese)..."));
+    setWindowTitle(tr("Dictionary: Global Names"));
+    ui->add_translation->setPlaceholderText(tr("Translation (Vietnamese)..."));
     reload_data();
 }
 
@@ -240,7 +240,7 @@ void entrieseditor::update_match_count_label() const {
     const int count = model_->rowCount();
 
     if (count == 0) {
-        ui->match_count->setText(QStringLiteral("0 entries"));
+        ui->match_count->setText(tr("0 entries"));
         return;
     }
 
@@ -250,20 +250,20 @@ void entrieseditor::update_match_count_label() const {
     if (filter.isEmpty()) {
         const int total = (cached_total_count_ >= 0) ? cached_total_count_ : end_idx;
         if (total > count) {
-            ui->match_count->setText(QStringLiteral("Entries %1 – %2 of %3")
+            ui->match_count->setText(tr("Entries %1 – %2 of %3")
                 .arg(start_idx).arg(end_idx).arg(total));
         } else {
-            ui->match_count->setText(QStringLiteral("%1 entries").arg(total));
+            ui->match_count->setText(tr("%1 entries").arg(total));
         }
     } else {
         if (has_more_below_) {
-            ui->match_count->setText(QStringLiteral("Matches %1 – %2 (scroll for more)")
+            ui->match_count->setText(tr("Matches %1 – %2 (scroll for more)")
                 .arg(start_idx).arg(end_idx));
         } else if (window_offset_ > 0) {
-            ui->match_count->setText(QStringLiteral("Matches %1 – %2")
+            ui->match_count->setText(tr("Matches %1 – %2")
                 .arg(start_idx).arg(end_idx));
         } else {
-            ui->match_count->setText(QStringLiteral("%1 matches").arg(count));
+            ui->match_count->setText(tr("%1 matches").arg(count));
         }
     }
 }
@@ -530,8 +530,8 @@ void entrieseditor::edit_entry() {
         }
     } else {
         bool ok = false;
-        const QString new_trans = QInputDialog::getText(this, QStringLiteral("Edit Translation"),
-                                                        QStringLiteral("Translation for '%1':").arg(original_key),
+        const QString new_trans = QInputDialog::getText(this, tr("Edit Translation"),
+                                                        tr("Translation for '%1':").arg(original_key),
                                                         QLineEdit::Normal, old_trans, &ok);
 
         if (ok && !new_trans.isEmpty() && new_trans != old_trans) {

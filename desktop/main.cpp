@@ -1,4 +1,5 @@
 #include "app/app.h"
+#include "app/appearance.h"
 #include "app/update_install.h"
 #include "components/loader.h"
 #include "components/mainwindow.h"
@@ -7,14 +8,34 @@
 
 #include <QFile>
 #include <QMessageBox>
+#include <QTranslator>
 #include <string_view>
+
+namespace {
+    class InterfaceTranslations {
+    public:
+        InterfaceTranslations() {
+            if (load_appearance().language != InterfaceLanguage::Vietnamese) return;
+            if (widgets.load(QStringLiteral(":/i18n/qt_widgets_vi.qm")))
+                QCoreApplication::installTranslator(&widgets);
+            if (hanvi.load(QStringLiteral(":/i18n/hanvi_vi.qm")))
+                QCoreApplication::installTranslator(&hanvi);
+        }
+
+    private:
+        QTranslator widgets;
+        QTranslator hanvi;
+    };
+}
 
 int main(int argc, char *argv[]) {
     if (argc > 1 && std::string_view(argv[1]) == "--apply-update") {
         QCoreApplication app(argc, argv);
+        InterfaceTranslations translations;
         return apply_staged_update();
     }
     QApplication a(argc, argv);
+    InterfaceTranslations translations;
     init_style(a);
 
     if (const QString opencc = QCoreApplication::applicationDirPath() + "/opencc/t2s.json"; QFile::exists(opencc)) {

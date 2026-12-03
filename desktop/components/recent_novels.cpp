@@ -41,10 +41,10 @@ void MainWindow::setup_recent_novels_menu() {
         for (const auto &novel: load_recent_novels()) paths.append(QDir::toNativeSeparators(novel.path));
         if (paths.isEmpty()) return;
         bool accepted = false;
-        const auto selected = QInputDialog::getItem(this, "Remove from Recent Novels",
-                                                   "Novel to remove from the list", paths, 0, false, &accepted);
+        const auto selected = QInputDialog::getItem(this, tr("Remove from Recent Novels"),
+                                                   tr("Novel to remove from the list"), paths, 0, false, &accepted);
         if (accepted && !remove_recent_novel(QDir::fromNativeSeparators(selected)))
-            ui->statusbar->showMessage("Could not update Recent Novels.", 5000);
+            ui->statusbar->showMessage(tr("Could not update Recent Novels."), 5000);
     });
 }
 
@@ -53,7 +53,7 @@ void MainWindow::rebuild_recent_novels() {
     auto *menu = ui->recent_novels_menu;
     menu->clear();
     if (novels.isEmpty()) {
-        menu->addAction("No recent novels")->setEnabled(false);
+        menu->addAction(tr("No recent novels"))->setEnabled(false);
         return;
     }
     for (const auto &novel: novels) {
@@ -78,19 +78,19 @@ void MainWindow::open_recent_novel(const QString &path) {
         return;
     }
 
-    QMessageBox prompt(QMessageBox::Warning, "Missing Novel", "This file no longer exists at its saved location.",
+    QMessageBox prompt(QMessageBox::Warning, tr("Missing Novel"), tr("This file no longer exists at its saved location."),
                        QMessageBox::Cancel, this);
     prompt.setTextFormat(Qt::PlainText);
     prompt.setInformativeText(QDir::toNativeSeparators(path));
-    auto *locate = prompt.addButton("Locate File...", QMessageBox::ActionRole);
-    auto *remove = prompt.addButton("Remove from Recents", QMessageBox::DestructiveRole);
+    auto *locate = prompt.addButton(tr("Locate File..."), QMessageBox::ActionRole);
+    auto *remove = prompt.addButton(tr("Remove from Recents"), QMessageBox::DestructiveRole);
     prompt.setDefaultButton(locate);
     prompt.exec();
     if (prompt.clickedButton() == remove) {
-        if (!remove_recent_novel(path)) ui->statusbar->showMessage("Could not update Recent Novels.", 5000);
+        if (!remove_recent_novel(path)) ui->statusbar->showMessage(tr("Could not update Recent Novels."), 5000);
     } else if (prompt.clickedButton() == locate) {
-        const auto replacement = QFileDialog::getOpenFileName(this, "Locate Novel", QFileInfo(path).absolutePath(),
-                                                              "Text files (*.txt);;All files (*)");
+        const auto replacement = QFileDialog::getOpenFileName(this, tr("Locate Novel"), QFileInfo(path).absolutePath(),
+                                                              tr("Text files (*.txt);;All files (*)"));
         if (!replacement.isEmpty()) open_file_path(replacement, path);
     }
 }
@@ -104,7 +104,7 @@ bool MainWindow::open_file_path(const QString &name, const QString &previous_pat
     if (existing_index == -1 || relocating) {
         const auto input = load_from_file(path);
         if (!input) {
-            QMessageBox::warning(this, "Cannot Open Novel", "Could not read the file as a non-empty text novel.");
+            QMessageBox::warning(this, tr("Cannot Open Novel"), tr("Could not read the file as a non-empty text novel."));
             return false;
         }
         const auto *current = current_tab();
@@ -114,8 +114,8 @@ bool MainWindow::open_file_path(const QString &name, const QString &previous_pat
             return same_novel_path(novel.path, relocating ? previous_path : path);
         });
         if (relocating && (saved == history.end() || saved->text_signature.isEmpty())) {
-            QMessageBox::warning(this, "Cannot Verify Novel",
-                "This recent entry has no saved text fingerprint. You can open the file separately.");
+            QMessageBox::warning(this, tr("Cannot Verify Novel"),
+                tr("This recent entry has no saved text fingerprint. You can open the file separately."));
             return false;
         }
 
@@ -130,18 +130,18 @@ bool MainWindow::open_file_path(const QString &name, const QString &previous_pat
         }
         tab->set_text(*input);
         if (tab->input_text.isEmpty()) {
-            QMessageBox::warning(this, "Cannot Open Novel", "The file contains no text to convert.");
+            QMessageBox::warning(this, tr("Cannot Open Novel"), tr("The file contains no text to convert."));
             return false;
         }
         tab->text_signature = text_signature(tab->input_text);
         if (relocating && tab->text_signature != saved->text_signature) {
-            QMessageBox::warning(this, "Different Novel",
-                "The selected file contains different text. The original recent entry was kept.");
+            QMessageBox::warning(this, tr("Different Novel"),
+                tr("The selected file contains different text. The original recent entry was kept."));
             return false;
         }
         if (existing_index >= 0 && tabs[existing_index]->text_signature != tab->text_signature) {
-            QMessageBox::warning(this, "File Has Changed",
-                "The selected file is already open with different text. Close its tab and try again.");
+            QMessageBox::warning(this, tr("File Has Changed"),
+                tr("The selected file is already open with different text. Close its tab and try again."));
             return false;
         }
         if (existing_index == -1) {
@@ -181,7 +181,7 @@ bool MainWindow::open_file_path(const QString &name, const QString &previous_pat
         }
     }
     if (!remember_recent_novel(reading_state(*current_tab()), previous_path))
-        ui->statusbar->showMessage("Could not update Recent Novels.", 5000);
+        ui->statusbar->showMessage(tr("Could not update Recent Novels."), 5000);
     return true;
 }
 
@@ -204,7 +204,7 @@ void MainWindow::save_current_tab_state() {
         };
     }
     if (!tab->source_path.isEmpty() && !update_recent_novel(reading_state(*tab)))
-        ui->statusbar->showMessage("Could not save reading progress.", 5000);
+        ui->statusbar->showMessage(tr("Could not save reading progress."), 5000);
 }
 
 void MainWindow::closeEvent(QCloseEvent *event) {

@@ -19,10 +19,12 @@
 
 #include <QDesktopServices>
 #include <QDir>
+#include <QEventLoopLocker>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMenu>
 #include <QMessageBox>
+#include <QProcess>
 #include <QUrl>
 #include <QtConcurrentRun>
 #include <algorithm>
@@ -69,11 +71,11 @@ void MainWindow::setup_file_actions() {
         if (const auto input = load_from_clipboard(); input.has_value()) {
             auto *cur = current_tab();
             if (!cur) {
-                create_new_tab("Clipboard", input.value(), "");
+                create_new_tab(tr("Clipboard"), input.value(), "");
                 return;
             }
             save_current_tab_state();
-            cur->title = "Clipboard";
+            cur->title = tr("Clipboard");
             cur->file_name.clear();
             cur->source_path.clear();
             cur->is_saved_file = false;
@@ -87,14 +89,14 @@ void MainWindow::setup_file_actions() {
             convert_and_display(false);
         } else {
             QMessageBox msgBox;
-            msgBox.setText("Cannot read text from clipboard.");
+            msgBox.setText(tr("Cannot read text from clipboard."));
             msgBox.exec();
         }
     });
 
     connect(ui->read_from_file, &QAction::triggered, this, [this] {
         static QString prev_dir = "/";
-        const auto name = QFileDialog::getOpenFileName(this, "Open Novel", prev_dir, "Text files (*.txt)");
+        const auto name = QFileDialog::getOpenFileName(this, tr("Open Novel"), prev_dir, tr("Text files (*.txt)"));
         if (name.isEmpty()) return;
         prev_dir = QFileInfo(name).absolutePath();
         open_file_path(name);
@@ -103,10 +105,10 @@ void MainWindow::setup_file_actions() {
     connect(&plain_watcher, &QFutureWatcher<QString>::finished, this, [this] {
         const QString save_path = std::exchange(export_path, {});
         if (!save_path.isEmpty() && !save_to_file(save_path, plain_watcher.result())) {
-            ui->statusbar->showMessage("File saved to " + save_path);
+            ui->statusbar->showMessage(tr("File saved to %1").arg(save_path));
             ui->progress_bar->setValue(100);
             QDesktopServices::openUrl(QUrl("file:///" + save_path.left(save_path.lastIndexOf('/'))));
-        } else ui->statusbar->showMessage("Some error occurred and the file were not saved.");
+        } else ui->statusbar->showMessage(tr("Some error occurred and the file were not saved."));
     });
 
     connect(ui->save_to_file, &QAction::triggered, this, [this] {
@@ -117,7 +119,7 @@ void MainWindow::setup_file_actions() {
         const QString initial_path = cur->file_name.isEmpty()
             ? QStringLiteral("/")
             : (repeat_export ? cur->file_name : suggested_save_path(cur->file_name));
-        const QString name = QFileDialog::getSaveFileName(this, "Save to...", initial_path, "Text files (*.txt)");
+        const QString name = QFileDialog::getSaveFileName(this, tr("Save to..."), initial_path, tr("Text files (*.txt)"));
         if (name.isEmpty()) return;
         cur->file_name = name;
         cur->is_saved_file = true;
@@ -158,7 +160,7 @@ void MainWindow::setup_nameset_controls() {
         auto *cur = current_tab();
         const int set_id = cur ? cur->name_set_id : current_name_set_id;
 
-        auto *edit_action = menu->addAction("Edit Entries...");
+        auto *edit_action = menu->addAction(tr("Edit Entries..."));
         edit_action->setEnabled(set_id != -1);
         connect(edit_action, &QAction::triggered, this, [this, set_id, cur] {
             if (set_id == -1) return;
@@ -179,10 +181,10 @@ void MainWindow::setup_nameset_controls() {
             editor->exec();
         });
 
-        auto *choose_action = menu->addAction("Choose Nameset...");
+        auto *choose_action = menu->addAction(tr("Choose Nameset..."));
         connect(choose_action, &QAction::triggered, ui->current_name_set, &QPushButton::click);
 
-        auto *manage_action = menu->addAction("Namesets Manager...");
+        auto *manage_action = menu->addAction(tr("Namesets Manager..."));
         connect(manage_action, &QAction::triggered, this, [this] {
             auto *manager = new NamesetsManager(this);
             manager->setAttribute(Qt::WA_DeleteOnClose);
@@ -208,14 +210,14 @@ void MainWindow::setup_hamburger_menu() {
 
     connect(ui->copy_vietnamese, &QAction::triggered, this, [this] {
         ui->vn_output->copy_all_to_clipboard();
-        ui->statusbar->showMessage("Vietnamese text copied to clipboard.", 2000);
+        ui->statusbar->showMessage(tr("Vietnamese text copied to clipboard."), 2000);
     });
 
     connect(ui->edit_active_nameset, &QAction::triggered, this, [this] {
         auto *cur = current_tab();
         const int set_id = cur ? cur->name_set_id : current_name_set_id;
         if (set_id == -1) {
-            QMessageBox::information(this, "Active Nameset", "No nameset is currently active. Select a nameset first.");
+            QMessageBox::information(this, tr("Active Nameset"), tr("No nameset is currently active. Select a nameset first."));
             return;
         }
         QString title;
@@ -289,6 +291,52 @@ void MainWindow::setup_hamburger_menu() {
         dialog->exec();
     });
 
+    const auto running_language = appearance_.language;
+    const auto update_language_action = [this] {
+        const auto next = appearance_.language == InterfaceLanguage::English
+                              ? QStringLiteral("Tiếng Việt") : QStringLiteral("English");
+        ui->switch_language->setText(tr("Language: %1").arg(next));
+    };
+    update_language_action();
+    connect(ui->switch_language, &QAction::triggered, this, [this, running_language, update_language_action] {
+        auto settings = appearance_;
+        settings.language = settings.language == InterfaceLanguage::English
+                                ? InterfaceLanguage::Vietnamese : InterfaceLanguage::English;
+        if (!save_appearance(settings)) {
+            QMessageBox::warning(this, tr("Language"), tr("Could not save the language preference."));
+            return;
+        }
+        appearance_.language = settings.language;
+        update_language_action();
+        if (settings.language == running_language) {
+            ui->statusbar->showMessage(tr("The current language will be kept."), 10'000);
+            return;
+        }
+
+        QMessageBox prompt(QMessageBox::Question, tr("Restart Hanvi"),
+                           tr("Restart Hanvi now to apply the language change?"),
+                           QMessageBox::NoButton, this);
+        prompt.setInformativeText(tr("Restarting closes all open tabs. Save any unsaved text first."));
+        auto *restart = prompt.addButton(tr("Restart now"), QMessageBox::AcceptRole);
+        auto *later = prompt.addButton(tr("Later"), QMessageBox::RejectRole);
+        prompt.setDefaultButton(later);
+        prompt.setEscapeButton(later);
+        prompt.exec();
+        if (prompt.clickedButton() != restart) {
+            ui->statusbar->showMessage(tr("Restart Hanvi to apply the language change."), 10'000);
+            return;
+        }
+
+        const QEventLoopLocker keep_running;
+        if (!close()) return;
+        if (!QProcess::startDetached(QCoreApplication::applicationFilePath(), {}, QDir::currentPath())) {
+            show();
+            QMessageBox::warning(this, tr("Restart Hanvi"), tr("Could not restart Hanvi. You can close and reopen it manually."));
+            return;
+        }
+        QCoreApplication::quit();
+    });
+
     connect(ui->reconvert, &QAction::triggered, this, [this] {
         if (auto *cur = current_tab(); cur && !cur->input_text.isEmpty()) {
             cur->current_doc = nullptr;
@@ -334,7 +382,7 @@ void MainWindow::setup_hamburger_menu() {
     });
     connect(reload_dict_action, &QAction::triggered, this, [this, reload_dict_action] {
         ui->progress_bar->setValue(0);
-        ui->statusbar->showMessage("Reloading dictionary...");
+        ui->statusbar->showMessage(tr("Reloading dictionary..."));
         reload_dict_action->setEnabled(false);
         QCoreApplication::processEvents();
         reload_dict([this, reload_dict_action] {
@@ -350,7 +398,7 @@ void MainWindow::setup_hamburger_menu() {
     });
 
     connect(ui->new_tab, &QAction::triggered, this, [this] {
-        create_new_tab("Untitled");
+        create_new_tab(tr("Untitled"));
     });
 
     connect(ui->close_tab, &QAction::triggered, this, [this] {
@@ -369,7 +417,7 @@ void MainWindow::convert_to_file() {
     if (!cur || cur->input_text.isEmpty()) return;
 
     export_path = cur->file_name;
-    ui->statusbar->showMessage("Saving to file...");
+    ui->statusbar->showMessage(tr("Saving to file..."));
 
     auto reporter = [this](int progress) {
         QMetaObject::invokeMethod(this, [this, progress] {

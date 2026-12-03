@@ -8,7 +8,7 @@ Chinese-to-Vietnamese reader and converter inspired by QuickTranslator.
 
 ## Build desktop and CLI
 
-Use CMake 3.29+, a C++23 compiler, and Qt 6. Desktop builds also require Qt Network Authorization.
+Use CMake 3.29+, a C++23 compiler, and Qt 6. Desktop builds also require Qt Network Authorization and Qt Linguist Tools.
 Desktop builds on Linux also need Qt DBus, pkg-config, and the libsecret development package (`libsecret-1-dev` on Ubuntu).
 
 ```sh

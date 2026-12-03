@@ -4,7 +4,7 @@
 
 RulePopup::RulePopup(QWidget *parent) : QDialog(parent), ui(new Ui::RulePopup) {
     ui->setupUi(this);
-    setWindowTitle("Grammar rule");
+    setWindowTitle(tr("Grammar rule"));
 
     connect(ui->close_popup, &QPushButton::clicked, this, [this] {
         accept();

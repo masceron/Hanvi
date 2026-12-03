@@ -125,10 +125,10 @@ void MainWindow::update_max_restore_button() const {
     const QString color = theme_colors_for(appearance_.theme).icon_color;
     if (isMaximized()) {
         ui->window_max_btn->setIcon(themed_svg_icon(QStringLiteral(":/resources/window_restore.svg"), color));
-        ui->window_max_btn->setToolTip("Restore Down");
+        ui->window_max_btn->setToolTip(tr("Restore Down"));
     } else {
         ui->window_max_btn->setIcon(themed_svg_icon(QStringLiteral(":/resources/window_max.svg"), color));
-        ui->window_max_btn->setToolTip("Maximize");
+        ui->window_max_btn->setToolTip(tr("Maximize"));
     }
 }
 
@@ -176,7 +176,7 @@ void MainWindow::setup_tab_close_button(const int index) {
     close_btn->setIconSize(QSize(12, 12));
 
     close_btn->setCursor(Qt::PointingHandCursor);
-    close_btn->setToolTip("Close tab (Ctrl+W)");
+    close_btn->setToolTip(tr("Close tab (Ctrl+W)"));
 
     connect(close_btn, &QToolButton::clicked, this, [this, close_btn] {
         for (int i = 0; i < ui->tab_bar->count(); ++i) {

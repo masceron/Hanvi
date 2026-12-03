@@ -7,12 +7,14 @@
 
 enum class ThemeId { Dark, Sepia, Light };
 enum class FontChoice { Default, Sans, Serif };
+enum class InterfaceLanguage { English, Vietnamese };
 
 struct AppearanceSettings {
     ThemeId theme = ThemeId::Dark;
     FontChoice font = FontChoice::Default;
     int font_size = 16;
     int line_height_percent = 125;
+    InterfaceLanguage language = InterfaceLanguage::English;
 
     static constexpr int kMinFontSize = 12;
     static constexpr int kMaxFontSize = 28;
@@ -37,7 +39,7 @@ struct ThemeColors {
 };
 
 [[nodiscard]] AppearanceSettings load_appearance();
-void save_appearance(const AppearanceSettings &settings);
+bool save_appearance(const AppearanceSettings &settings);
 
 [[nodiscard]] ThemeColors theme_colors_for(ThemeId theme);
 [[nodiscard]] QString build_stylesheet(ThemeId theme);

@@ -85,7 +85,7 @@ public:
 
     ~MainWindow() override;
 
-    int create_new_tab(const QString &title = "Untitled", const QString &text = "", const QString &file_path = "");
+    int create_new_tab(const QString &title, const QString &text = "", const QString &file_path = "");
 
     void close_tab(int index);
 
