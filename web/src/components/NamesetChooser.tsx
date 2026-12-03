@@ -1,3 +1,4 @@
+import { useLocale } from '../locale'
 import { useEffect, useState } from 'react'
 import type { NameSet } from '../core/types'
 import { CloseIcon, SearchIcon } from '../icons/SvgIcons'
@@ -17,6 +18,7 @@ export function NamesetChooser({
   onSelect,
   onClose,
 }: NamesetChooserProps) {
+  const { t } = useLocale()
   const [filter, setFilter] = useState('')
 
   useEffect(() => {
@@ -39,8 +41,8 @@ export function NamesetChooser({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="nameset-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="popup-header">
-          <span className="popup-title">Choose Nameset</span>
-          <button className="icon-btn close-btn" onClick={onClose} title="Close">
+          <span className="popup-title">{t("Choose Nameset")}</span>
+          <button className="icon-btn close-btn" onClick={onClose} title={t("Close")}>
             <CloseIcon />
           </button>
         </div>
@@ -49,7 +51,7 @@ export function NamesetChooser({
           <SearchIcon className="search-icon" />
           <input
             type="text"
-            placeholder="Search nameset..."
+            placeholder={t("Search nameset...")}
             value={filter}
             autoFocus
             onChange={(e) => setFilter(e.target.value)}
@@ -63,14 +65,14 @@ export function NamesetChooser({
 
         <div className="nameset-list-container">
           {filteredSets.length === 0 ? (
-            <div className="empty-message">No namesets found</div>
+            <div className="empty-message">{t("No namesets found")}</div>
           ) : (
             <table className="nameset-table">
               <thead>
                 <tr>
-                  <th>Title</th>
+                  <th>{t("Title")}</th>
                   <th style={{ width: 80, textAlign: 'center' }}>ID</th>
-                  <th style={{ width: 100, textAlign: 'right' }}>Action</th>
+                  <th style={{ width: 100, textAlign: 'right' }}>{t("Action")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -80,7 +82,7 @@ export function NamesetChooser({
                     <tr key={set.id} className={isActive ? 'active-row' : ''}>
                       <td className="nameset-title-cell">
                         {set.title}
-                        {isActive && <span className="active-tag">Active</span>}
+                        {isActive && <span className="active-tag">{t("Active")}</span>}
                       </td>
                       <td style={{ textAlign: 'center', opacity: 0.7 }}>#{set.id}</td>
                       <td style={{ textAlign: 'right' }}>
@@ -91,7 +93,7 @@ export function NamesetChooser({
                             onClose()
                           }}
                         >
-                          {isActive ? 'Current' : 'Choose'}
+                          {isActive ? t("Current") : t("Choose")}
                         </button>
                       </td>
                     </tr>
@@ -110,10 +112,10 @@ export function NamesetChooser({
               onClose()
             }}
           >
-            Clear (No Nameset)
+            {t("Clear (No Nameset)")}
           </button>
           <button className="btn" onClick={onClose}>
-            Close
+            {t("Close")}
           </button>
         </div>
       </div>

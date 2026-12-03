@@ -1,3 +1,4 @@
+import { useLocale } from '../locale'
 import { useEffect, useState, type RefObject } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from '../icons/SvgIcons'
 import type { FlatToken, TokenSelection } from '../mobile'
@@ -23,6 +24,7 @@ export function MobileSelectionToolbar({
   onEdit,
   onClose,
 }: MobileSelectionToolbarProps) {
+  const { t } = useLocale()
   const [pos, setPos] = useState<{ top: number; left: number; visible: boolean } | null>(null)
 
   useEffect(() => {
@@ -119,8 +121,8 @@ export function MobileSelectionToolbar({
           e.stopPropagation()
           onExpand(-1)
         }}
-        title="Expand selection left"
-        aria-label="Expand selection left"
+        title={t("Expand selection left")}
+        aria-label={t("Expand selection left")}
       >
         <ChevronLeftIcon />
       </button>
@@ -133,10 +135,10 @@ export function MobileSelectionToolbar({
           e.stopPropagation()
           onEdit()
         }}
-        title="Edit selected text"
-        aria-label="Edit selected text"
+        title={t("Edit selected text")}
+        aria-label={t("Edit selected text")}
       >
-        <span>Edit</span>
+        <span>{t("Edit")}</span>
         {numTokens > 1 && <span className="mobile-toolbar-count">({numTokens})</span>}
       </button>
 
@@ -149,8 +151,8 @@ export function MobileSelectionToolbar({
           e.stopPropagation()
           onExpand(1)
         }}
-        title="Expand selection right"
-        aria-label="Expand selection right"
+        title={t("Expand selection right")}
+        aria-label={t("Expand selection right")}
       >
         <ChevronRightIcon />
       </button>
@@ -163,8 +165,8 @@ export function MobileSelectionToolbar({
           e.stopPropagation()
           onClose()
         }}
-        title="Clear selection"
-        aria-label="Clear selection"
+        title={t("Clear selection")}
+        aria-label={t("Clear selection")}
       >
         <CloseIcon />
       </button>

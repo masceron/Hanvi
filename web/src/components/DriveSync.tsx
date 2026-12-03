@@ -1,3 +1,5 @@
+import { useLocale } from '../locale'
+import { errorMessage, type Message } from '../i18n'
 import * as Comlink from 'comlink'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { core } from '../core/client'
@@ -43,17 +45,18 @@ interface DriveSyncProps {
   canApply: boolean
   onClose: () => void
   onApplied: () => Promise<void>
-  onUpdateAvailable: (message: string) => void
+  onUpdateAvailable: (message: Message) => void
 }
 
 export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailable }: DriveSyncProps) {
+  const { t } = useLocale()
   const [authorization, setAuthorization] = useState<{ token: string; expiresAt: number } | null>(null)
   const [webClientId, setWebClientId] = useState(readClientId)
   const [scriptReady, setScriptReady] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState('Connect your Google account to sync the dictionary.')
+  const [status, setStatus] = useState<Message>('Connect your Google account to sync the dictionary.')
   const [conflict, setConflict] = useState<Conflict | null>(null)
-  const [exportMessage, setExportMessage] = useState('')
+  const [exportMessage, setExportMessage] = useState<Message | null>(null)
   const [progress, setProgress] = useState<number | null>()
   const [exportProgress, setExportProgress] = useState<number | null>()
   const working = useRef(false)
@@ -68,7 +71,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
   useEffect(() => { refreshReader.current = onApplied }, [onApplied])
   useEffect(() => {
     if (!open || !configured || scriptReady) return
-    void loadDriveAuthorization().then(() => setScriptReady(true), (error: Error) => setStatus(error.message))
+    void loadDriveAuthorization().then(() => setScriptReady(true), (error: Error) => setStatus(errorMessage(error)))
   }, [open, configured, scriptReady])
 
   async function run(operation: Operation, confirm?: Conflict) {
@@ -87,7 +90,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
       }
     } catch (error) {
       if (error instanceof DriveRequestError && error.status === 401) setAuthorization(null)
-      setStatus(error instanceof Error ? error.message : String(error))
+      setStatus(errorMessage(error))
     } finally {
       setProgress(undefined)
       working.current = false
@@ -130,7 +133,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
     const needsConfirmation = remote && (operation === 'publish' ? remoteChanged : localChanged)
     if (needsConfirmation && !confirm) {
       if (operation !== 'check') {
-        setExportMessage('')
+        setExportMessage(null)
         setConflict({ operation, file: remote, local })
       } else {
         const message = 'Drive has a different dictionary. Open Google Drive Sync to choose a copy.'
@@ -186,7 +189,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
       setExportMessage('Check your downloads before replacing the dictionary.')
     } catch (error) {
       if (error instanceof DriveRequestError && error.status === 401) setAuthorization(null)
-      setExportMessage(error instanceof Error ? error.message : String(error))
+      setExportMessage(errorMessage(error))
     } finally {
       setExportProgress(undefined)
       working.current = false
@@ -231,7 +234,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
         setConflict(null)
         setAuthorization(access)
         setStatus('Connected to Google Drive.')
-      }, (error: Error) => setStatus(error.message))
+      }, (error: Error) => setStatus(errorMessage(error)))
       .finally(() => {
         working.current = false
         setBusy(false)
@@ -242,7 +245,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
   return (
     <>
       <Modal
-        title="Google Drive Sync"
+        title={t("Google Drive Sync")}
         className="confirm-dialog drive-sync-dialog"
         onClose={onClose}
         footer={(close) => (
@@ -252,27 +255,27 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
                 <button className="btn" disabled={busy} onClick={() => {
                   setAuthorization(null)
                   setStatus('Disconnected from Google Drive.')
-                }}>Disconnect</button>
+                }}>{t("Disconnect")}</button>
               )}
-              <button className="btn" disabled={!canConnect} onClick={() => connect(true)}>Switch account</button>
+              <button className="btn" disabled={!canConnect} onClick={() => connect(true)}>{t("Switch account")}</button>
             </div>
-            <button className="btn close-popup-btn" onClick={close}>Close</button>
+            <button className="btn close-popup-btn" onClick={close}>{t("Close")}</button>
           </>
         )}
       >
         <div className="popup-body confirm-body">
-          <p role="status">{status}</p>
-          {progress !== undefined && <TransferProgress percent={progress} label="Drive transfer progress" />}
+          <p role="status">{t(status)}</p>
+          {progress !== undefined && <TransferProgress percent={progress} label={t("Drive transfer progress")} />}
           {!authorization && (
             <label>
-              Web client ID
+              {t("Web client ID")}
               <input
                 className="dict-input"
                 value={webClientId}
                 disabled={busy}
                 autoComplete="off"
                 spellCheck={false}
-                placeholder={defaultDriveClientId ? 'Use this site’s default client ID' : undefined}
+                placeholder={defaultDriveClientId ? t("Use this site’s default client ID") : undefined}
                 onChange={(event) => setWebClientId(event.target.value)}
               />
             </label>
@@ -280,31 +283,33 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
           <div className="drive-sync-actions">
             {authorization ? (
               <>
-                <button className="btn" disabled={busy} onClick={() => void run('check')}>Check now</button>
-                <button className="btn btn-primary" disabled={busy} onClick={() => void run('publish')}>Publish to Drive</button>
-                <button className="btn" disabled={busy} onClick={() => void run('download')}>Use Drive copy</button>
+                <button className="btn" disabled={busy} onClick={() => void run('check')}>{t("Check now")}</button>
+                <button className="btn btn-primary" disabled={busy} onClick={() => void run('publish')}>{t("Publish to Drive")}</button>
+                <button className="btn" disabled={busy} onClick={() => void run('download')}>{t("Use Drive copy")}</button>
               </>
             ) : (
-              <button className="btn btn-primary" disabled={!canConnect} onClick={() => connect()}>Connect Google Drive</button>
+              <button className="btn btn-primary" disabled={!canConnect} onClick={() => connect()}>{t("Connect Google Drive")}</button>
             )}
           </div>
         </div>
       </Modal>
       {conflict && (
         <ConfirmDialog
-          title={conflict.operation === 'publish' ? 'Replace the Drive dictionary?' : 'Replace the local dictionary?'}
-          confirmLabel={conflict.operation === 'publish' ? 'Replace Drive copy' : 'Replace local copy'}
+          title={conflict.operation === 'publish' ? t("Replace the Drive dictionary?") : t("Replace the local dictionary?")}
+          confirmLabel={conflict.operation === 'publish' ? t("Replace Drive copy") : t("Replace local copy")}
           extraAction={{
-            label: conflict.operation === 'publish' ? 'Export Drive copy…' : 'Export local copy…',
+            label: conflict.operation === 'publish' ? t("Export Drive copy…") : t("Export local copy…"),
             onClick: () => void exportReplacedCopy(conflict),
           }}
           busy={busy}
           onConfirm={() => void run(conflict.operation, conflict)}
           onClose={() => setConflict(null)}
         >
-          <p>Would you like to export the {conflict.operation === 'publish' ? 'Drive' : 'local'} dictionary first?</p>
-          {exportMessage && <p role="status">{exportMessage}</p>}
-          {exportProgress !== undefined && <TransferProgress percent={exportProgress} label="Drive export download progress" />}
+          <p>{t(conflict.operation === 'publish'
+            ? 'Would you like to export the Drive dictionary first?'
+            : 'Would you like to export the local dictionary first?')}</p>
+          {exportMessage && <p role="status">{t(exportMessage)}</p>}
+          {exportProgress !== undefined && <TransferProgress percent={exportProgress} label={t("Drive export download progress")} />}
         </ConfirmDialog>
       )}
     </>

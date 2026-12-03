@@ -1,3 +1,4 @@
+import { useLocale } from '../locale'
 import { useEffect, useRef } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from '../icons/SvgIcons'
 
@@ -20,6 +21,7 @@ export function FindBar({
   onPrevious,
   onClose,
 }: FindBarProps) {
+  const { t } = useLocale()
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -31,15 +33,15 @@ export function FindBar({
     searchQuery === ''
       ? ''
       : matchCount === 0
-        ? 'No matches'
-        : `${currentMatchIndex + 1} of ${matchCount}`
+        ? t("No matches")
+        : t('{0} of {1}', currentMatchIndex + 1, matchCount)
 
   return (
     <div className="findbar" onClick={(e) => e.stopPropagation()}>
       <input
         ref={inputRef}
         type="text"
-        placeholder="Find in page..."
+        placeholder={t("Find in page...")}
         value={searchQuery}
         onChange={(e) => onSearchChange(e.target.value)}
         onKeyDown={(e) => {
@@ -55,7 +57,7 @@ export function FindBar({
         className="findbar-btn"
         disabled={matchCount === 0}
         onClick={onPrevious}
-        title="Previous match (Shift+Enter)"
+        title={t("Previous match (Shift+Enter)")}
       >
         <ChevronLeftIcon />
       </button>
@@ -63,11 +65,11 @@ export function FindBar({
         className="findbar-btn"
         disabled={matchCount === 0}
         onClick={onNext}
-        title="Next match (Enter)"
+        title={t("Next match (Enter)")}
       >
         <ChevronRightIcon />
       </button>
-      <button className="findbar-btn close-find-btn" onClick={onClose} title="Close (Esc)">
+      <button className="findbar-btn close-find-btn" onClick={onClose} title={t("Close (Esc)")}>
         <CloseIcon />
       </button>
     </div>

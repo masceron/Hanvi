@@ -1,3 +1,5 @@
+import { useLocale } from '../locale'
+import { message, type Message } from '../i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { core } from '../core/client'
 import { Priority, type Entry, type NameSet } from '../core/types'
@@ -11,27 +13,28 @@ interface NamesetsManagerProps {
 }
 
 // Nameset files hold one `original=translated` pair per line, as the desktop app reads and writes them.
-function parseNameSetFile(text: string): Entry[] | string {
+function parseNameSetFile(text: string): Entry[] | Message {
   const entries: Entry[] = []
   const lines = text.split(/\r?\n/)
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
     if (!line.trim()) continue
     const separator = line.indexOf('=')
-    if (separator === -1) return `Format error at line ${i + 1}: missing '=' separator.`
+    if (separator === -1) return message("Format error at line {0}: missing '=' separator.", i + 1)
     const original = line.slice(0, separator)
     const translated = line.slice(separator + 1)
-    if (!original || !translated) return `Format error at line ${i + 1}: original or translated text is empty.`
+    if (!original || !translated) return message('Format error at line {0}: original or translated text is empty.', i + 1)
     entries.push({ original, translated })
   }
   return entries
 }
 
 export function NamesetsManager({ activeNameSet, onClose }: NamesetsManagerProps) {
+  const { t } = useLocale()
   const [sets, setSets] = useState<NameSet[]>([])
   const [counts, setCounts] = useState<Record<number, number>>({})
   const [changed, setChanged] = useState(false)
-  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
+  const [notice, setNotice] = useState<{ text: Message; error: boolean } | null>(null)
 
   const [newTitle, setNewTitle] = useState('')
   const [renaming, setRenaming] = useState<{ id: number; title: string } | null>(null)
@@ -54,28 +57,28 @@ export function NamesetsManager({ activeNameSet, onClose }: NamesetsManagerProps
     void reload()
   }, [reload])
 
-  function report(text: string, error = false) {
-    setMessage({ text, error })
+  function report(text: Message, error = false) {
+    setNotice({ text, error })
   }
 
   async function createSet() {
     const title = newTitle.trim()
     if (!title) return
     if ((await core.createNameSet(title)) === null) {
-      report(`Could not create “${title}”: a nameset with that name already exists.`, true)
+      report(message('Could not create “{0}”: a nameset with that name already exists.', title), true)
       return
     }
     setChanged(true)
     setNewTitle('')
-    report(`Created “${title}”.`)
+    report(message('Created “{0}”.', title))
     await reload()
   }
 
   async function importSet(file: File) {
     const title = newTitle.trim()
     const parsed = parseNameSetFile(await file.text())
-    if (typeof parsed === 'string') {
-      report(`${parsed} Nothing was imported.`, true)
+    if (!Array.isArray(parsed)) {
+      report(message('{0} Nothing was imported.', parsed), true)
       return
     }
     if ((await core.importNameSet(title, parsed)) === null) {
@@ -84,7 +87,7 @@ export function NamesetsManager({ activeNameSet, onClose }: NamesetsManagerProps
     }
     setChanged(true)
     setNewTitle('')
-    report(`Imported ${parsed.length} names into “${title}”.`)
+    report(message('Imported {0} names into “{1}”.', parsed.length, title))
     await reload()
   }
 
@@ -100,7 +103,7 @@ export function NamesetsManager({ activeNameSet, onClose }: NamesetsManagerProps
     const current = sets.find((s) => s.id === renaming.id)
     if (!title || title === current?.title) return
     if (!(await core.renameNameSet(renaming.id, title))) {
-      report(`Could not rename to “${title}”: a nameset with that name already exists.`, true)
+      report(message('Could not rename to “{0}”: a nameset with that name already exists.', title), true)
       return
     }
     setChanged(true)
@@ -123,32 +126,32 @@ export function NamesetsManager({ activeNameSet, onClose }: NamesetsManagerProps
   return (
     <>
       <Modal
-        title="Namesets"
+        title={t("Namesets")}
         className="namesets-manager"
         onClose={() => onClose(changed)}
         footer={
           <button className="btn close-popup-btn" onClick={() => onClose(changed)}>
-            Close
+            {t("Close")}
           </button>
         }
       >
         <div className="namesets-create">
           <input
-            placeholder="New nameset name…"
+            placeholder={t("New nameset name…")}
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && void createSet()}
           />
           <button className="btn btn-primary" disabled={!newTitle.trim()} onClick={createSet}>
-            Create
+            {t("Create")}
           </button>
           <button
             className="btn"
             disabled={!newTitle.trim()}
-            title="Create the nameset from a text file of original=translated lines"
+            title={t("Create the nameset from a text file of original=translated lines")}
             onClick={() => fileInputRef.current?.click()}
           >
-            Import from file…
+            {t("Import from file…")}
           </button>
           <input
             ref={fileInputRef}
@@ -163,18 +166,18 @@ export function NamesetsManager({ activeNameSet, onClose }: NamesetsManagerProps
           />
         </div>
 
-        {message && <div className={`namesets-message ${message.error ? 'error' : ''}`}>{message.text}</div>}
+        {notice && <div className={`namesets-message ${notice.error ? 'error' : ''}`}>{t(notice.text)}</div>}
 
         <div className="nameset-list-container">
           {sets.length === 0 ? (
-            <div className="empty-message">No namesets yet. Create one above.</div>
+            <div className="empty-message">{t("No namesets yet. Create one above.")}</div>
           ) : (
             <table className="nameset-table">
               <thead>
                 <tr>
-                  <th>Title</th>
-                  <th style={{ width: 80, textAlign: 'center' }}>Entries</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
+                  <th>{t("Title")}</th>
+                  <th style={{ width: 80, textAlign: 'center' }}>{t("Entries")}</th>
+                  <th style={{ textAlign: 'right' }}>{t("Actions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -204,7 +207,7 @@ export function NamesetsManager({ activeNameSet, onClose }: NamesetsManagerProps
                       ) : (
                         <>
                           {set.title}
-                          {set.id === activeNameSet?.id && <span className="active-tag">Active</span>}
+                          {set.id === activeNameSet?.id && <span className="active-tag">{t("Active")}</span>}
                         </>
                       )}
                     </td>
@@ -212,27 +215,27 @@ export function NamesetsManager({ activeNameSet, onClose }: NamesetsManagerProps
                     <td className="nameset-actions">
                       {confirmingDelete === set.id ? (
                         <>
-                          <span className="confirm-text">Delete all its names?</span>
+                          <span className="confirm-text">{t("Delete all its names?")}</span>
                           <button className="btn btn-danger" onClick={() => deleteSet(set.id)}>
-                            Delete
+                            {t("Delete")}
                           </button>
                           <button className="btn" onClick={() => setConfirmingDelete(null)}>
-                            Cancel
+                            {t("Cancel")}
                           </button>
                         </>
                       ) : (
                         <>
                           <button className="btn" onClick={() => setEntriesOf(set)}>
-                            Entries
+                            {t("Entries")}
                           </button>
                           <button className="btn" onClick={() => startRename(set)}>
-                            Rename
+                            {t("Rename")}
                           </button>
-                          <button className="btn" title="Download as original=translated lines" onClick={() => exportSet(set)}>
-                            Save
+                          <button className="btn" title={t("Download as original=translated lines")} onClick={() => exportSet(set)}>
+                            {t("Save")}
                           </button>
                           <button className="btn btn-danger-outline" onClick={() => setConfirmingDelete(set.id)}>
-                            Delete
+                            {t("Delete")}
                           </button>
                         </>
                       )}

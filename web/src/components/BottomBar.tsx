@@ -1,3 +1,4 @@
+import { useLocale } from '../locale'
 import { useState } from 'react'
 import { MAX_PAGE_LENGTH, MIN_PAGE_LENGTH, normalizePageLength } from '../core/paginate'
 
@@ -20,6 +21,7 @@ export function BottomBar({
   onOpenNamesetChooser,
   onCharPerPageChange,
 }: BottomBarProps) {
+  const { t } = useLocale()
   const [pageLengthInput, setPageLengthInput] = useState<string | null>(null)
   const enteredLength = Number(pageLengthInput ?? charPerPage)
   const stepBase = Number.isInteger(enteredLength) && enteredLength > 0 ? enteredLength : charPerPage
@@ -54,14 +56,14 @@ export function BottomBar({
         <button
           className="btn current-nameset-btn"
           onClick={onOpenNamesetChooser}
-          title="Active novel nameset (click to change)"
+          title={t("Active novel nameset (click to change)")}
         >
-          {activeNamesetTitle || 'None'}
+          {activeNamesetTitle || t("None")}
         </button>
 
-        <div className="char-per-page-container" title="Characters per page">
+        <div className="char-per-page-container" title={t("Characters per page")}>
           <label htmlFor="char-per-page" className="char-label">
-            Chars/page:
+            {t("Chars/page:")}
           </label>
           <div className="char-per-page-control">
             <input
@@ -71,7 +73,7 @@ export function BottomBar({
               min={MIN_PAGE_LENGTH}
               max={MAX_PAGE_LENGTH}
               step={PAGE_LENGTH_STEP}
-              aria-label="Characters per page"
+              aria-label={t("Characters per page")}
               value={pageLengthInput ?? charPerPage}
               onChange={(e) => setPageLengthInput(e.currentTarget.value)}
               onBlur={(e) => commitPageLength(e.currentTarget.valueAsNumber)}
@@ -93,10 +95,10 @@ export function BottomBar({
                 if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()
               }}
             >
-              <button type="button" aria-label="Increase characters per page" onClick={() => stepPageLength(1)}>
+              <button type="button" aria-label={t("Increase characters per page")} onClick={() => stepPageLength(1)}>
                 ▴
               </button>
-              <button type="button" aria-label="Decrease characters per page" onClick={() => stepPageLength(-1)}>
+              <button type="button" aria-label={t("Decrease characters per page")} onClick={() => stepPageLength(-1)}>
                 ▾
               </button>
             </div>

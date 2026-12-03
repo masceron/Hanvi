@@ -1,3 +1,4 @@
+import { useLocale } from '../locale'
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import type { DocumentState, Paragraph, ReadingScroll, Token } from '../core/types'
 import { SearchIcon } from '../icons/SvgIcons'
@@ -105,6 +106,7 @@ export function Workspace({
   onPaste,
   onOpenFile,
 }: WorkspaceProps) {
+  const { t } = useLocale()
   const [findRole, setFindRole] = useState<Role | null>(null)
   const [searchQueries, setSearchQueries] = useState<Partial<Record<Role, string>>>({})
   const [currentMatchIndex, setCurrentMatchIndex] = useState(0)
@@ -274,11 +276,11 @@ export function Workspace({
         type="button"
         className="btn-icon-label"
         onClick={() => findRole === role ? closeFind() : openFind(role)}
-        title="Find in page (Ctrl+F)"
+        title={t("Find in page (Ctrl+F)")}
         aria-expanded={findRole === role}
       >
         <SearchIcon />
-        <span>Find</span>
+        <span>{t("Find")}</span>
       </button>
     )
   }
@@ -328,7 +330,7 @@ export function Workspace({
         {/* Top Pane: Chinese */}
         <div className="pane-container pane-cn" style={{ flexBasis: `calc((100% - 6px) * ${layout.top})` }}>
           <div className="pane-header">
-            <span className="pane-title">Chinese Source</span>
+            <span className="pane-title">{t("Chinese Source")}</span>
             {findButton('cn')}
           </div>
 
@@ -340,7 +342,7 @@ export function Workspace({
         {/* Bottom Pane: Sino-Vietnamese */}
         <div className="pane-container pane-sv">
           <div className="pane-header">
-            <span className="pane-title">Sino-Vietnamese (Hán Việt)</span>
+            <span className="pane-title">{t("Sino-Vietnamese (Hán Việt)")}</span>
             {findButton('sv')}
           </div>
 
@@ -355,10 +357,11 @@ export function Workspace({
         <div className="pane-container pane-vn">
           <div className="pane-header">
             <span className="pane-title">
-              Vietnamese<span className="pane-title-extra"> Translation</span>
+              <span className="pane-title-short">{t("Vietnamese")}</span>
+              <span className="pane-title-extra">{t("Vietnamese Translation")}</span>
             </span>
             <div className="pane-header-actions">
-              <div className="seg-pill" role="group" aria-label="Word segmentation mode">
+              <div className="seg-pill" role="group" aria-label={t("Word segmentation mode")}>
                 <button
                   type="button"
                   className={`seg-pill-btn ${frequencySegmentation && segmentationAvailable ? 'active' : ''}`}
@@ -367,45 +370,45 @@ export function Workspace({
                   onClick={() => onSetSegmentation(true)}
                   title={
                     segmentationAvailable
-                      ? 'Segment by word frequency: picks the likeliest word split across each line'
-                      : 'Unavailable: this dictionary has no segment weights'
+                      ? t("Segment by word frequency: picks the likeliest word split across each line")
+                      : t("Unavailable: this dictionary has no segment weights")
                   }
                 >
-                  Freq
+                  {t("Freq")}
                 </button>
                 <button
                   type="button"
                   className={`seg-pill-btn ${!(frequencySegmentation && segmentationAvailable) ? 'active' : ''}`}
                   aria-pressed={!(frequencySegmentation && segmentationAvailable)}
                   onClick={() => onSetSegmentation(false)}
-                  title="Segment greedily: matches the longest dictionary entry from left to right"
+                  title={t("Segment greedily: matches the longest dictionary entry from left to right")}
                 >
-                  Greedy
+                  {t("Greedy")}
                 </button>
               </div>
               {findButton('vn')}
               {/* Phones have no Ctrl+V: this replaces the text once the empty page's buttons are gone. */}
-              <button className="btn-sm" onClick={onPaste} title="Replace the text with the clipboard's">
-                Paste
+              <button className="btn-sm" onClick={onPaste} title={t("Replace the text with the clipboard's")}>
+                {t("Paste")}
               </button>
-              <button className="btn-sm" onClick={onCopyVietnamese} title="Copy Vietnamese text">
-                Copy
+              <button className="btn-sm" onClick={onCopyVietnamese} title={t("Copy Vietnamese text")}>
+                {t("Copy")}
               </button>
             </div>
           </div>
 
           {readingPane('vn', (
             <div className="empty-actions">
-              <p>Paste Chinese text or open a text file to start.</p>
+              <p>{t("Paste Chinese text or open a text file to start.")}</p>
               <div className="empty-buttons">
                 <button className="btn btn-primary" onClick={onPaste}>
-                  Paste text
+                  {t("Paste text")}
                 </button>
                 <button className="btn" onClick={onOpenFile}>
-                  Open file
+                  {t("Open file")}
                 </button>
               </div>
-              <p className="empty-shortcuts">or press Ctrl+V / Ctrl+O</p>
+              <p className="empty-shortcuts">{t("or press Ctrl+V / Ctrl+O")}</p>
             </div>
           ))}
 

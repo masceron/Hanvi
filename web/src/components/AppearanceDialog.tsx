@@ -1,3 +1,5 @@
+import { useLocale } from '../locale'
+import type { MessageKey } from '../i18n'
 import {
   DEFAULT_APPEARANCE,
   FONT_SIZE_MAX,
@@ -16,19 +18,20 @@ interface AppearanceDialogProps {
   onClose: () => void
 }
 
-const THEMES: { id: ThemeId; label: string; swatch: string; text: string }[] = [
+const THEMES: { id: ThemeId; label: MessageKey; swatch: string; text: string }[] = [
   { id: 'dark', label: 'Dark', swatch: '#2d2d2d', text: '#ffffff' },
   { id: 'sepia', label: 'Sepia', swatch: '#f4ecd8', text: '#3b2f20' },
   { id: 'light', label: 'Light', swatch: '#ffffff', text: '#18181b' },
 ]
 
-const FONTS: { id: FontChoice; label: string }[] = [
+const FONTS: { id: FontChoice; label: MessageKey }[] = [
   { id: 'default', label: 'Default' },
   { id: 'sans', label: 'Sans' },
   { id: 'serif', label: 'Serif' },
 ]
 
 export function AppearanceDialog({ settings, onChange, onClose }: AppearanceDialogProps) {
+  const { t } = useLocale()
   const isDefault =
     settings.theme === DEFAULT_APPEARANCE.theme &&
     settings.font === DEFAULT_APPEARANCE.font &&
@@ -41,7 +44,7 @@ export function AppearanceDialog({ settings, onChange, onClose }: AppearanceDial
 
   return (
     <Modal
-      title="Appearance"
+      title={t("Appearance")}
       className="appearance-dialog"
       onClose={onClose}
       footer={(close) => (
@@ -50,42 +53,42 @@ export function AppearanceDialog({ settings, onChange, onClose }: AppearanceDial
             type="button"
             className="btn appearance-reset-btn"
             disabled={isDefault}
-            onClick={() => onChange(DEFAULT_APPEARANCE)}
+            onClick={() => onChange({ ...DEFAULT_APPEARANCE, language: settings.language })}
           >
-            Reset
+            {t("Reset")}
           </button>
           <button type="button" className="btn close-popup-btn" onClick={close}>
-            Close
+            {t("Close")}
           </button>
         </>
       )}
     >
       <div className="popup-body appearance-body">
         <div className="appearance-group">
-          <span className="appearance-label">Theme</span>
+          <span className="appearance-label">{t("Theme")}</span>
           <div className="appearance-segmented">
-            {THEMES.map((t) => (
+            {THEMES.map((theme) => (
               <button
-                key={t.id}
+                key={theme.id}
                 type="button"
-                className={`appearance-option ${settings.theme === t.id ? 'active' : ''}`}
-                onClick={() => update({ theme: t.id })}
+                className={`appearance-option ${settings.theme === theme.id ? 'active' : ''}`}
+                onClick={() => update({ theme: theme.id })}
               >
                 <span
                   className="appearance-swatch"
-                  style={{ backgroundColor: t.swatch, color: t.text }}
+                  style={{ backgroundColor: theme.swatch, color: theme.text }}
                   aria-hidden="true"
                 >
                   A
                 </span>
-                <span>{t.label}</span>
+                <span>{t(theme.label)}</span>
               </button>
             ))}
           </div>
         </div>
 
         <div className="appearance-group">
-          <span className="appearance-label">Font</span>
+          <span className="appearance-label">{t("Font")}</span>
           <div className="appearance-segmented">
             {FONTS.map((f) => (
               <button
@@ -94,7 +97,7 @@ export function AppearanceDialog({ settings, onChange, onClose }: AppearanceDial
                 className={`appearance-option ${settings.font === f.id ? 'active' : ''}`}
                 onClick={() => update({ font: f.id })}
               >
-                {f.label}
+                {t(f.label)}
               </button>
             ))}
           </div>
@@ -103,7 +106,7 @@ export function AppearanceDialog({ settings, onChange, onClose }: AppearanceDial
         <div className="appearance-group">
           <div className="appearance-row-header">
             <label htmlFor="appearance-font-size" className="appearance-label">
-              Font size
+              {t("Font size")}
             </label>
             <span className="appearance-value">{settings.fontSize}px</span>
           </div>
@@ -113,7 +116,7 @@ export function AppearanceDialog({ settings, onChange, onClose }: AppearanceDial
               className="btn btn-sm"
               disabled={settings.fontSize <= FONT_SIZE_MIN}
               onClick={() => update({ fontSize: Math.max(FONT_SIZE_MIN, settings.fontSize - 1) })}
-              aria-label="Decrease font size"
+              aria-label={t("Decrease font size")}
             >
               −
             </button>
@@ -131,7 +134,7 @@ export function AppearanceDialog({ settings, onChange, onClose }: AppearanceDial
               className="btn btn-sm"
               disabled={settings.fontSize >= FONT_SIZE_MAX}
               onClick={() => update({ fontSize: Math.min(FONT_SIZE_MAX, settings.fontSize + 1) })}
-              aria-label="Increase font size"
+              aria-label={t("Increase font size")}
             >
               +
             </button>
@@ -141,7 +144,7 @@ export function AppearanceDialog({ settings, onChange, onClose }: AppearanceDial
         <div className="appearance-group">
           <div className="appearance-row-header">
             <label htmlFor="appearance-line-height" className="appearance-label">
-              Line spacing
+              {t("Line spacing")}
             </label>
             <span className="appearance-value">{settings.lineHeight.toFixed(2)}</span>
           </div>
@@ -155,7 +158,7 @@ export function AppearanceDialog({ settings, onChange, onClose }: AppearanceDial
                   lineHeight: Math.max(LINE_HEIGHT_MIN, Math.round((settings.lineHeight - 0.05) * 20) / 20),
                 })
               }
-              aria-label="Decrease line spacing"
+              aria-label={t("Decrease line spacing")}
             >
               −
             </button>
@@ -177,7 +180,7 @@ export function AppearanceDialog({ settings, onChange, onClose }: AppearanceDial
                   lineHeight: Math.min(LINE_HEIGHT_MAX, Math.round((settings.lineHeight + 0.05) * 20) / 20),
                 })
               }
-              aria-label="Increase line spacing"
+              aria-label={t("Increase line spacing")}
             >
               +
             </button>

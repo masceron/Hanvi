@@ -1,4 +1,5 @@
 import { core } from './core/client'
+import type { MessageKey } from './i18n'
 
 // Browser storage is best-effort by default: Chrome and Firefox may evict it when the disk runs
 // low, and Safari clears a site's storage after 7 days of browser use without a visit. Persistent
@@ -26,7 +27,7 @@ async function isPersisted(): Promise<boolean> {
 }
 
 // Where the dictionary lives, for the menu.
-export async function describeStorage(): Promise<string> {
+export async function describeStorage(): Promise<MessageKey> {
   const { available, customized } = await core.storageInfo()
   if (!available) return 'This browser cannot store the dictionary: edits last until the tab is closed.'
   if (!customized) return 'Using the bundled dictionary.'

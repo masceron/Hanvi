@@ -1,3 +1,4 @@
+import { useLocale } from '../locale'
 import type { ReactNode } from 'react'
 import { Modal } from './Modal'
 
@@ -13,6 +14,7 @@ interface ConfirmDialogProps {
 }
 
 export function ConfirmDialog({ title, confirmLabel, extraAction, busy = false, onConfirm, onClose, children }: ConfirmDialogProps) {
+  const { t } = useLocale()
   return (
     <Modal
       title={title}
@@ -21,7 +23,7 @@ export function ConfirmDialog({ title, confirmLabel, extraAction, busy = false, 
       footer={(close) => (
         <>
           <button className="btn close-popup-btn" autoFocus onClick={close}>
-            Cancel
+            {t("Cancel")}
           </button>
           {extraAction && (
             <button className="btn" disabled={busy} onClick={extraAction.onClick}>

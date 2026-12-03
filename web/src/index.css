@@ -295,6 +295,8 @@ body {
   top: 42px;
   left: 0;
   width: 240px;
+  max-height: calc(100dvh - 56px);
+  overflow-y: auto;
   background-color: var(--bg-menu);
   border: 1px solid var(--border-strong);
   border-radius: 10px;
@@ -323,6 +325,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   width: 100%;
   padding: 6px 10px;
   background: transparent;
@@ -353,7 +356,7 @@ body {
 }
 
 .menu-separator {
-  height: 1px;
+  flex: 0 0 1px;
   background-color: var(--border-subtle);
   margin: 4px 6px;
 }
@@ -455,6 +458,10 @@ body {
   text-transform: uppercase;
   letter-spacing: 0.6px;
   color: var(--text-muted);
+}
+
+.pane-title-short {
+  display: none;
 }
 
 .pane-header-actions {
@@ -2045,6 +2052,10 @@ body.resizing-rows * {
   }
 
   /* The pane's own header holds the mode pill, Find, Paste and Copy: keep them on one line. */
+  .pane-title-short {
+    display: inline;
+  }
+
   .pane-title-extra {
     display: none;
   }
@@ -2129,7 +2140,6 @@ body.resizing-rows * {
   .dropdown-menu {
     top: 36px;
     max-height: calc(100dvh - 44px);
-    overflow-y: auto;
   }
 
   .pane-header {

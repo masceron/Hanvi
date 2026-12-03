@@ -1,3 +1,4 @@
+import { useLocale } from '../locale'
 import { useEffect, useRef } from 'react'
 import { HamburgerIcon } from '../icons/SvgIcons'
 
@@ -17,6 +18,7 @@ interface HamburgerMenuProps {
   onOpenNames: () => void
   onOpenHistory: () => void
   onOpenAppearance: () => void
+  onToggleLanguage: () => void
   onReconvert: () => void
   onReloadDict: () => void
   onExportDict: () => void
@@ -42,6 +44,7 @@ export function HamburgerMenu({
   onOpenNames,
   onOpenHistory,
   onOpenAppearance,
+  onToggleLanguage,
   onReconvert,
   onReloadDict,
   onExportDict,
@@ -50,6 +53,9 @@ export function HamburgerMenu({
   storageNote,
   onDriveSync,
 }: HamburgerMenuProps) {
+  const { language, t } = useLocale()
+  const nextLanguage = language === 'en' ? 'vi' : 'en'
+  const nextLanguageName = nextLanguage === 'vi' ? 'Tiếng Việt' : 'English'
   const containerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -71,7 +77,8 @@ export function HamburgerMenu({
       <button
         className="hamburger-btn"
         onClick={onToggle}
-        title="Menu (File, Settings, Namesets)"
+        title={t("Menu (File, Settings, Namesets)")}
+        aria-expanded={isOpen}
       >
         <HamburgerIcon />
       </button>
@@ -85,7 +92,7 @@ export function HamburgerMenu({
               onClose()
             }}
           >
-            <span>Open File…</span>
+            <span>{t("Open File…")}</span>
             <span className="shortcut">Ctrl+O</span>
           </button>
 
@@ -93,7 +100,7 @@ export function HamburgerMenu({
             onOpenRecentNovels()
             onClose()
           }}>
-            <span>Recent Novels…</span>
+            <span>{t("Recent Novels…")}</span>
           </button>
 
           <button
@@ -103,7 +110,7 @@ export function HamburgerMenu({
               onClose()
             }}
           >
-            <span>Read from Clipboard</span>
+            <span>{t("Read from Clipboard")}</span>
             <span className="shortcut">Ctrl+V</span>
           </button>
 
@@ -114,7 +121,7 @@ export function HamburgerMenu({
               onClose()
             }}
           >
-            <span>Save to File…</span>
+            <span>{t("Save to File…")}</span>
             <span className="shortcut">Ctrl+S</span>
           </button>
 
@@ -125,7 +132,7 @@ export function HamburgerMenu({
               onClose()
             }}
           >
-            <span>Copy Vietnamese</span>
+            <span>{t("Copy Vietnamese")}</span>
             <span className="shortcut">Ctrl+Shift+C</span>
           </button>
 
@@ -138,7 +145,7 @@ export function HamburgerMenu({
               onClose()
             }}
           >
-            <span>Choose Nameset…</span>
+            <span>{t("Choose Nameset…")}</span>
           </button>
 
           <button
@@ -148,7 +155,7 @@ export function HamburgerMenu({
               onClose()
             }}
           >
-            <span>Active Nameset Entries…</span>
+            <span>{t("Active Nameset Entries…")}</span>
           </button>
 
           <button
@@ -158,7 +165,7 @@ export function HamburgerMenu({
               onClose()
             }}
           >
-            <span>Namesets Manager…</span>
+            <span>{t("Namesets Manager…")}</span>
           </button>
 
           <div className="menu-separator" />
@@ -170,7 +177,7 @@ export function HamburgerMenu({
               onClose()
             }}
           >
-            <span>Dictionary: Phrases…</span>
+            <span>{t("Dictionary: Phrases…")}</span>
             <span className="shortcut">Ctrl+D</span>
           </button>
 
@@ -181,7 +188,7 @@ export function HamburgerMenu({
               onClose()
             }}
           >
-            <span>Dictionary: Global Names…</span>
+            <span>{t("Dictionary: Global Names…")}</span>
             <span className="shortcut">Ctrl+Shift+D</span>
           </button>
 
@@ -192,7 +199,7 @@ export function HamburgerMenu({
               onClose()
             }}
           >
-            <span>Recent Changes…</span>
+            <span>{t("Recent Changes…")}</span>
             <span className="shortcut">Ctrl+H</span>
           </button>
 
@@ -203,7 +210,17 @@ export function HamburgerMenu({
               onClose()
             }}
           >
-            <span>Appearance…</span>
+            <span>{t("Appearance…")}</span>
+          </button>
+
+          <button
+            className="menu-item"
+            type="button"
+            onClick={onToggleLanguage}
+            aria-label={t("Switch interface language to {0}", nextLanguageName)}
+          >
+            <span>{t("Language")}</span>
+            <span lang={nextLanguage}>{nextLanguageName}</span>
           </button>
 
           <div className="menu-separator" />
@@ -215,7 +232,7 @@ export function HamburgerMenu({
               onClose()
             }}
           >
-            <span>Re-convert</span>
+            <span>{t("Re-convert")}</span>
             <span className="shortcut">Ctrl+R</span>
           </button>
 
@@ -226,13 +243,13 @@ export function HamburgerMenu({
               onClose()
             }}
           >
-            <span>Reload Dictionary</span>
+            <span>{t("Reload Dictionary")}</span>
           </button>
 
           <div className="menu-separator" />
 
           <button className="menu-item" onClick={() => { onDriveSync(); onClose() }}>
-            <span>Google Drive Sync…</span>
+            <span>{t("Google Drive Sync…")}</span>
           </button>
 
           <button
@@ -242,7 +259,7 @@ export function HamburgerMenu({
               onClose()
             }}
           >
-            <span>Export Dictionary…</span>
+            <span>{t("Export Dictionary…")}</span>
           </button>
 
           <button
@@ -252,7 +269,7 @@ export function HamburgerMenu({
               onClose()
             }}
           >
-            <span>Import Dictionary…</span>
+            <span>{t("Import Dictionary…")}</span>
           </button>
 
           <button
@@ -262,7 +279,7 @@ export function HamburgerMenu({
               onClose()
             }}
           >
-            <span>Reset to Bundled Dictionary…</span>
+            <span>{t("Reset to Bundled Dictionary…")}</span>
           </button>
 
           {storageNote && <div className="menu-note">{storageNote}</div>}

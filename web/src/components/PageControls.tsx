@@ -1,3 +1,4 @@
+import { useLocale } from '../locale'
 import { useState } from 'react'
 
 interface PageControlsProps {
@@ -7,6 +8,7 @@ interface PageControlsProps {
 }
 
 export function PageControls({ currentPage, totalPages, onPageChange }: PageControlsProps) {
+  const { t } = useLocale()
   const [prevPage, setPrevPage] = useState(currentPage)
   const [inputVal, setInputVal] = useState(String(currentPage + 1))
 
@@ -37,9 +39,9 @@ export function PageControls({ currentPage, totalPages, onPageChange }: PageCont
           className="btn page-nav-btn"
           disabled={!canPrev}
           onClick={() => onPageChange(currentPage - 1)}
-          title="Previous Page (Left Arrow)"
+          title={t("Previous Page (Left Arrow)")}
         >
-          Previous
+          {t("Previous")}
         </button>
 
         <div className="page-counter">
@@ -65,9 +67,9 @@ export function PageControls({ currentPage, totalPages, onPageChange }: PageCont
           className="btn page-nav-btn"
           disabled={!canNext}
           onClick={() => onPageChange(currentPage + 1)}
-          title="Next Page (Right Arrow)"
+          title={t("Next Page (Right Arrow)")}
         >
-          Next
+          {t("Next")}
         </button>
       </div>
     </div>

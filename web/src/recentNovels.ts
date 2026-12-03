@@ -67,13 +67,13 @@ type LocalFileHandle = FileSystemFileHandle & {
   requestPermission?: (options: { mode: 'read' }) => Promise<PermissionState>
 }
 
-export function pickNovelHandle(): Promise<LocalFileHandle[]> | undefined {
+export function pickNovelHandle(description: string): Promise<LocalFileHandle[]> | undefined {
   const pickerWindow = window as Window & {
     showOpenFilePicker?: (options: { types: { description: string; accept: Record<string, string[]> }[] }) =>
       Promise<LocalFileHandle[]>
   }
   return pickerWindow.showOpenFilePicker?.({
-    types: [{ description: 'Text files', accept: { 'text/plain': ['.txt'] } }],
+    types: [{ description, accept: { 'text/plain': ['.txt'] } }],
   })
 }
 

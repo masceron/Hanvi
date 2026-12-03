@@ -1,3 +1,4 @@
+import { useLocale } from '../locale'
 import { useEffect, useRef, useState } from 'react'
 import { core } from '../core/client'
 import { GLOBAL, Priority, type Lookup, type NameSet, type Token } from '../core/types'
@@ -22,11 +23,11 @@ interface DictPopupProps {
 // Capitalization modes of the desktop popup: 0 lowercases everything, 1-3 capitalize that many
 // leading words, 4 capitalizes every word.
 const CAPITALIZE_MODES = [
-  { mode: 0, label: 'None' },
-  { mode: 1, label: '1' },
-  { mode: 2, label: '2' },
-  { mode: 3, label: '3' },
-  { mode: 4, label: 'All' },
+  { mode: 0, label: 'None' as const },
+  { mode: 1 },
+  { mode: 2 },
+  { mode: 3 },
+  { mode: 4, label: 'All' as const },
 ]
 
 function capitalize(text: string, mode: number): string {
@@ -41,9 +42,10 @@ function capitalize(text: string, mode: number): string {
 }
 
 function CapitalizeRow({ value, onChange }: { value: string; onChange: (text: string) => void }) {
+  const { t } = useLocale()
   return (
     <div className="capitalize-row">
-      <span className="capitalize-label">Capitalize</span>
+      <span className="capitalize-label">{t("Capitalize")}</span>
       <div className="capitalize-segmented">
         {CAPITALIZE_MODES.map(({ mode, label }) => (
           <button
@@ -53,7 +55,7 @@ function CapitalizeRow({ value, onChange }: { value: string; onChange: (text: st
             disabled={!value}
             onClick={() => onChange(capitalize(value, mode))}
           >
-            {label}
+            {label ? t(label) : mode}
           </button>
         ))}
       </div>
@@ -62,6 +64,7 @@ function CapitalizeRow({ value, onChange }: { value: string; onChange: (text: st
 }
 
 export function DictPopup({ text, token, picked: initialPick = null, activeNameSet, onOverride, onClose }: DictPopupProps) {
+  const { t } = useLocale()
   const [entry, setEntry] = useState<Lookup | null>(null)
   const [changed, setChanged] = useState(false)
   const changedRef = useRef(false)
@@ -236,7 +239,7 @@ export function DictPopup({ text, token, picked: initialPick = null, activeNameS
 
   return (
     <Modal
-      title="Change name / phrase"
+      title={t("Change name / phrase")}
       className="dict-popup"
       onClose={async () => {
         await pendingSvSave.current
@@ -244,7 +247,7 @@ export function DictPopup({ text, token, picked: initialPick = null, activeNameS
       }}
       footer={(close) => (
         <button className="btn close-popup-btn" onClick={close}>
-          Close
+          {t("Close")}
         </button>
       )}
     >
@@ -252,12 +255,12 @@ export function DictPopup({ text, token, picked: initialPick = null, activeNameS
         <div className="dict-hero-card">
           <div className="dict-original">{text}</div>
           <div className="dict-sv-pill">
-            <span className="dict-sv-label">Sino-Vietnamese</span>
-            <span className="dict-sv-text">{currentSv === '' ? 'No reading' : (entry?.svReading ?? '…')}</span>
+            <span className="dict-sv-label">{t("Sino-Vietnamese")}</span>
+            <span className="dict-sv-text">{currentSv === '' ? t("No reading") : (entry?.svReading ?? '…')}</span>
           </div>
           {currentSv !== undefined && svDraft === null && (
-            <button className="btn" title="Save the reading in the dictionary" onClick={() => setSvDraft(currentSv)}>
-              {currentSv ? 'Edit reading…' : 'Add reading…'}
+            <button className="btn" title={t("Save the reading in the dictionary")} onClick={() => setSvDraft(currentSv)}>
+              {currentSv ? t("Edit reading…") : t("Add reading…")}
             </button>
           )}
           {svDraft !== null && (
@@ -270,14 +273,14 @@ export function DictPopup({ text, token, picked: initialPick = null, activeNameS
             >
               <input
                 className="dict-input"
-                aria-label="Sino-Vietnamese dictionary reading"
+                aria-label={t("Sino-Vietnamese dictionary reading")}
                 value={svDraft}
                 disabled={savingSv}
                 onChange={(e) => setSvDraft(e.target.value)}
                 autoFocus
               />
               <button className="btn btn-primary" disabled={savingSv || !validSv || trimmedSv === currentSv}>
-                Save reading
+                {t("Save reading")}
               </button>
               <button
                 type="button"
@@ -288,34 +291,34 @@ export function DictPopup({ text, token, picked: initialPick = null, activeNameS
                   setSvError(false)
                 }}
               >
-                Cancel
+                {t("Cancel")}
               </button>
             </form>
           )}
-          {trimmedSv && !validSv && <div role="status">Enter one syllable without spaces.</div>}
-          {svError && <div role="alert">Could not save the reading.</div>}
+          {trimmedSv && !validSv && <div role="status">{t("Enter one syllable without spaces.")}</div>}
+          {svError && <div role="alert">{t("Could not save the reading.")}</div>}
         </div>
 
         <label
           className={`nameset-toggle only-here-toggle ${canPick ? '' : 'disabled'}`}
           title={
             canPick
-              ? 'Name and phrase edits pick the translation of this occurrence only'
-              : 'Open the popup on a single word to change only that occurrence'
+              ? t("Name and phrase edits pick the translation of this occurrence only")
+              : t("Open the popup on a single word to change only that occurrence")
           }
         >
           <input type="checkbox" checked={onlyHere} disabled={!canPick} onChange={(e) => setOnlyHere(e.target.checked)} />
-          <span>Only here{picked !== null && ` (picked: ${picked})`}</span>
+          <span>{picked === null ? t('Only here') : t('Only here (picked: {0})', picked)}</span>
         </label>
 
         <section className="dict-card">
           <div className="dict-card-header">
-            <span className="dict-card-title">Name</span>
+            <span className="dict-card-title">{t("Name")}</span>
           </div>
           <input
             className="dict-input"
             value={name}
-            placeholder="No name"
+            placeholder={t("No name")}
             disabled={!entry}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && void saveName()}
@@ -327,33 +330,33 @@ export function DictPopup({ text, token, picked: initialPick = null, activeNameS
               disabled={!activeNameSet || onlyHere}
               onChange={(e) => setUseNameSet(e.target.checked)}
             />
-            <span>{activeNameSet ? `Use current nameset (${activeNameSet.title})` : 'Use current nameset'}</span>
+            <span>{activeNameSet ? t("Use current nameset ({0})", activeNameSet.title) : t("Use current nameset")}</span>
           </label>
           <CapitalizeRow value={name} onChange={setName} />
           <div className="dict-actions">
             <button className="btn" disabled={!entry} onClick={() => setName(entry?.svReading ?? '')}>
-              Use SV reading
+              {t("Use SV reading")}
             </button>
             <button
               className="btn btn-primary"
               disabled={!trimmedName || trimmedName === (onlyHere ? picked : storedName)}
               onClick={saveName}
             >
-              {onlyHere ? 'Use here' : 'Save'}
+              {onlyHere ? t("Use here") : t("Save")}
             </button>
             <button
               className="btn btn-danger-outline"
               disabled={onlyHere ? picked === null : storedName === null}
               onClick={deleteName}
             >
-              {onlyHere ? 'Remove pick' : 'Delete'}
+              {onlyHere ? t("Remove pick") : t("Delete")}
             </button>
           </div>
         </section>
 
         <section className="dict-card">
           <div className="dict-card-header">
-            <span className="dict-card-title">Phrase</span>
+            <span className="dict-card-title">{t("Phrase")}</span>
           </div>
           <div
             className="chip-list"
@@ -363,7 +366,7 @@ export function DictPopup({ text, token, picked: initialPick = null, activeNameS
               void finishDrag()
             }}
           >
-            {phrases.length === 0 && <span className="chip-empty">No meanings</span>}
+            {phrases.length === 0 && <span className="chip-empty">{t("No meanings")}</span>}
             {phrases.map((meaning, i) => (
               <span
                 key={meaning}
@@ -372,7 +375,7 @@ export function DictPopup({ text, token, picked: initialPick = null, activeNameS
                 } ${onlyHere ? 'chip-pickable' : ''} ${i === dragIndex ? 'dragging' : ''}`}
                 draggable={!onlyHere}
                 title={
-                  onlyHere ? 'Use here' : i === 0 ? 'Default meaning (drag to reorder)' : 'Drag to reorder'
+                  onlyHere ? t("Use here") : i === 0 ? t("Default meaning (drag to reorder)") : t("Drag to reorder")
                 }
                 onClick={onlyHere ? () => pick(meaning) : undefined}
                 onDragStart={(e) => {
@@ -388,7 +391,7 @@ export function DictPopup({ text, token, picked: initialPick = null, activeNameS
                   <button
                     type="button"
                     className="chip-remove"
-                    title="Remove this meaning"
+                    title={t("Remove this meaning")}
                     onClick={(e) => {
                       e.stopPropagation()
                       void removeMeaning(meaning)
@@ -403,7 +406,7 @@ export function DictPopup({ text, token, picked: initialPick = null, activeNameS
           <input
             className="dict-input"
             value={newMeaning}
-            placeholder="New meaning…"
+            placeholder={t("New meaning…")}
             disabled={!entry}
             onChange={(e) => setNewMeaning(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && void addMeaning()}
@@ -411,17 +414,17 @@ export function DictPopup({ text, token, picked: initialPick = null, activeNameS
           <CapitalizeRow value={newMeaning} onChange={setNewMeaning} />
           <div className="dict-actions">
             <button className="btn" disabled={!entry} onClick={() => setNewMeaning(entry?.svReading ?? '')}>
-              Use SV reading
+              {t("Use SV reading")}
             </button>
             <button className="btn btn-primary" disabled={!newMeaning.trim()} onClick={addMeaning}>
-              {onlyHere ? 'Use here' : 'Add'}
+              {onlyHere ? t("Use here") : t("Add")}
             </button>
             <button
               className="btn btn-danger-outline"
               disabled={onlyHere ? picked === null : phrases.length === 0}
               onClick={deletePhrase}
             >
-              {onlyHere ? 'Remove pick' : 'Delete'}
+              {onlyHere ? t("Remove pick") : t("Delete")}
             </button>
           </div>
         </section>

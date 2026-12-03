@@ -1,3 +1,5 @@
+import { useLocale } from '../locale'
+import type { Translate } from '../i18n'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { core } from '../core/client'
@@ -22,14 +24,14 @@ const NEXT_CHUNK = 100
 const MAX_WINDOW = 400
 const SEARCH_DEBOUNCE_MS = 150
 
-function describe(source: EntriesSource) {
+function describe(source: EntriesSource, t: Translate) {
   switch (source.kind) {
     case 'phrases':
-      return { title: 'Dictionary: Phrases', setId: GLOBAL, priority: Priority.Phrase }
+      return { title: t('Dictionary: Phrases'), setId: GLOBAL, priority: Priority.Phrase }
     case 'names':
-      return { title: 'Dictionary: Global Names', setId: GLOBAL, priority: Priority.Name }
+      return { title: t('Dictionary: Global Names'), setId: GLOBAL, priority: Priority.Name }
     case 'nameset':
-      return { title: `Nameset: ${source.nameSet.title}`, setId: source.nameSet.id, priority: Priority.Name }
+      return { title: t('Nameset: {0}', source.nameSet.title), setId: source.nameSet.id, priority: Priority.Name }
   }
 }
 
@@ -37,7 +39,8 @@ function describe(source: EntriesSource) {
 const MEANING_SEPARATOR = '\x1F'
 
 export function EntriesEditor({ source, activeNameSet, onClose }: EntriesEditorProps) {
-  const { title, setId, priority } = describe(source)
+  const { t } = useLocale()
+  const { title, setId, priority } = describe(source, t)
   const isPhrases = priority === Priority.Phrase
 
   const [search, setSearch] = useState('')
@@ -296,11 +299,11 @@ export function EntriesEditor({ source, activeNameSet, onClose }: EntriesEditorP
 
   const range = `${offset + 1} – ${offset + rows.length}`
   let countLabel: string
-  if (rows.length === 0) countLabel = filter ? 'No matches' : '0 entries'
-  else if (filter && hasMore) countLabel = `Matches ${range} (scroll for more)`
-  else if (filter) countLabel = offset > 0 ? `Matches ${range}` : `${rows.length} matches`
-  else if (total !== null && total > rows.length) countLabel = `Entries ${range} of ${total}`
-  else countLabel = `${total ?? rows.length} entries`
+  if (rows.length === 0) countLabel = filter ? t("No matches") : t('{0} entries', 0)
+  else if (filter && hasMore) countLabel = t("Matches {0} (scroll for more)", range)
+  else if (filter) countLabel = offset > 0 ? t("Matches {0}", range) : t('{0} matches', rows.length)
+  else if (total !== null && total > rows.length) countLabel = t("Entries {0} of {1}", range, total)
+  else countLabel = t('{0} entries', total ?? rows.length)
 
   return (
     <>
@@ -312,13 +315,13 @@ export function EntriesEditor({ source, activeNameSet, onClose }: EntriesEditorP
           <>
             <span className="entries-count">{countLabel}</span>
             <button className="btn" disabled={selected === -1} onClick={() => editEntry(selected)}>
-              Edit
+              {t("Edit")}
             </button>
             <button className="btn btn-danger-outline" disabled={selected === -1} onClick={() => deleteEntry(selected)}>
-              Delete
+              {t("Delete")}
             </button>
             <button className="btn close-popup-btn" onClick={() => onClose(changed)}>
-              Close
+              {t("Close")}
             </button>
           </>
         }
@@ -327,7 +330,7 @@ export function EntriesEditor({ source, activeNameSet, onClose }: EntriesEditorP
           <SearchIcon className="search-icon" />
           <input
             type="text"
-            placeholder="Search original or translation…"
+            placeholder={t("Search original or translation…")}
             value={search}
             autoFocus
             onChange={(e) => setSearch(e.target.value)}
@@ -350,8 +353,8 @@ export function EntriesEditor({ source, activeNameSet, onClose }: EntriesEditorP
           <table className="entries-table">
             <thead>
               <tr>
-                <th>Original (Chinese)</th>
-                <th>Translation (Vietnamese)</th>
+                <th>{t("Original (Chinese)")}</th>
+                <th>{t("Translation (Vietnamese)")}</th>
               </tr>
             </thead>
             <tbody>
@@ -398,19 +401,19 @@ export function EntriesEditor({ source, activeNameSet, onClose }: EntriesEditorP
           <input
             ref={originalInputRef}
             className="cn-text"
-            placeholder="Original (Chinese)…"
+            placeholder={t("Original (Chinese)…")}
             value={newOriginal}
             onChange={(e) => setNewOriginal(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget.nextElementSibling as HTMLElement).focus()}
           />
           <input
-            placeholder={isPhrases ? 'Translation (use / for multiple meanings)…' : 'Translation (Vietnamese)…'}
+            placeholder={isPhrases ? t("Translation (use / for multiple meanings)…") : t("Translation (Vietnamese)…")}
             value={newTranslation}
             onChange={(e) => setNewTranslation(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && void addEntry()}
           />
           <button className="btn btn-primary" disabled={!newOriginal.trim() || !newTranslation.trim()} onClick={addEntry}>
-            Add
+            {t("Add")}
           </button>
         </div>
       </Modal>

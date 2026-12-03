@@ -1,3 +1,4 @@
+import { useLocale } from '../locale'
 import { Fragment, memo, useRef, type ReactNode } from 'react'
 import type { Paragraph, Token } from '../core/types'
 import { editTarget, tokenOfSpan, type EditTarget, type Role } from './editTarget'
@@ -34,6 +35,7 @@ export const TokenView = memo(function TokenView({
 }: TokenViewProps) {
   // Pointer type of the last press, as click events do not tell touch from mouse everywhere.
   const pointerType = useRef('')
+  const { t } = useLocale()
 
   if (paragraphs.length === 0) {
     return <div className="token-empty-state">{empty}</div>
@@ -55,9 +57,10 @@ export const TokenView = memo(function TokenView({
     const span = spanAt(target)
     const token = span && tokenOfSpan(span, paragraphs)
     if (span && token) {
-      span.title = `Chinese: ${token.cn}\nHán Việt: ${token.sv}\nVietnamese: ${token.vn}${
-        token.isRule ? '\n(Rule Matched)' : ''
-      }${token.overridden ? '\n(Picked for this occurrence)' : ''}`
+      const tooltip = [t('Chinese: {0}', token.cn), t('Hán Việt: {0}', token.sv), t('Vietnamese: {0}', token.vn)]
+      if (token.isRule) tooltip.push(t('(Rule Matched)'))
+      if (token.overridden) tooltip.push(t('(Picked for this occurrence)'))
+      span.title = tooltip.join('\n')
     }
     onHoverToken(token?.id ?? null)
   }
@@ -65,6 +68,7 @@ export const TokenView = memo(function TokenView({
   return (
     <div
       className={`token-canvas role-${role}`}
+      lang={role === 'cn' ? 'zh' : 'vi'}
       onMouseOver={(e) => hover(e.target)}
       onMouseLeave={() => onHoverToken(null)}
       onPointerDown={(e) => (pointerType.current = e.pointerType)}

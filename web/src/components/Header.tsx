@@ -1,3 +1,4 @@
+import { useLocale } from '../locale'
 import { HamburgerMenu } from './HamburgerMenu'
 
 interface HeaderProps {
@@ -21,6 +22,7 @@ interface HeaderProps {
   onOpenNames: () => void
   onOpenHistory: () => void
   onOpenAppearance: () => void
+  onToggleLanguage: () => void
   onReconvert: () => void
   onReloadDict: () => void
   onDriveSync: () => void
@@ -53,6 +55,7 @@ export function Header({
   onOpenNames,
   onOpenHistory,
   onOpenAppearance,
+  onToggleLanguage,
   onReconvert,
   onReloadDict,
   onDriveSync,
@@ -61,6 +64,7 @@ export function Header({
   onResetDict,
   storageNote,
 }: HeaderProps) {
+  const { t } = useLocale()
   return (
     <header className="app-header">
       <HamburgerMenu
@@ -79,6 +83,7 @@ export function Header({
         onOpenNames={onOpenNames}
         onOpenHistory={onOpenHistory}
         onOpenAppearance={onOpenAppearance}
+        onToggleLanguage={onToggleLanguage}
         onReconvert={onReconvert}
         onReloadDict={onReloadDict}
         onDriveSync={onDriveSync}
@@ -95,16 +100,16 @@ export function Header({
               type="button"
               className="update-reload-btn"
               onClick={onApplyUpdate}
-              title="Reload to apply the new version"
+              title={t("Reload to apply the new version")}
             >
-              Update ready · Reload
+              {t("Update ready · Reload")}
             </button>
             <button
               type="button"
               className="update-dismiss-btn"
               onClick={onDismissUpdate}
-              aria-label="Dismiss update notification"
-              title="Dismiss"
+              aria-label={t("Dismiss update notification")}
+              title={t("Dismiss")}
             >
               ×
             </button>

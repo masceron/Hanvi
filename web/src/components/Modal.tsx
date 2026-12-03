@@ -1,3 +1,4 @@
+import { useLocale } from '../locale'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CloseIcon } from '../icons/SvgIcons'
 
@@ -21,6 +22,7 @@ interface ModalProps {
 }
 
 export function Modal({ title, className, onClose, footer, children }: ModalProps) {
+  const { t } = useLocale()
   const [isClosing, setIsClosing] = useState(false)
   const isClosingRef = useRef(false)
 
@@ -54,7 +56,7 @@ export function Modal({ title, className, onClose, footer, children }: ModalProp
       <div className={`modal ${className} ${isClosing ? 'modal-exit' : ''}`} role="dialog" aria-label={title}>
         <div className="popup-header">
           <span className="popup-title">{title}</span>
-          <button className="icon-btn close-btn" onClick={handleClose} title="Close (Esc)">
+          <button className="icon-btn close-btn" onClick={handleClose} title={t("Close (Esc)")}>
             <CloseIcon />
           </button>
         </div>

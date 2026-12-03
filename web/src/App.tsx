@@ -35,6 +35,8 @@ import {
 } from './recentNovels'
 import { loadFrequencySegmentation, saveFrequencySegmentation } from './segmentation'
 import { describeStorage, requestPersistence } from './storage'
+import { errorMessage, message, translator, type Message } from './i18n'
+import { LocaleContext } from './locale'
 
 type CoreStatus =
   | { state: 'loading' }
@@ -172,6 +174,9 @@ export default function App() {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [isNamesetChooserOpen, setIsNamesetChooserOpen] = useState(false)
   const [appearance, setAppearance] = useState<AppearanceSettings>(loadAppearance)
+  const locale = useMemo(() => ({ language: appearance.language, t: translator(appearance.language) }), [appearance.language])
+  const { t } = locale
+  const textFileLabel = t('Text files')
   const [frequencySegmentation, setFrequencySegmentation] = useState(loadFrequencySegmentation)
   // Whether the loaded dictionary has the segment weights frequency segmentation needs.
   const [segmentationAvailable, setSegmentationAvailable] = useState(false)
@@ -180,16 +185,16 @@ export default function App() {
   const internalDrag = useRef(false)
   const [isBusy, setIsBusy] = useState(false)
   const [progressPercent, setProgressPercent] = useState(30)
-  const [statusMessage, setStatusMessage] = useState('Loading dictionaries into memory…')
+  const [statusMessage, setStatusMessage] = useState<Message>('Loading dictionaries into memory…')
 
-  const [storageNote, setStorageNote] = useState('')
+  const [storageNote, setStorageNote] = useState<Message | null>(null)
 
   const workspaceRef = useRef<WorkspaceHandle>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dbInputRef = useRef<HTMLInputElement>(null)
   const [recentNovels, setRecentNovels] = useState<RecentNovel[]>([])
   const [recentHandles, setRecentHandles] = useState<Awaited<ReturnType<typeof loadNovelHandles>> | null>(null)
-  const [recentProblem, setRecentProblem] = useState<{ fingerprint: string; message: string } | null>(null)
+  const [recentProblem, setRecentProblem] = useState<{ fingerprint: string; message: Message } | null>(null)
   const fileToLocate = useRef<RecentNovel | null>(null)
   const activeReading = useRef<RecentNovel | null>(null)
   const saveReadingTimer = useRef<number | undefined>(undefined)
@@ -263,7 +268,7 @@ export default function App() {
         setProgressPercent(100)
         setStatusMessage(
           (await core.hasStorage())
-            ? `Dictionaries ready in ${(ms / 1000).toFixed(1)}s`
+            ? message('Dictionaries ready in {0}s', (ms / 1000).toFixed(1))
             : 'Dictionaries ready, but this browser cannot store them: edits last until the tab is closed.',
         )
         const shared = await sharePromise
@@ -274,7 +279,7 @@ export default function App() {
       .catch((error: unknown) => {
         const msg = String(error)
         setCoreStatus({ state: 'error', message: msg })
-        setStatusMessage('Error loading core: ' + msg)
+        setStatusMessage(message('Error loading core: {0}', errorMessage(error)))
       })
   }, [])
 
@@ -292,7 +297,7 @@ export default function App() {
 
     setIsBusy(true)
     setProgressPercent(40)
-    setStatusMessage(`Converting page ${pageIdx + 1}…`)
+    setStatusMessage(message('Converting page {0}…', pageIdx + 1))
 
     try {
       const pageStart = pageStartOffset(pages, pageIdx)
@@ -307,8 +312,7 @@ export default function App() {
       }))
       setProgressPercent(100)
       const cnChars = countChineseChars(text)
-      const countSuffix =
-        cnChars === 1 ? ' (1 character)' : ` (${cnChars} characters)`
+      const count = cnChars === 1 ? message('(1 character)') : message('({0} characters)', cnChars)
       let newlyStale = 0
       for (const fix of stale) {
         if (reportedStaleFixes.current.has(fix) || !overrides.current.includes(fix)) continue
@@ -318,14 +322,14 @@ export default function App() {
       if (newlyStale > 0) {
         setStatusMessage(
           newlyStale === 1
-            ? `Conversion completed${countSuffix}. One saved occurrence fix did not match this page.`
-            : `Conversion completed${countSuffix}. ${newlyStale} saved occurrence fixes did not match this page.`,
+            ? message('Conversion completed {0}. One saved occurrence fix did not match this page.', count)
+            : message('Conversion completed {0}. {1} saved occurrence fixes did not match this page.', count, newlyStale),
         )
       } else {
-        setStatusMessage(`Conversion completed${countSuffix}.`)
+        setStatusMessage(message('Conversion completed {0}.', count))
       }
     } catch (err) {
-      setStatusMessage(`Conversion error: ${err}`)
+      setStatusMessage(message('Conversion error: {0}', errorMessage(err)))
     } finally {
       if (id === conversionId.current) setIsBusy(false)
     }
@@ -385,7 +389,7 @@ export default function App() {
     file: File, expected: RecentNovel | null = null, handle?: FileSystemFileHandle,
   ) => {
     const request = ++openRequest.current
-    const report = (message: string) => {
+    const report = (message: Message) => {
       if (request !== openRequest.current) return
       if (expected) setRecentProblem({ fingerprint: expected.fingerprint, message })
       else setStatusMessage(message)
@@ -393,7 +397,7 @@ export default function App() {
     try {
       const text = await core.normalize(await file.text())
       if (!text.trim()) {
-        report(`“${file.name}” is empty.`)
+        report(message('“{0}” is empty.', file.name))
         return
       }
       const fingerprint = globalThis.crypto?.subtle ? await fingerprintText(text) : null
@@ -418,7 +422,7 @@ export default function App() {
         if (expected) setDialog((current) => current?.kind === 'recentNovels' ? null : current)
       }
     } catch {
-      report(`Could not read “${file.name}”.`)
+      report(message('Could not read “{0}”.', file.name))
     }
   }, [doc.pageLength, doc.nameSetId, saveReading, showText])
 
@@ -428,7 +432,7 @@ export default function App() {
       fileInputRef.current?.click()
     }
     try {
-      const picker = pickNovelHandle()
+      const picker = pickNovelHandle(textFileLabel)
       if (!picker) {
         browse()
         return
@@ -442,7 +446,7 @@ export default function App() {
     } catch {
       browse()
     }
-  }, [openLocalNovel])
+  }, [openLocalNovel, textFileLabel])
 
   const handleOpenFile = useCallback(() => pickLocalNovel(), [pickLocalNovel])
 
@@ -515,7 +519,7 @@ export default function App() {
       setProgressPercent(100)
       setStatusMessage('Saved to file.')
     } catch (err) {
-      setStatusMessage(`Failed to save: ${err}`)
+      setStatusMessage(message('Failed to save: {0}', errorMessage(err)))
     } finally {
       setIsBusy(false)
     }
@@ -585,7 +589,7 @@ export default function App() {
       await handleDictionaryChanged()
       setStatusMessage('Dictionary reloaded.')
     } catch (err) {
-      setStatusMessage(`Reload error: ${err}`)
+      setStatusMessage(message('Reload error: {0}', errorMessage(err)))
     } finally {
       setIsBusy(false)
     }
@@ -611,7 +615,7 @@ export default function App() {
       download('dict.db', await core.exportDb())
       setStatusMessage('Dictionary exported as dict.db.')
     } catch (err) {
-      setStatusMessage(`Export failed: ${err}`)
+      setStatusMessage(message('Export failed: {0}', errorMessage(err)))
     } finally {
       setIsBusy(false)
     }
@@ -625,14 +629,14 @@ export default function App() {
 
   // The page is re-converted even after a failure, which may come after the swap (when storing
   // it); the outcome is shown last, as re-converting reports its own status.
-  async function replaceDictionary(working: string, done: string, replace: () => Promise<void>) {
+  async function replaceDictionary(working: Message, done: Message, replace: () => Promise<void>) {
     setIsBusy(true)
     setStatusMessage(working)
     let outcome = done
     try {
       await replace()
     } catch (err) {
-      outcome = err instanceof Error ? err.message : String(err)
+      outcome = errorMessage(err)
     }
     await handleDictionaryChanged()
     setIsBusy(false)
@@ -640,7 +644,7 @@ export default function App() {
   }
 
   function handleImportDict(file: File) {
-    void replaceDictionary(`Importing ${file.name}…`, `Imported ${file.name}.`, async () => {
+    void replaceDictionary(message('Importing {0}…', file.name), message('Imported {0}.', file.name), async () => {
       const bytes = new Uint8Array(await file.arrayBuffer())
       await core.importDb(Comlink.transfer(bytes, [bytes.buffer]))
       void requestPersistence()
@@ -747,7 +751,7 @@ export default function App() {
       // Set here too, so a second tap before the next render grows it again.
       selectionRef.current = next
       setSelection(next)
-      setStatusMessage(`Selected ${next.endIndex - next.startIndex + 1} words. Tap Edit to edit.`)
+      setStatusMessage(message('Selected {0} words. Tap Edit to edit.', next.endIndex - next.startIndex + 1))
     },
     [flatTokens.length],
   )
@@ -802,7 +806,7 @@ export default function App() {
   }
 
   const activeNameset = nameSets.find((s) => s.id === doc.nameSetId) ?? null
-  const activeNamesetTitle = activeNameset ? activeNameset.title : 'None'
+  const activeNamesetTitle = activeNameset?.title ?? ''
 
   function openActiveNamesetEntries() {
     if (activeNameset) setDialog({ kind: 'entries', source: { kind: 'nameset', nameSet: activeNameset } })
@@ -868,7 +872,7 @@ export default function App() {
       }),
     )
     void core.onSaveError(
-      Comlink.proxy((message: string) => setStatusMessage(`Could not save the dictionary: ${message}`)),
+      Comlink.proxy((detail: string) => setStatusMessage(message('Could not save the dictionary: {0}', errorMessage(detail)))),
     )
   }, [])
 
@@ -1061,7 +1065,7 @@ export default function App() {
     }
   }
 
-  return (
+  const content = (
     <div
       className="hanvi-app"
       onDragEnter={handleDragEnter}
@@ -1084,10 +1088,10 @@ export default function App() {
         isMenuOpen={isMenuOpen}
         statusText={
           coreStatus.state === 'loading'
-            ? 'Loading…'
+            ? t("Loading…")
             : coreStatus.state === 'error'
-              ? 'Core Error'
-              : 'Ready'
+              ? t("Core Error")
+              : t("Ready")
         }
         isBusy={isBusy}
         hasUpdate={needRefresh}
@@ -1107,13 +1111,16 @@ export default function App() {
         onOpenNames={() => setDialog({ kind: 'entries', source: { kind: 'names' } })}
         onOpenHistory={() => setDialog({ kind: 'history' })}
         onOpenAppearance={() => setDialog({ kind: 'appearance' })}
+        onToggleLanguage={() => setAppearance((current) => ({
+          ...current, language: current.language === 'en' ? 'vi' : 'en',
+        }))}
         onReconvert={handleReconvert}
         onReloadDict={handleReloadDict}
         onDriveSync={() => setDialog({ kind: 'drive' })}
         onExportDict={handleExportDict}
         onImportDict={() => dbInputRef.current?.click()}
         onResetDict={() => setDialog({ kind: 'reset' })}
-        storageNote={storageNote}
+        storageNote={storageNote ? t(storageNote) : ''}
       />
 
       <Workspace
@@ -1142,7 +1149,7 @@ export default function App() {
 
       <BottomBar
         progressPercent={progressPercent}
-        statusMessage={statusMessage}
+        statusMessage={t(statusMessage)}
         activeNamesetTitle={activeNamesetTitle}
         charPerPage={doc.pageLength}
         onOpenNamesetChooser={() => setIsNamesetChooserOpen(true)}
@@ -1195,29 +1202,27 @@ export default function App() {
       )}
       {dialog?.kind === 'import' && (
         <ConfirmDialog
-          title="Import dictionary"
-          confirmLabel="Replace"
-          extraAction={{ label: 'Export current first', onClick: () => void handleExportDict() }}
+          title={t("Import dictionary")}
+          confirmLabel={t("Replace")}
+          extraAction={{ label: t("Export current first"), onClick: () => void handleExportDict() }}
           onConfirm={() => handleImportDict(dialog.file)}
           onClose={() => setDialog(null)}
         >
           <p>
-            Replace your dictionary with <strong>{dialog.file.name}</strong>? All of your current phrases, names
-            and namesets, edits included, are replaced; other open tabs switch too.
+            {t('Replace your dictionary with {0}? All of your current phrases, names and namesets, edits included, are replaced; other open tabs switch too.', dialog.file.name)}
           </p>
         </ConfirmDialog>
       )}
       {dialog?.kind === 'reset' && (
         <ConfirmDialog
-          title="Reset dictionary"
-          confirmLabel="Reset"
-          extraAction={{ label: 'Export current first', onClick: () => void handleExportDict() }}
+          title={t("Reset dictionary")}
+          confirmLabel={t("Reset")}
+          extraAction={{ label: t("Export current first"), onClick: () => void handleExportDict() }}
           onConfirm={handleResetDict}
           onClose={() => setDialog(null)}
         >
           <p>
-            Go back to the dictionary that comes with Hanvi? Every edit and nameset you made, and any imported
-            dictionary, is discarded.
+            {t("Go back to the dictionary that comes with Hanvi? Every edit and nameset you made, and any imported dictionary, is discarded.")}
           </p>
         </ConfirmDialog>
       )}
@@ -1239,15 +1244,16 @@ export default function App() {
           <div className="drop-overlay-card">
             {dragKind === 'file' ? (
               <>
-                <span className="drop-overlay-title">Drop file to open</span>
-                <span className="drop-overlay-subtitle">Supports .txt text files and .db dictionaries</span>
+                <span className="drop-overlay-title">{t("Drop file to open")}</span>
+                <span className="drop-overlay-subtitle">{t("Supports .txt text files and .db dictionaries")}</span>
               </>
             ) : (
-              <span className="drop-overlay-title">Drop text to convert</span>
+              <span className="drop-overlay-title">{t("Drop text to convert")}</span>
             )}
           </div>
         </div>
       )}
     </div>
   )
+  return <LocaleContext value={locale}>{content}</LocaleContext>
 }

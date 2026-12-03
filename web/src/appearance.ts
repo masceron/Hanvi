@@ -1,7 +1,10 @@
+import type { Language } from './i18n'
+
 export type ThemeId = 'dark' | 'sepia' | 'light'
 export type FontChoice = 'default' | 'sans' | 'serif'
 
 export interface AppearanceSettings {
+  language: Language
   theme: ThemeId
   font: FontChoice
   fontSize: number
@@ -9,6 +12,7 @@ export interface AppearanceSettings {
 }
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
+  language: 'en',
   theme: 'dark',
   font: 'default',
   fontSize: 16,
@@ -45,6 +49,7 @@ export function loadAppearance(): AppearanceSettings {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')
     if (!raw || typeof raw !== 'object') return DEFAULT_APPEARANCE
     return {
+      language: raw.language === 'vi' ? 'vi' : DEFAULT_APPEARANCE.language,
       theme: isThemeId(raw.theme) ? raw.theme : DEFAULT_APPEARANCE.theme,
       font: isFontChoice(raw.font) ? raw.font : DEFAULT_APPEARANCE.font,
       fontSize:
@@ -71,6 +76,7 @@ export function saveAppearance(settings: AppearanceSettings) {
 
 export function applyAppearance(settings: AppearanceSettings) {
   const root = document.documentElement
+  root.lang = settings.language
   root.dataset.theme = settings.theme
 
   const vnFont =
