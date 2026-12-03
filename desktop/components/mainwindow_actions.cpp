@@ -95,10 +95,10 @@ void MainWindow::setup_file_actions() {
     });
 
     connect(ui->read_from_file, &QAction::triggered, this, [this] {
-        static QString prev_dir = "/";
-        const auto name = QFileDialog::getOpenFileName(this, tr("Open Novel"), prev_dir, tr("Text files (*.txt)"));
+        const auto name = QFileDialog::getOpenFileName(this, tr("Open Novel"), load_novel_open_directory(),
+                                                       tr("Text files (*.txt)"));
         if (name.isEmpty()) return;
-        prev_dir = QFileInfo(name).absolutePath();
+        save_novel_open_directory(QFileInfo(name).absolutePath());
         open_file_path(name);
     });
 

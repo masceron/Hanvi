@@ -21,7 +21,7 @@ QString dict_db_path() {
 namespace {
     constexpr qsizetype recent_novel_limit = 10;
 
-    // Conversion settings, beside appearance.json.
+    // Desktop settings, beside appearance.json.
     QString settings_file_path() {
         const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
         return dir.isEmpty() ? QStringLiteral("settings.json") : dir + QStringLiteral("/settings.json");
@@ -133,6 +133,19 @@ namespace {
                 updated.overrides_by_text.insert(it.key(), it.value());
         }
     }
+}
+
+QString load_novel_open_directory() {
+    const auto directory = read_settings().value(QStringLiteral("novelOpenDirectory")).toString();
+    return QDir::isAbsolutePath(directory) && QDir(directory).exists() ? directory : QStringLiteral("/");
+}
+
+void save_novel_open_directory(const QString &directory) {
+    auto settings = read_settings();
+    const auto key = QStringLiteral("novelOpenDirectory");
+    if (settings.value(key).toString() == directory) return;
+    settings.insert(key, directory);
+    write_settings(settings);
 }
 
 bool load_frequency_segmentation() {
