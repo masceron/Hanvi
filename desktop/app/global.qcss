@@ -31,6 +31,38 @@ QPushButton:checked {
     color: #ffffff;
 }
 
+DriveSyncDialog QPushButton#connect_google:enabled,
+DriveSyncDialog QPushButton#publish:enabled {
+    background-color: #4b4ec4;
+    border-color: #6164f6;
+    color: #ffffff;
+    font-weight: bold;
+}
+
+DriveSyncDialog QPushButton#connect_google:hover:enabled,
+DriveSyncDialog QPushButton#publish:hover:enabled {
+    background-color: #494ccf;
+}
+
+DriveSyncDialog QPushButton#use_drive:enabled {
+    border-color: #b88634;
+    font-weight: bold;
+}
+
+DriveSyncDialog QPushButton#disconnect:enabled {
+    border-color: #c25252;
+}
+
+DriveSyncDialog QPushButton:focus:enabled {
+    border-style: dashed;
+}
+
+DriveSyncDialog QPushButton:disabled {
+    background-color: #22222a;
+    border-color: #3b3b4a;
+    color: #666675;
+}
+
 QPushButton#close_popup {
     background-color: #2b2b2b;
     border: 1px solid #CC5500;

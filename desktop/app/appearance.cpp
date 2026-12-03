@@ -88,6 +88,8 @@ namespace {
     // background. Appended after remapping so they are not remapped themselves.
     constexpr auto kLightThemeWhiteText = R"(
 QPushButton:checked { color: #ffffff; }
+DriveSyncDialog QPushButton#connect_google:enabled,
+DriveSyncDialog QPushButton#publish:enabled { color: #ffffff; }
 QPushButton#window_close_btn:hover, QPushButton#window_close_btn:pressed { color: #ffffff; }
 QPushButton#delete_button:hover, QPushButton#clear_history_button:hover,
 QPushButton#add_button:hover, QPushButton#edit_button:hover, QPushButton#undo_button:hover,

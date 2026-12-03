@@ -55,21 +55,57 @@
     </widget>
    </item>
    <item>
-    <layout class="QHBoxLayout" name="sync_controls">
-     <item><widget class="QPushButton" name="connect_google"><property name="text"><string>Connect Google Drive</string></property></widget></item>
-     <item><widget class="QPushButton" name="check_now"><property name="text"><string>Check now</string></property></widget></item>
-    </layout>
-   </item>
-   <item>
-    <layout class="QHBoxLayout" name="copy_controls">
-     <item><widget class="QPushButton" name="publish"><property name="text"><string>Publish to Drive</string></property></widget></item>
-     <item><widget class="QPushButton" name="use_drive"><property name="text"><string>Use Drive copy</string></property></widget></item>
-    </layout>
-   </item>
-   <item>
-    <widget class="QDialogButtonBox" name="buttons">
-     <property name="standardButtons"><set>QDialogButtonBox::StandardButton::Close</set></property>
+    <widget class="QPushButton" name="connect_google">
+     <property name="text"><string>Connect Google Drive</string></property>
+     <property name="autoDefault"><bool>false</bool></property>
     </widget>
+   </item>
+   <item>
+    <widget class="QPushButton" name="check_now">
+     <property name="text"><string>Check now</string></property>
+     <property name="autoDefault"><bool>false</bool></property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QWidget" name="copy_controls">
+     <layout class="QHBoxLayout" name="copy_layout" stretch="1,1">
+      <property name="spacing"><number>12</number></property>
+      <property name="leftMargin"><number>0</number></property>
+      <property name="topMargin"><number>0</number></property>
+      <property name="rightMargin"><number>0</number></property>
+      <property name="bottomMargin"><number>0</number></property>
+      <item>
+       <widget class="QPushButton" name="publish">
+        <property name="text"><string>Publish to Drive</string></property>
+        <property name="toolTip"><string>Send this computer's dictionary to Google Drive.</string></property>
+        <property name="autoDefault"><bool>false</bool></property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="use_drive">
+        <property name="text"><string>Use Drive copy</string></property>
+        <property name="toolTip"><string>Replace this computer's dictionary with the Google Drive copy.</string></property>
+        <property name="autoDefault"><bool>false</bool></property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="footer">
+     <property name="topMargin"><number>8</number></property>
+     <item>
+      <widget class="QPushButton" name="disconnect">
+       <property name="text"><string>Disconnect</string></property>
+       <property name="autoDefault"><bool>false</bool></property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QDialogButtonBox" name="buttons">
+       <property name="standardButtons"><set>QDialogButtonBox::StandardButton::Close</set></property>
+      </widget>
+     </item>
+    </layout>
    </item>
   </layout>
  </widget>

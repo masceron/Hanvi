@@ -594,6 +594,30 @@ body {
   color: var(--text-secondary);
 }
 
+.drive-sync-dialog .popup-body {
+  overflow-y: auto;
+}
+
+.drive-sync-dialog .popup-footer {
+  flex-wrap: wrap;
+}
+
+.drive-sync-actions,
+.drive-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.drive-sync-actions .btn {
+  flex: 1;
+  min-width: max-content;
+}
+
+.drive-account-actions {
+  margin-inline-end: auto;
+}
+
 .drive-progress {
   display: flex;
   align-items: center;

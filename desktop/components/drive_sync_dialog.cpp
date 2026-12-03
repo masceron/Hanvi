@@ -193,6 +193,9 @@ DriveSyncDialog::DriveSyncDialog(QString dictionary_path, std::function<bool()> 
         if (state == Qt::ApplicationActive) sync(Operation::Check);
     });
     connect(ui_->connect_google, &QPushButton::clicked, this, &DriveSyncDialog::connect_google);
+    connect(ui_->disconnect, &QPushButton::clicked, this, [this] {
+        forget_sign_in(tr("Disconnected from Google Drive."));
+    });
     connect(ui_->client_id, &QLineEdit::textChanged, this, &DriveSyncDialog::refresh_controls);
     connect(ui_->client_secret, &QLineEdit::textChanged, this, &DriveSyncDialog::refresh_controls);
     connect(ui_->check_now, &QPushButton::clicked, this, [this] { sync(Operation::Check); });
@@ -262,10 +265,6 @@ void DriveSyncDialog::forget_sign_in(const QString &message) {
 }
 
 void DriveSyncDialog::connect_google() {
-    if (!oauth_.token().isEmpty() || !oauth_.refreshToken().isEmpty()) {
-        forget_sign_in(tr("Disconnected from Google Drive."));
-        return;
-    }
     const DriveOAuthSettings settings{ui_->client_id->text().trimmed(), ui_->client_secret->text().trimmed()};
     if (settings.client_id.isEmpty() || settings.client_secret.isEmpty()) return;
     if (settings.client_id != oauth_.clientIdentifier() || settings.client_secret != oauth_.clientIdentifierSharedKey()) {
@@ -295,11 +294,14 @@ void DriveSyncDialog::refresh_controls() {
     const bool configured = !ui_->client_id->text().trimmed().isEmpty() && !ui_->client_secret->text().trimmed().isEmpty();
     ui_->credentials->setVisible(!connected);
     ui_->credentials->setEnabled(!busy_);
-    ui_->connect_google->setText(connected ? tr("Disconnect") : tr("Connect Google Drive"));
-    ui_->connect_google->setEnabled(!busy_ && (connected || configured));
+    ui_->connect_google->setVisible(!connected);
+    ui_->connect_google->setEnabled(!busy_ && configured);
+    ui_->check_now->setVisible(connected);
     ui_->check_now->setEnabled(!busy_ && connected);
-    ui_->publish->setEnabled(!busy_ && connected);
-    ui_->use_drive->setEnabled(!busy_ && connected);
+    ui_->copy_controls->setVisible(connected);
+    ui_->copy_controls->setEnabled(!busy_);
+    ui_->disconnect->setVisible(connected);
+    ui_->disconnect->setEnabled(!busy_);
 }
 
 void DriveSyncDialog::finish(const QString &message, bool notify) {

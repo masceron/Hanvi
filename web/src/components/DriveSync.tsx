@@ -243,9 +243,22 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
     <>
       <Modal
         title="Google Drive Sync"
-        className="confirm-dialog"
+        className="confirm-dialog drive-sync-dialog"
         onClose={onClose}
-        footer={(close) => <button className="btn close-popup-btn" onClick={close}>Close</button>}
+        footer={(close) => (
+          <>
+            <div className="drive-account-actions">
+              {authorization && (
+                <button className="btn" disabled={busy} onClick={() => {
+                  setAuthorization(null)
+                  setStatus('Disconnected from Google Drive.')
+                }}>Disconnect</button>
+              )}
+              <button className="btn" disabled={!canConnect} onClick={() => connect(true)}>Switch account</button>
+            </div>
+            <button className="btn close-popup-btn" onClick={close}>Close</button>
+          </>
+        )}
       >
         <div className="popup-body confirm-body">
           <p role="status">{status}</p>
@@ -264,21 +277,16 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
               />
             </label>
           )}
-          <div className="dict-actions">
+          <div className="drive-sync-actions">
             {authorization ? (
               <>
                 <button className="btn" disabled={busy} onClick={() => void run('check')}>Check now</button>
                 <button className="btn btn-primary" disabled={busy} onClick={() => void run('publish')}>Publish to Drive</button>
                 <button className="btn" disabled={busy} onClick={() => void run('download')}>Use Drive copy</button>
-                <button className="btn" disabled={busy} onClick={() => {
-                  setAuthorization(null)
-                  setStatus('Disconnected from Google Drive.')
-                }}>Disconnect</button>
               </>
             ) : (
               <button className="btn btn-primary" disabled={!canConnect} onClick={() => connect()}>Connect Google Drive</button>
             )}
-            <button className="btn" disabled={!canConnect} onClick={() => connect(true)}>Switch account</button>
           </div>
         </div>
       </Modal>
