@@ -17,6 +17,7 @@
 #include "rulepopup.h"
 #include "update_dialog.h"
 
+#include <QActionGroup>
 #include <QDesktopServices>
 #include <QDir>
 #include <QEventLoopLocker>
@@ -292,23 +293,39 @@ void MainWindow::setup_hamburger_menu() {
     });
 
     const auto running_language = appearance_.language;
-    const auto update_language_action = [this] {
-        const auto next = appearance_.language == InterfaceLanguage::English
-                              ? QStringLiteral("Tiếng Việt") : QStringLiteral("English");
-        ui->switch_language->setText(tr("Language: %1").arg(next));
+    auto *language_menu = new QMenu(tr("Language"), ui->hamburger_menu);
+    language_menu->setObjectName(QStringLiteral("language_menu"));
+    ui->switch_language->setText(language_menu->title());
+    ui->switch_language->setMenu(language_menu);
+
+    auto *english = language_menu->addAction(QStringLiteral("English"));
+    english->setObjectName(QStringLiteral("language_english"));
+    auto *vietnamese = language_menu->addAction(QStringLiteral("Tiếng Việt"));
+    vietnamese->setObjectName(QStringLiteral("language_vietnamese"));
+    auto *languages = new QActionGroup(language_menu);
+    for (auto *choice : {english, vietnamese}) {
+        choice->setCheckable(true);
+        languages->addAction(choice);
+    }
+    const auto check_saved_language = [this, english, vietnamese] {
+        (appearance_.language == InterfaceLanguage::English ? english : vietnamese)->setChecked(true);
     };
-    update_language_action();
-    connect(ui->switch_language, &QAction::triggered, this, [this, running_language, update_language_action] {
-        auto settings = appearance_;
-        settings.language = settings.language == InterfaceLanguage::English
-                                ? InterfaceLanguage::Vietnamese : InterfaceLanguage::English;
-        if (!save_appearance(settings)) {
-            QMessageBox::warning(this, tr("Language"), tr("Could not save the language preference."));
-            return;
+    check_saved_language();
+    connect(languages, &QActionGroup::triggered, this, [this, english, running_language, check_saved_language](QAction *action) {
+        const auto language = action == english ? InterfaceLanguage::English : InterfaceLanguage::Vietnamese;
+        if (language == appearance_.language && language == running_language) return;
+
+        if (language != appearance_.language) {
+            auto settings = appearance_;
+            settings.language = language;
+            if (!save_appearance(settings)) {
+                check_saved_language();
+                QMessageBox::warning(this, tr("Language"), tr("Could not save the language preference."));
+                return;
+            }
+            appearance_.language = language;
         }
-        appearance_.language = settings.language;
-        update_language_action();
-        if (settings.language == running_language) {
+        if (language == running_language) {
             ui->statusbar->showMessage(tr("The current language will be kept."), 10'000);
             return;
         }

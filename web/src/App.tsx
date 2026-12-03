@@ -1111,9 +1111,8 @@ export default function App() {
         onOpenNames={() => setDialog({ kind: 'entries', source: { kind: 'names' } })}
         onOpenHistory={() => setDialog({ kind: 'history' })}
         onOpenAppearance={() => setDialog({ kind: 'appearance' })}
-        onToggleLanguage={() => setAppearance((current) => ({
-          ...current, language: current.language === 'en' ? 'vi' : 'en',
-        }))}
+        onSelectLanguage={(language) => setAppearance((current) =>
+          current.language === language ? current : { ...current, language })}
         onReconvert={handleReconvert}
         onReloadDict={handleReloadDict}
         onDriveSync={() => setDialog({ kind: 'drive' })}

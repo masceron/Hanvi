@@ -858,10 +858,6 @@
         <translation>Chưa dùng bộ tên nào. Hãy chọn một bộ tên trước.</translation>
     </message>
     <message>
-        <source>Language: %1</source>
-        <translation>Ngôn ngữ: %1</translation>
-    </message>
-    <message>
         <source>Language</source>
         <translation>Ngôn ngữ</translation>
     </message>

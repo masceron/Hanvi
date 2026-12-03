@@ -1,3 +1,4 @@
+import type { Language } from '../i18n'
 import { useLocale } from '../locale'
 import { HamburgerMenu } from './HamburgerMenu'
 
@@ -22,7 +23,7 @@ interface HeaderProps {
   onOpenNames: () => void
   onOpenHistory: () => void
   onOpenAppearance: () => void
-  onToggleLanguage: () => void
+  onSelectLanguage: (language: Language) => void
   onReconvert: () => void
   onReloadDict: () => void
   onDriveSync: () => void
@@ -55,7 +56,7 @@ export function Header({
   onOpenNames,
   onOpenHistory,
   onOpenAppearance,
-  onToggleLanguage,
+  onSelectLanguage,
   onReconvert,
   onReloadDict,
   onDriveSync,
@@ -83,7 +84,7 @@ export function Header({
         onOpenNames={onOpenNames}
         onOpenHistory={onOpenHistory}
         onOpenAppearance={onOpenAppearance}
-        onToggleLanguage={onToggleLanguage}
+        onSelectLanguage={onSelectLanguage}
         onReconvert={onReconvert}
         onReloadDict={onReloadDict}
         onDriveSync={onDriveSync}

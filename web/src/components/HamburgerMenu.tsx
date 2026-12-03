@@ -1,6 +1,12 @@
-import { useLocale } from '../locale'
 import { useEffect, useRef } from 'react'
-import { HamburgerIcon } from '../icons/SvgIcons'
+import type { Language } from '../i18n'
+import { ChevronRightIcon, HamburgerIcon } from '../icons/SvgIcons'
+import { useLocale } from '../locale'
+
+const languages = [
+  { value: 'en', name: 'English' },
+  { value: 'vi', name: 'Tiếng Việt' },
+] as const
 
 interface HamburgerMenuProps {
   isOpen: boolean
@@ -18,7 +24,7 @@ interface HamburgerMenuProps {
   onOpenNames: () => void
   onOpenHistory: () => void
   onOpenAppearance: () => void
-  onToggleLanguage: () => void
+  onSelectLanguage: (language: Language) => void
   onReconvert: () => void
   onReloadDict: () => void
   onExportDict: () => void
@@ -44,7 +50,7 @@ export function HamburgerMenu({
   onOpenNames,
   onOpenHistory,
   onOpenAppearance,
-  onToggleLanguage,
+  onSelectLanguage,
   onReconvert,
   onReloadDict,
   onExportDict,
@@ -54,8 +60,6 @@ export function HamburgerMenu({
   onDriveSync,
 }: HamburgerMenuProps) {
   const { language, t } = useLocale()
-  const nextLanguage = language === 'en' ? 'vi' : 'en'
-  const nextLanguageName = nextLanguage === 'vi' ? 'Tiếng Việt' : 'English'
   const containerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -213,15 +217,27 @@ export function HamburgerMenu({
             <span>{t("Appearance…")}</span>
           </button>
 
-          <button
-            className="menu-item"
-            type="button"
-            onClick={onToggleLanguage}
-            aria-label={t("Switch interface language to {0}", nextLanguageName)}
-          >
-            <span>{t("Language")}</span>
-            <span lang={nextLanguage}>{nextLanguageName}</span>
-          </button>
+          <details className="menu-language">
+            <summary className="menu-item">
+              <span>{t('Language')}</span>
+              <ChevronRightIcon className="menu-language-chevron" aria-hidden="true" />
+            </summary>
+            <div role="group" aria-label={t('Language')}>
+              {languages.map(({ value, name }) => (
+                <button
+                  key={value}
+                  className="menu-item menu-language-option"
+                  type="button"
+                  lang={value}
+                  aria-pressed={language === value}
+                  onClick={() => onSelectLanguage(value)}
+                >
+                  <span>{name}</span>
+                  {language === value && <span aria-hidden="true">✓</span>}
+                </button>
+              ))}
+            </div>
+          </details>
 
           <div className="menu-separator" />
 

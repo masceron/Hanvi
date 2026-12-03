@@ -196,7 +196,6 @@ export const vietnamese = {
   "Import Dictionary…": "Nhập từ điển…",
   "Reset to Bundled Dictionary…": "Khôi phục từ điển mặc định…",
   "Language": "Ngôn ngữ",
-  "Switch interface language to {0}": "Đổi ngôn ngữ giao diện sang {0}",
   "Reload to apply the new version": "Tải lại để áp dụng phiên bản mới",
   "Update ready · Reload": "Có bản cập nhật · Tải lại",
   "Dismiss update notification": "Ẩn thông báo cập nhật",

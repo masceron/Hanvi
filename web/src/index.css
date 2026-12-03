@@ -355,6 +355,22 @@ body {
   color: var(--text-muted);
 }
 
+.menu-language > summary {
+  list-style: none;
+}
+
+.menu-language > summary::-webkit-details-marker {
+  display: none;
+}
+
+.menu-language[open] .menu-language-chevron {
+  transform: rotate(90deg);
+}
+
+.menu-language-option {
+  padding-inline-start: 24px;
+}
+
 .menu-separator {
   flex: 0 0 1px;
   background-color: var(--border-subtle);
