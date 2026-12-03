@@ -11,6 +11,8 @@
 
 namespace hanvi {
     namespace {
+        constexpr std::u16string_view capitalizing_punctuation = u".!?…:;[";
+
         struct Progress {
             const std::function<void(int)> &progress_callback = nullptr;
             int next_val = 2500;
@@ -122,10 +124,8 @@ namespace hanvi {
             if (!found_sv) {
                 if (is_surrogate) {
                     sv_reading += cn.substr(idx, 2);
-                } else if (auto pit = punctuations.find(ch); pit != punctuations.end()) {
-                    sv_reading.push_back(pit->second);
                 } else {
-                    sv_reading.push_back(ch);
+                    sv_reading.push_back(detail::normalize_punctuation(ch));
                 }
             }
 
@@ -153,40 +153,20 @@ namespace hanvi {
         return sv_reading;
     }
 
-    static char16_t normalize_char(const char16_t c) noexcept {
-        if (const auto it = punctuations.find(c); it != punctuations.end()) {
-            return it->second;
-        }
-        if (std::u16string_view(u"％＋－．／").contains(c)) return static_cast<char16_t>(c - 0xFEE0);
-        const uint16_t code = c;
-        if (code >= 0xFF21 && code <= 0xFF3A) // Ａ-Ｚ
-        {
-            return static_cast<char16_t>(code - 0xFEE0);
-        }
-        if (code >= 0xFF41 && code <= 0xFF5A) // ａ-ｚ
-        {
-            return static_cast<char16_t>(code - 0xFEE0);
-        }
-        if (code >= 0xFF10 && code <= 0xFF19) // ０-９
-        {
-            return static_cast<char16_t>(code - 0xFEE0);
-        }
-        return c;
-    }
-
     static bool should_append_space(const std::u16string_view &input, const size_t current_end_idx,
                                     const char16_t current_char_source = 0,
                                     const bool in_quote = false,
                                     const bool in_single_quote = false) {
         static constexpr std::u16string_view openers(u"([<{");
-        if (current_char_source != 0) {
-            if (openers.find(current_char_source) != std::u16string_view::npos) {
+        const char16_t current_char = current_char_source == 0 ? 0 : detail::normalize_punctuation(current_char_source);
+        if (current_char != 0) {
+            if (openers.contains(current_char)) {
                 return false;
             }
-            if (current_char_source == u'"' && in_quote) {
+            if (current_char == u'"' && in_quote) {
                 return false;
             }
-            if (current_char_source == u'\'' && in_single_quote) {
+            if (current_char == u'\'' && in_single_quote) {
                 return false;
             }
         }
@@ -194,7 +174,7 @@ namespace hanvi {
         static constexpr std::u16string_view closers(u".,;:!?)]}>…");
 
         if (current_end_idx < input.length()) {
-            const char16_t next_char = input[current_end_idx];
+            const char16_t next_char = detail::normalize_punctuation(input[current_end_idx]);
 
             if (next_char == u'"') {
                 if (in_quote) {
@@ -204,14 +184,14 @@ namespace hanvi {
                 if (in_single_quote) {
                     return false;
                 }
-            } else if (closers.find(next_char) != std::u16string_view::npos) {
+            } else if (closers.contains(next_char)) {
                 return false;
             }
 
-            char16_t prev_char = current_char_source;
+            char16_t prev_char = current_char;
 
             if (prev_char == 0 && current_end_idx > 0) {
-                prev_char = input[current_end_idx - 1];
+                prev_char = detail::normalize_punctuation(input[current_end_idx - 1]);
             }
 
             if (prev_char != 0) {
@@ -255,12 +235,6 @@ namespace hanvi {
 
     static bool by_frequency() {
         return segmentation.load(std::memory_order_relaxed) == Segmentation::Frequency && dictionary.has_weights();
-    }
-
-    static std::u16string normalize_literal(const std::u16string_view source) {
-        std::u16string result(source);
-        std::ranges::transform(result, result.begin(), normalize_char);
-        return result;
     }
 
     static void convert_recursive_aligned(const std::u16string_view input, const size_t start_offset,
@@ -348,7 +322,7 @@ namespace hanvi {
                 tok.vn = source;
                 cap_next = false;
             } else if (next->kind == SourceTokenKind::Literal) {
-                tok.sv = normalize_literal(source);
+                tok.sv = detail::normalize_literal(source);
                 if (cap_next && !tok.sv.empty()) {
                     tok.sv[0] = to_upper_char16(tok.sv[0]);
                     cap_next = false;
@@ -379,14 +353,9 @@ namespace hanvi {
                     tok.vn = tok.cn;
                     tok.sv = tok.cn;
                 } else {
-                    if (auto pit = punctuations.find(ch); pit != punctuations.end()) {
-                        tok.vn = pit->second;
-                    } else {
-                        tok.vn = ch;
-                    }
+                    tok.vn = detail::normalize_punctuation(ch);
                     tok.sv = tok.vn;
 
-                    static constexpr std::u16string_view punctuators(u".!?…:;");
                     static constexpr std::u16string_view comma(u",");
 
                     // An opening quote starts a sentence; a closing one leaves that to the punctuation inside it.
@@ -394,7 +363,7 @@ namespace hanvi {
                         if (!in_quote) cap_next = true;
                         in_quote = !in_quote;
                         is_punctuator = true;
-                    } else if (punctuators.find(tok.vn) != std::u16string_view::npos) {
+                    } else if (capitalizing_punctuation.contains(tok.vn)) {
                         cap_next = true;
                         is_punctuator = true;
                     } else if (comma.find(tok.vn) != std::u16string_view::npos) {
@@ -524,7 +493,7 @@ namespace hanvi {
                     trans = source;
                     cap_next = false;
                 } else {
-                    trans = literal ? normalize_literal(source) : next->translation.str();
+                    trans = literal ? detail::normalize_literal(source) : next->translation.str();
                     if (cap_next && (!literal || !trans.empty())) {
                         if (!trans.empty()) trans[0] = to_upper_char16(trans[0]);
                         cap_next = false;
@@ -557,19 +526,14 @@ namespace hanvi {
             } else if (is_surrogate) {
                 translated_text = source;
             } else {
-                if (auto pit = punctuations.find(ch); pit != punctuations.end()) {
-                    translated_text = pit->second;
-                } else {
-                    translated_text = ch;
-                }
-                static constexpr std::u16string_view punctuators(u".!?…:;");
+                translated_text = detail::normalize_punctuation(ch);
                 static constexpr std::u16string_view comma(u",");
                 // As in convert_recursive_aligned: only an opening quote starts a sentence.
                 // in_quote is flipped further down, once the quote is written.
                 if (translated_text == u"\"") {
                     if (!in_quote) cap_next = true;
                     is_punctuator = true;
-                } else if (punctuators.find(translated_text) != std::u16string_view::npos) {
+                } else if (capitalizing_punctuation.contains(translated_text)) {
                     cap_next = true;
                     is_punctuator = true;
                 } else if (comma.find(translated_text) != std::u16string_view::npos) {

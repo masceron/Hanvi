@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -8,6 +9,8 @@
 
 namespace hanvi::detail {
     enum class SourceTokenKind { Newline, Space, Name, Phrase, Rule, Literal, Url, Character };
+
+    std::u16string normalize_literal(std::u16string_view source);
 
     struct SourceToken {
         size_t start; // UTF-16 offset within this consumer's input slice

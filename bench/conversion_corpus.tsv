@@ -10,5 +10,7 @@ comparison-dictionary-phrase	他比我高。	Hắn cao hơn ta.	Hắn cao hơn t
 comparison-rule-empty-ending	他不比那个孩子高。	Hắn không cao bằng đứa bé kia.	Hắn không cao bằng đứa bé kia.	Hắn không cao bằng đứa bé kia.	Hắn không cao bằng đứa bé kia.
 grammar-rule-after-surrogate-pair	😀他们把流浪猫当家人。	😀 Bọn hắn coi mèo hoang là người nhà.	😀 Bọn hắn coi mèo hoang là người nhà.	😀 Bọn hắn coi mèo hoang là người nhà.	😀 Bọn hắn coi mèo hoang là người nhà.
 identifier-clock-and-version	账号 user_name，时间 12:30，版本 1.2.3。	Tài khoản user _ name, thời gian 12:30, phiên bản 1.2.3.	Tài khoản  user _ name, thời gian  12:30, phiên bản  1.2.3.	Tài khoản user _ name, thời gian 12:30, phiên bản 1.2.3.	Tài khoản  user _ name, thời gian  12:30, phiên bản  1.2.3.
+numeric-punctuation-variants	１２：３４：５６；２０２６－１２-０３；３／４；＋１２．５％；１３〜１７。	12:34:56; 2026-12-03; 3/4; +12.5%; 13~17.	12:34:56; 2026-12-03; 3/4; +12.5%; 13~17.	12:34:56; 2026-12-03; 3/4; +12.5%; 13~17.	12:34:56; 2026-12-03; 3/4; +12.5%; 13~17.
 url-query	他打开 https://example.com/a?x=1&y=2。	Hắn mở ra https://example.com/a?x=1&y=2.	Hắn mở ra  https://example.com/a?x=1&y=2.	Hắn mở ra https://example.com/a?x=1&y=2.	Hắn mở ra  https://example.com/a?x=1&y=2.
 traditional-and-punctuation	𠮷：『繁體中文』	Cát: 'phồn thể tiếng Trung'	Cát: 'phồn thể tiếng Trung'	Cát: 'phồn thể tiếng Trung'	Cát: 'phồn thể tiếng Trung'
+capitalize-after-open-square-bracket	他[我]【你】。	Hắn [Ta] [Ngươi].	Hắn [Ta] [Ngươi].	Hắn [Ta] [Ngươi].	Hắn [Ta] [Ngươi].

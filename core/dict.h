@@ -46,6 +46,13 @@ namespace hanvi {
     void load_name_set(int id);
 
     void reload_dict(const std::function<void()> &on_finished = nullptr);
+
+    namespace detail {
+        inline char16_t normalize_punctuation(const char16_t ch) noexcept {
+            const auto it = punctuations.find(ch);
+            return it == punctuations.end() ? ch : it->second;
+        }
+    }
 } // namespace hanvi
 
 using hanvi::sv_readings;

@@ -6,6 +6,13 @@
 
 namespace hanvi::detail {
     namespace {
+        char16_t normalize_literal_char(const char16_t ch) noexcept {
+            if (const auto it = punctuations.find(ch); it != punctuations.end()) return it->second;
+            // Dictionaries can omit width variants and the wave dash.
+            if (ch >= 0xFF01 && ch <= 0xFF5E) return static_cast<char16_t>(ch - 0xFEE0);
+            return ch == u'〜' ? u'~' : ch;
+        }
+
         struct DigitCount {
             size_t min = 0;
             size_t max = 0;
@@ -17,23 +24,23 @@ namespace hanvi::detail {
         };
 
         constexpr size_t unlimited_digits = std::u16string_view::npos;
-        constexpr std::u16string_view decimal_separators = u".,．，";
-        constexpr std::u16string_view range_separators = u"-－–~～〜";
-        constexpr std::u16string_view number_joiners = u":：.,．，/／";
-        constexpr std::u16string_view number_signs = u"+-＋－−";
+        constexpr std::u16string_view decimal_separators = u".,";
+        constexpr std::u16string_view range_separators = u"-–~";
+        constexpr std::u16string_view number_joiners = u":.,/";
+        constexpr std::u16string_view number_signs = u"+-−";
         constexpr NumericPattern numeric_patterns[] = {
-            {u":：", {{1, 2}, {2, 2}, {2, 2}}}, // H:MM:SS or HH:MM:SS
-            {u":：", {{1, 2}, {2, 2}}},         // H:MM or HH:MM
-            {u":：", {{1, 1}, {1, 1}}},         // Short ratio or score
-            {u"/／", {{1, unlimited_digits}, {1, unlimited_digits}}}, // Fraction or part number
-            {u"/／", {{4, 4}, {1, 2}, {1, 2}}}, // Slash date, year first
-            {u"/／", {{1, 2}, {1, 2}, {4, 4}}}, // Slash date, year last
-            {u"-－", {{4, 4}, {1, 2}, {1, 2}}}, // Hyphenated date, year first
-            {u"-－", {{1, 2}, {1, 2}, {4, 4}}}, // Hyphenated date, year last
+            {u":", {{1, 2}, {2, 2}, {2, 2}}}, // H:MM:SS or HH:MM:SS
+            {u":", {{1, 2}, {2, 2}}},         // H:MM or HH:MM
+            {u":", {{1, 1}, {1, 1}}},         // Short ratio or score
+            {u"/", {{1, unlimited_digits}, {1, unlimited_digits}}}, // Fraction or part number
+            {u"/", {{4, 4}, {1, 2}, {1, 2}}}, // Slash date, year first
+            {u"/", {{1, 2}, {1, 2}, {4, 4}}}, // Slash date, year last
+            {u"-", {{4, 4}, {1, 2}, {1, 2}}}, // Hyphenated date, year first
+            {u"-", {{1, 2}, {1, 2}, {4, 4}}}, // Hyphenated date, year last
         };
 
         bool is_identifier_char(const char16_t ch) {
-            return is_latin_or_digit(ch) || ch == u'_' || ch == u'＿';
+            return is_latin_or_digit(ch) || normalize_literal_char(ch) == u'_';
         }
 
         size_t scan_digits(const std::u16string_view text, const size_t start, const size_t max = unlimited_digits) {
@@ -43,7 +50,8 @@ namespace hanvi::detail {
         }
 
         bool is_number_joiner(const char16_t ch, const std::u16string_view extra) {
-            return number_joiners.contains(ch) || extra.contains(ch);
+            const auto normalized = normalize_literal_char(ch);
+            return number_joiners.contains(normalized) || extra.contains(normalized);
         }
 
         bool number_boundary_before(const std::u16string_view text, const size_t start,
@@ -62,9 +70,10 @@ namespace hanvi::detail {
         size_t match_grouped_number(const std::u16string_view text, const size_t start, const size_t first_end) {
             if (first_end == text.size()) return 0;
             const size_t first_size = first_end - start;
+            const auto first_separator = normalize_literal_char(text[first_end]);
             size_t longest = 0;
             for (const auto &pattern: numeric_patterns) {
-                if (!pattern.separators.contains(text[first_end]) || first_size < pattern.groups[0].min ||
+                if (!pattern.separators.contains(first_separator) || first_size < pattern.groups[0].min ||
                     first_size > pattern.groups[0].max || !number_boundary_before(text, start, pattern.separators)) {
                     continue;
                 }
@@ -72,7 +81,7 @@ namespace hanvi::detail {
                 size_t end = first_end;
                 for (const auto &group: std::span(pattern.groups).subspan<1>()) {
                     if (group.max == 0) break;
-                    if (end == text.size() || !pattern.separators.contains(text[end])) {
+                    if (end == text.size() || !pattern.separators.contains(normalize_literal_char(text[end]))) {
                         end = start;
                         break;
                     }
@@ -91,8 +100,8 @@ namespace hanvi::detail {
         }
 
         bool digit_separator_at(const std::u16string_view text, const size_t pos) {
-            return decimal_separators.contains(text[pos]) && pos > 0 && pos + 1 < text.size() &&
-                   is_digit(text[pos - 1]) && is_digit(text[pos + 1]);
+            return pos > 0 && pos + 1 < text.size() && is_digit(text[pos - 1]) && is_digit(text[pos + 1]) &&
+                   decimal_separators.contains(normalize_literal_char(text[pos]));
         }
 
         size_t scan_decimal_tail(const std::u16string_view text, size_t end) {
@@ -102,16 +111,18 @@ namespace hanvi::detail {
 
         size_t scan_number_suffix(const std::u16string_view text, const size_t end) {
             if (end == text.size()) return end;
-            if (text[end] == u'°' && end + 1 < text.size() && std::u16string_view(u"CFcf").contains(text[end + 1])) {
+            const auto suffix = normalize_literal_char(text[end]);
+            if (suffix == u'°' && end + 1 < text.size() &&
+                std::u16string_view(u"CFcf").contains(normalize_literal_char(text[end + 1]))) {
                 return end + 2;
             }
-            return std::u16string_view(u"%％°℃℉").contains(text[end]) ? end + 1 : end;
+            return std::u16string_view(u"%°℃℉").contains(suffix) ? end + 1 : end;
         }
 
         size_t match_numeric_literal(const std::u16string_view text, const size_t start) {
             if (!number_boundary_before(text, start)) return 0;
 
-            const bool signed_number = number_signs.contains(text[start]);
+            const bool signed_number = !is_digit(text[start]);
             const size_t first = start + signed_number;
             const size_t first_end = scan_digits(text, first);
             if (first_end == first) return 0;
@@ -123,7 +134,7 @@ namespace hanvi::detail {
             if (!number_boundary_before(text, start, range_separators)) return 0;
             const size_t number_end = scan_decimal_tail(text, first_end);
             const size_t end = scan_number_suffix(text, number_end);
-            if (end < text.size() && range_separators.contains(text[end]) &&
+            if (end < text.size() && range_separators.contains(normalize_literal_char(text[end])) &&
                 end + 1 < text.size() && is_digit(text[end + 1])) {
                 const size_t right_number_end = scan_decimal_tail(text, scan_digits(text, end + 1));
                 const size_t range_end = scan_number_suffix(text, right_number_end);
@@ -237,11 +248,11 @@ namespace hanvi::detail {
 
         std::optional<RuleMatch> find_matching_rule(const std::u16string_view &text, const int current_pos,
                                                     const std::vector<Rule> &rules) {
-            static constexpr std::u16string_view stoppers(u"，。：；！？“”’.,，;:!?)]}>\"'");
+            static constexpr std::u16string_view stoppers = u".,;:!?)]}>\"'";
             int limit = std::min(static_cast<int>(text.length()), current_pos + 25);
 
             for (int i = current_pos; i < limit; ++i) {
-                if (const char16_t ch = text[i]; stoppers.find(ch) != std::u16string_view::npos) {
+                if (stoppers.contains(normalize_punctuation(text[i]))) {
                     limit = i;
                     break;
                 }
@@ -320,6 +331,12 @@ namespace hanvi::detail {
 
             return best_match;
         }
+    }
+
+    std::u16string normalize_literal(const std::u16string_view source) {
+        std::u16string result(source);
+        std::ranges::transform(result, result.begin(), normalize_literal_char);
+        return result;
     }
 
     // Frequency scores a cut by its words' log probabilities, minus a penalty per word.
@@ -428,7 +445,7 @@ namespace hanvi::detail {
             }
         }
 
-        if (is_digit(ch) || number_signs.contains(ch)) {
+        if (is_digit(ch) || number_signs.contains(normalize_literal_char(ch))) {
             const size_t length = match_numeric_literal(input_, start);
             if (length > 0) return consume(SourceTokenKind::Literal, length);
         }
