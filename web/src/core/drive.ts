@@ -63,7 +63,7 @@ export function loadDriveAuthorization(): Promise<void> {
   })
 }
 
-export function authorizeDrive(clientId: string): Promise<{ token: string; expiresAt: number }> {
+export function authorizeDrive(clientId: string, chooseAccount: boolean): Promise<{ token: string; expiresAt: number }> {
   return new Promise((resolve, reject) => {
     const library = oauth()
     if (!library) throw new Error('Google sign-in is unavailable.')
@@ -81,7 +81,7 @@ export function authorizeDrive(clientId: string): Promise<{ token: string; expir
         reject(new Error(error.type === 'popup_closed' ? 'Google sign-in was canceled.' : 'Could not open Google sign-in.'))
       },
     })
-    client.requestAccessToken({ prompt: 'select_account' })
+    client.requestAccessToken({ prompt: chooseAccount ? 'select_account' : '' })
   })
 }
 

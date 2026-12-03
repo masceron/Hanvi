@@ -62,6 +62,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
   const customClientId = webClientId.trim()
   const clientId = customClientId || defaultDriveClientId
   const configured = clientId !== ''
+  const canConnect = configured && scriptReady && !busy
 
   useEffect(() => { allowed.current = canApply }, [canApply])
   useEffect(() => { refreshReader.current = onApplied }, [onApplied])
@@ -214,8 +215,8 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
     }
   }, [authorization])
 
-  function connect() {
-    if (working.current || !configured) return
+  function connect(chooseAccount = false) {
+    if (working.current || !canConnect) return
     try {
       if (customClientId) localStorage.setItem(clientIdKey, customClientId)
       else localStorage.removeItem(clientIdKey)
@@ -225,8 +226,9 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
     }
     working.current = true
     setBusy(true)
-    void authorizeDrive(clientId)
+    void authorizeDrive(clientId, chooseAccount)
       .then((access) => {
+        setConflict(null)
         setAuthorization(access)
         setStatus('Connected to Google Drive.')
       }, (error: Error) => setStatus(error.message))
@@ -274,8 +276,9 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
                 }}>Disconnect</button>
               </>
             ) : (
-              <button className="btn btn-primary" disabled={busy || !configured || !scriptReady} onClick={connect}>Connect Google Drive</button>
+              <button className="btn btn-primary" disabled={!canConnect} onClick={() => connect()}>Connect Google Drive</button>
             )}
+            <button className="btn" disabled={!canConnect} onClick={() => connect(true)}>Switch account</button>
           </div>
         </div>
       </Modal>
