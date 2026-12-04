@@ -3,7 +3,8 @@ import { errorMessage, type Message } from '../i18n'
 import * as Comlink from 'comlink'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { core } from '../core/client'
-import { authorizeDrive, defaultDriveClientId, DriveRequestError, GoogleDrive, loadDriveAuthorization, sameDriveFile,
+import { authorizeDrive, defaultDriveClientId, DriveRequestError, GoogleDrive, loadDriveAuthorization,
+  readDriveAccountHint, readDriveSession, sameDriveFile, saveDriveAccountHint, saveDriveSession,
   type DriveBaseline, type DriveFile } from '../core/drive'
 import { download } from '../download'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -50,11 +51,14 @@ interface DriveSyncProps {
 
 export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailable }: DriveSyncProps) {
   const { t } = useLocale()
-  const [authorization, setAuthorization] = useState<{ token: string; expiresAt: number } | null>(null)
   const [webClientId, setWebClientId] = useState(readClientId)
+  const customClientId = webClientId.trim()
+  const clientId = customClientId || defaultDriveClientId
+  const [authorization, setAuthorization] = useState(() => readDriveSession(clientId))
   const [scriptReady, setScriptReady] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState<Message>('Connect your Google account to sync the dictionary.')
+  const [status, setStatus] = useState<Message>(authorization
+    ? 'Connected to Google Drive.' : 'Connect your Google account to sync the dictionary.')
   const [conflict, setConflict] = useState<Conflict | null>(null)
   const [exportMessage, setExportMessage] = useState<Message | null>(null)
   const [progress, setProgress] = useState<number | null>()
@@ -62,8 +66,6 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
   const working = useRef(false)
   const allowed = useRef(canApply)
   const refreshReader = useRef(onApplied)
-  const customClientId = webClientId.trim()
-  const clientId = customClientId || defaultDriveClientId
   const configured = clientId !== ''
   const canConnect = configured && scriptReady && !busy
 
@@ -201,22 +203,36 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
     if (!conflict && document.visibilityState === 'visible') void run('check')
   })
   useEffect(() => {
+    saveDriveSession(clientId, authorization)
     if (!authorization) return
-    const initial = window.setTimeout(() => check(), 0)
-    const timer = window.setInterval(() => check(), 60_000)
     const expiry = window.setTimeout(() => {
       setAuthorization(null)
       setStatus('Google Drive access expired. Connect again.')
     }, Math.max(0, authorization.expiresAt - Date.now()))
+    return () => window.clearTimeout(expiry)
+  }, [authorization, clientId])
+
+  useEffect(() => {
+    if (!authorization || !canApply) return
+    const initial = window.setTimeout(() => check(), 0)
+    const timer = window.setInterval(() => check(), 60_000)
     const onFocus = () => check()
     window.addEventListener('focus', onFocus)
     return () => {
       window.clearTimeout(initial)
       window.clearInterval(timer)
-      window.clearTimeout(expiry)
       window.removeEventListener('focus', onFocus)
     }
-  }, [authorization])
+  }, [authorization, canApply])
+
+  useEffect(() => {
+    if (!authorization || readDriveAccountHint(clientId)) return
+    let current = true
+    void new GoogleDrive(authorization.token).accountEmail().then((email) => {
+      if (current && email) saveDriveAccountHint(clientId, email)
+    }).catch(() => { /* Sync also works without an account hint. */ })
+    return () => { current = false }
+  }, [authorization, clientId])
 
   function connect(chooseAccount = false) {
     if (working.current || !canConnect) return
@@ -231,6 +247,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
     setBusy(true)
     void authorizeDrive(clientId, chooseAccount)
       .then((access) => {
+        saveDriveAccountHint(clientId, null)
         setConflict(null)
         setAuthorization(access)
         setStatus('Connected to Google Drive.')
@@ -253,6 +270,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
             <div className="drive-account-actions">
               {authorization && (
                 <button className="btn" disabled={busy} onClick={() => {
+                  saveDriveAccountHint(clientId, null)
                   setAuthorization(null)
                   setStatus('Disconnected from Google Drive.')
                 }}>{t("Disconnect")}</button>

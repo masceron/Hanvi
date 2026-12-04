@@ -6,10 +6,58 @@ const uploadApi = 'https://www.googleapis.com/upload/drive/v3/files'
 const fields = 'id,sha256Checksum,appProperties,size'
 const fileName = 'dict.db'
 const timeout = 120_000
+const sessionKey = 'hanvi-drive-web-session'
+const accountKey = (clientId: string) => `hanvi-drive-web-account:${clientId}`
 
 type OnProgress = (percent: number | null) => void
 
 export const defaultDriveClientId = (import.meta.env?.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() ?? ''
+
+interface DriveAuthorization {
+  token: string
+  expiresAt: number
+}
+
+export function readDriveSession(clientId: string): DriveAuthorization | null {
+  if (!clientId) return null
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(sessionKey) ?? 'null') as
+      (DriveAuthorization & { clientId: string }) | null
+    if (saved?.clientId === clientId && typeof saved.token === 'string' && saved.token &&
+        Number.isFinite(saved.expiresAt) && saved.expiresAt > Date.now()) {
+      return { token: saved.token, expiresAt: saved.expiresAt }
+    }
+  } catch {
+    // Browser storage can be unavailable.
+  }
+  return null
+}
+
+export function saveDriveSession(clientId: string, access: DriveAuthorization | null): void {
+  try {
+    if (access) sessionStorage.setItem(sessionKey, JSON.stringify({ clientId, ...access }))
+    else sessionStorage.removeItem(sessionKey)
+  } catch {
+    // The current page can still sync with its in-memory token.
+  }
+}
+
+export function readDriveAccountHint(clientId: string): string | undefined {
+  try {
+    return localStorage.getItem(accountKey(clientId)) || undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function saveDriveAccountHint(clientId: string, email: string | null): void {
+  try {
+    if (email) localStorage.setItem(accountKey(clientId), email)
+    else localStorage.removeItem(accountKey(clientId))
+  } catch {
+    // Account hints are optional.
+  }
+}
 
 export interface DriveFile {
   id: string
@@ -38,6 +86,8 @@ interface GoogleOAuth {
   initTokenClient(config: {
     client_id: string
     scope: string
+    include_granted_scopes: boolean
+    login_hint?: string
     callback: (response: TokenResponse) => void
     error_callback: (error: { type: string }) => void
   }): TokenClient
@@ -63,13 +113,15 @@ export function loadDriveAuthorization(): Promise<void> {
   })
 }
 
-export function authorizeDrive(clientId: string, chooseAccount: boolean): Promise<{ token: string; expiresAt: number }> {
+export function authorizeDrive(clientId: string, chooseAccount: boolean): Promise<DriveAuthorization> {
   return new Promise((resolve, reject) => {
     const library = oauth()
     if (!library) throw new Error('Google sign-in is unavailable.')
     const client = library.initTokenClient({
       client_id: clientId,
       scope,
+      include_granted_scopes: false,
+      login_hint: chooseAccount ? undefined : readDriveAccountHint(clientId),
       callback: (response) => {
         if (response.error || !response.access_token || !response.scope?.split(' ').includes(scope)) {
           reject(new Error('Google Drive access was not granted.'))
@@ -132,6 +184,12 @@ export class GoogleDrive {
       signal: AbortSignal.timeout(timeout) })
     if (!response.ok) throw new DriveRequestError(response.status)
     return response
+  }
+
+  async accountEmail(): Promise<string | null> {
+    const response = await this.request('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)')
+    const { user } = await response.json() as { user?: { emailAddress?: string } }
+    return user?.emailAddress || null
   }
 
   async find(): Promise<DriveFile | null> {

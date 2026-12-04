@@ -35,7 +35,7 @@ Use **Publish to Drive** to create or update the private dictionary copy. Connec
 
 Hanvi stores one zstd-compressed dictionary on Drive. Local dictionaries and exports use SQLite.
 
-Desktop saves the Drive sign-in in the system keyring. Reconnect after restarting if the keyring is unavailable or you use the web app.
+Desktop saves the Drive sign-in in the system keyring. Web can reuse its access token across reloads in the same tab until it expires.
 
 ## Data sources
 
