@@ -121,8 +121,12 @@ private:
         std::shared_ptr<AlignedDocument> document;
         std::vector<TokenOverride> stale_fixes;
     };
+    struct TextExport {
+        bool append;
+        bool saved;
+    };
     QFutureWatcher<PageConversion> watcher;
-    QFutureWatcher<QString> plain_watcher;
+    QFutureWatcher<TextExport> plain_watcher;
     QFutureWatcher<void> dictionary_watcher;
     QTimer reading_save_timer;
     QString export_path;
@@ -151,7 +155,7 @@ private:
 
     void update_segmentation_controls() const;
 
-    void convert_to_file();
+    void convert_to_file(const QString &path, bool append);
 
     void setup_tab_close_button(int index);
     void setup_reader_panes();

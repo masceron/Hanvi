@@ -103,12 +103,15 @@ void MainWindow::setup_file_actions() {
         open_file_path(name);
     });
 
-    connect(&plain_watcher, &QFutureWatcher<QString>::finished, this, [this] {
+    connect(&plain_watcher, &QFutureWatcher<TextExport>::finished, this, [this] {
         const QString save_path = std::exchange(export_path, {});
-        if (!save_path.isEmpty() && !save_to_file(save_path, plain_watcher.result())) {
-            ui->statusbar->showMessage(tr("File saved to %1").arg(save_path));
+        const auto [append, saved] = plain_watcher.result();
+        if (saved) {
+            ui->statusbar->showMessage((append ? tr("Translation appended to %1") : tr("File saved to %1")).arg(save_path));
             ui->progress_bar->setValue(100);
-            QDesktopServices::openUrl(QUrl("file:///" + save_path.left(save_path.lastIndexOf('/'))));
+            if (!append) QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(save_path).absolutePath()));
+        } else if (append) {
+            ui->statusbar->showMessage(tr("Could not append to %1. Choose a writable UTF-8 text file.").arg(save_path));
         } else ui->statusbar->showMessage(tr("Some error occurred and the file were not saved."));
     });
 
@@ -124,7 +127,16 @@ void MainWindow::setup_file_actions() {
         if (name.isEmpty()) return;
         cur->file_name = name;
         cur->is_saved_file = true;
-        convert_to_file();
+        convert_to_file(name, false);
+    });
+
+    connect(ui->append_to_file, &QAction::triggered, this, [this] {
+        const auto *cur = current_tab();
+        if (!cur || cur->input_text.isEmpty() || !export_path.isEmpty()) return;
+        const auto initial_path = cur->file_name.isEmpty() ? load_novel_open_directory() : QFileInfo(cur->file_name).absolutePath();
+        const auto name = QFileDialog::getOpenFileName(this, tr("Append to File..."), initial_path,
+                                                       tr("Text files (*.txt)"));
+        if (!name.isEmpty()) convert_to_file(name, true);
     });
 }
 
@@ -422,11 +434,11 @@ void MainWindow::setup_hamburger_menu() {
     });
 }
 
-void MainWindow::convert_to_file() {
+void MainWindow::convert_to_file(const QString &path, bool append) {
     auto *cur = current_tab();
     if (!cur || cur->input_text.isEmpty()) return;
 
-    export_path = cur->file_name;
+    export_path = path;
     ui->statusbar->showMessage(tr("Saving to file..."));
 
     auto reporter = [this](int progress) {
@@ -438,11 +450,12 @@ void MainWindow::convert_to_file() {
         });
     };
 
-    const QFuture<QString> future = QtConcurrent::run(
-        [text = cur->input_text.toStdU16String(), reporter, overrides = cur->overrides]() {
-            return to_qstring(convert_plain(text, reporter, {.entries = overrides}));
-        });
-    plain_watcher.setFuture(future);
+    plain_watcher.setFuture(QtConcurrent::run(
+        [path, append, text = cur->input_text.toStdU16String(), reporter, overrides = cur->overrides]() {
+            const auto translated = to_qstring(convert_plain(text, reporter, {.entries = overrides}));
+            const bool saved = append ? append_to_file(path, translated) : save_to_file(path, translated);
+            return TextExport{append, saved};
+        }));
 }
 
 void MainWindow::on_request_dict_popup(const QString &chinese_text, const uint32_t token_id) {

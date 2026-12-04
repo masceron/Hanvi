@@ -64,10 +64,10 @@ export function removeRecentNovel(fingerprint: string) {
 }
 
 type LocalFileHandle = FileSystemFileHandle & {
-  requestPermission?: (options: { mode: 'read' }) => Promise<PermissionState>
+  requestPermission?: (options: { mode: 'read' | 'readwrite' }) => Promise<PermissionState>
 }
 
-export function pickNovelHandle(description: string): Promise<LocalFileHandle[]> | undefined {
+export function pickTextFileHandle(description: string): Promise<LocalFileHandle[]> | undefined {
   const pickerWindow = window as Window & {
     showOpenFilePicker?: (options: { types: { description: string; accept: Record<string, string[]> }[] }) =>
       Promise<LocalFileHandle[]>

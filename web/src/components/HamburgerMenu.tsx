@@ -15,7 +15,7 @@ interface HamburgerMenuProps {
   onOpenFile: () => void
   onOpenRecentNovels: () => void
   onReadClipboard: () => void
-  onSaveToFile: () => void
+  onSaveToFile: (append?: boolean) => void
   onCopyVietnamese: () => void
   onOpenNamesetChooser: () => void
   onOpenNamesetEntries: () => void
@@ -118,16 +118,27 @@ export function HamburgerMenu({
             <span className="shortcut">Ctrl+V</span>
           </button>
 
-          <button
-            className="menu-item"
-            onClick={() => {
-              onSaveToFile()
-              onClose()
-            }}
-          >
-            <span>{t("Save to File…")}</span>
-            <span className="shortcut">Ctrl+S</span>
-          </button>
+          <details className="menu-submenu">
+            <summary className="menu-item">
+              <span>{t('Save…')}</span>
+              <ChevronRightIcon className="menu-submenu-chevron" aria-hidden="true" />
+            </summary>
+            <div role="group" aria-label={t('Save…')}>
+              <button className="menu-item menu-submenu-option" onClick={() => {
+                onSaveToFile()
+                onClose()
+              }}>
+                <span>{t('To a new file')}</span>
+                <span className="shortcut">Ctrl+S</span>
+              </button>
+              <button className="menu-item menu-submenu-option" onClick={() => {
+                onSaveToFile(true)
+                onClose()
+              }}>
+                <span>{t('To an existing file')}</span>
+              </button>
+            </div>
+          </details>
 
           <button
             className="menu-item"
@@ -217,16 +228,16 @@ export function HamburgerMenu({
             <span>{t("Appearance…")}</span>
           </button>
 
-          <details className="menu-language">
+          <details className="menu-submenu">
             <summary className="menu-item">
               <span>{t('Language')}</span>
-              <ChevronRightIcon className="menu-language-chevron" aria-hidden="true" />
+              <ChevronRightIcon className="menu-submenu-chevron" aria-hidden="true" />
             </summary>
             <div role="group" aria-label={t('Language')}>
               {languages.map(({ value, name }) => (
                 <button
                   key={value}
-                  className="menu-item menu-language-option"
+                  className="menu-item menu-submenu-option"
                   type="button"
                   lang={value}
                   aria-pressed={language === value}

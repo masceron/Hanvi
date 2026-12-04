@@ -714,8 +714,20 @@
         <translation>Đọc từ bộ nhớ tạm</translation>
     </message>
     <message>
-        <source>Save to File...</source>
-        <translation>Lưu ra tệp…</translation>
+        <source>Save…</source>
+        <translation>Lưu…</translation>
+    </message>
+    <message>
+        <source>To a new file</source>
+        <translation>Ra tệp mới</translation>
+    </message>
+    <message>
+        <source>To an existing file</source>
+        <translation>Nối vào tệp có sẵn</translation>
+    </message>
+    <message>
+        <source>Append to File...</source>
+        <translation>Nối vào tệp…</translation>
     </message>
     <message>
         <source>Copy Vietnamese</source>
@@ -828,6 +840,14 @@
     <message>
         <source>File saved to %1</source>
         <translation>Đã lưu tệp vào %1</translation>
+    </message>
+    <message>
+        <source>Translation appended to %1</source>
+        <translation>Đã nối bản dịch vào %1</translation>
+    </message>
+    <message>
+        <source>Could not append to %1. Choose a writable UTF-8 text file.</source>
+        <translation>Không nối được vào %1. Hãy chọn tệp văn bản UTF-8 có quyền ghi.</translation>
     </message>
     <message>
         <source>Some error occurred and the file were not saved.</source>

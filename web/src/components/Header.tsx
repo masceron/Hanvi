@@ -14,7 +14,7 @@ interface HeaderProps {
   onOpenFile: () => void
   onOpenRecentNovels: () => void
   onReadClipboard: () => void
-  onSaveToFile: () => void
+  onSaveToFile: (append?: boolean) => void
   onCopyVietnamese: () => void
   onOpenNamesetChooser: () => void
   onOpenNamesetEntries: () => void

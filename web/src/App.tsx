@@ -27,10 +27,10 @@ import { countChineseChars } from './core/chinese'
 import { DEFAULT_PAGE_LENGTH, pageContainingOffset, pageStartOffset, paginate } from './core/paginate'
 import type { DocumentState, NameSet, ReadingScroll, Rule, Token, TokenOverride } from './core/types'
 import { readClipboard, writeClipboard } from './clipboard'
-import { download } from './download'
+import { appendText, download } from './download'
 import { useIsMobileBrowser, type FlatToken, type TokenSelection } from './mobile'
 import {
-  fingerprintText, loadNovelHandles, loadRecentNovels, pickNovelHandle, rememberRecentNovel,
+  fingerprintText, loadNovelHandles, loadRecentNovels, pickTextFileHandle, rememberRecentNovel,
   removeRecentNovel, saveReadingProgress, storeNovelHandle, type RecentNovel,
 } from './recentNovels'
 import { loadFrequencySegmentation, saveFrequencySegmentation } from './segmentation'
@@ -192,6 +192,7 @@ export default function App() {
   const workspaceRef = useRef<WorkspaceHandle>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dbInputRef = useRef<HTMLInputElement>(null)
+  const savingFile = useRef(false)
   const [recentNovels, setRecentNovels] = useState<RecentNovel[]>([])
   const [recentHandles, setRecentHandles] = useState<Awaited<ReturnType<typeof loadNovelHandles>> | null>(null)
   const [recentProblem, setRecentProblem] = useState<{ fingerprint: string; message: Message } | null>(null)
@@ -432,7 +433,7 @@ export default function App() {
       fileInputRef.current?.click()
     }
     try {
-      const picker = pickNovelHandle(textFileLabel)
+      const picker = pickTextFileHandle(textFileLabel)
       if (!picker) {
         browse()
         return
@@ -501,29 +502,56 @@ export default function App() {
   }, [loadText])
 
   // Save converted text to file
-  const handleSaveToFile = useCallback(async () => {
+  const handleSaveToFile = useCallback(async (append = false) => {
+    if (savingFile.current) return
     if (!doc.text) {
       setStatusMessage('No text to save.')
       return
     }
 
-    setIsBusy(true)
-    setStatusMessage('Converting full document to plain text…')
-    setProgressPercent(50)
-
+    savingFile.current = true
+    const fixes = overrides.current
+    let started = false
     try {
-      const plainVn = await core.convertPlain(doc.text, overrides.current)
-      const fileName = await suggestSaveFileName(doc.title, doc.fromFile)
-      download(fileName, plainVn)
+      let target: FileSystemFileHandle | undefined
+      if (append) {
+        const picker = pickTextFileHandle(textFileLabel)
+        if (!picker) {
+          setStatusMessage('This browser cannot append to a local file.')
+          return
+        }
+        const [handle] = await picker
+        if (!handle) return
+        if (handle.requestPermission && await handle.requestPermission({ mode: 'readwrite' }) !== 'granted') {
+          setStatusMessage('Hanvi needs permission to write to the file.')
+          return
+        }
+        target = handle
+      }
+
+      started = true
+      setIsBusy(true)
+      setStatusMessage('Converting full document to plain text…')
+      setProgressPercent(50)
+
+      const plainVn = await core.convertPlain(doc.text, fixes)
+      if (target) {
+        await appendText(target, plainVn)
+        setStatusMessage(message('Translation appended to “{0}”.', target.name))
+      } else {
+        download(await suggestSaveFileName(doc.title, doc.fromFile), plainVn)
+        setStatusMessage('Saved to file.')
+      }
 
       setProgressPercent(100)
-      setStatusMessage('Saved to file.')
     } catch (err) {
+      if (!started && err instanceof DOMException && err.name === 'AbortError') return
       setStatusMessage(message('Failed to save: {0}', errorMessage(err)))
     } finally {
-      setIsBusy(false)
+      savingFile.current = false
+      if (started) setIsBusy(false)
     }
-  }, [doc.text, doc.title, doc.fromFile])
+  }, [doc.text, doc.title, doc.fromFile, textFileLabel])
 
   // Copy Vietnamese text
   const handleCopyVietnamese = useCallback(() => {

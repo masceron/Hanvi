@@ -628,10 +628,17 @@
       <bool>true</bool>
      </property>
     </widget>
+    <widget class="QMenu" name="save_menu">
+     <property name="title">
+      <string>Save…</string>
+     </property>
+     <addaction name="save_to_file"/>
+     <addaction name="append_to_file"/>
+    </widget>
     <addaction name="read_from_file"/>
     <addaction name="recent_novels_menu"/>
     <addaction name="read_from_clipboard"/>
-    <addaction name="save_to_file"/>
+    <addaction name="save_menu"/>
     <addaction name="copy_vietnamese"/>
     <addaction name="separator"/>
     <addaction name="edit_active_nameset"/>
@@ -671,7 +678,12 @@
   </action>
   <action name="save_to_file">
    <property name="text">
-    <string>Save to File...</string>
+    <string>To a new file</string>
+   </property>
+  </action>
+  <action name="append_to_file">
+   <property name="text">
+    <string>To an existing file</string>
    </property>
   </action>
   <action name="copy_vietnamese">

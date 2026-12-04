@@ -355,19 +355,19 @@ body {
   color: var(--text-muted);
 }
 
-.menu-language > summary {
+.menu-submenu > summary {
   list-style: none;
 }
 
-.menu-language > summary::-webkit-details-marker {
+.menu-submenu > summary::-webkit-details-marker {
   display: none;
 }
 
-.menu-language[open] .menu-language-chevron {
+.menu-submenu[open] .menu-submenu-chevron {
   transform: rotate(90deg);
 }
 
-.menu-language-option {
+.menu-submenu-option {
   padding-inline-start: 24px;
 }
 
