@@ -136,6 +136,7 @@ export function HamburgerMenu({
                 onClose()
               }}>
                 <span>{t('To an existing file')}</span>
+                <span className="shortcut">Ctrl+Shift+S</span>
               </button>
             </div>
           </details>

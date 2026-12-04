@@ -685,6 +685,9 @@
    <property name="text">
     <string>To an existing file</string>
    </property>
+   <property name="shortcut">
+    <string notr="true">Ctrl+Shift+S</string>
+   </property>
   </action>
   <action name="copy_vietnamese">
    <property name="text">
@@ -784,6 +787,7 @@
   <addaction name="read_from_file"/>
   <addaction name="read_from_clipboard"/>
   <addaction name="save_to_file"/>
+  <addaction name="append_to_file"/>
   <addaction name="copy_vietnamese"/>
   <addaction name="edit_phrases"/>
   <addaction name="edit_global_names"/>

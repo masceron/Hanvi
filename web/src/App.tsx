@@ -935,10 +935,10 @@ export default function App() {
         return
       }
 
-      // Ctrl + S: Save File
-      if (e.ctrlKey && e.key.toLowerCase() === 's') {
+      // Ctrl+S saves a new file. Ctrl+Shift+S appends to an existing file.
+      if (e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 's') {
         e.preventDefault()
-        void saveFile()
+        void saveFile(e.shiftKey)
         return
       }
 
