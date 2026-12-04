@@ -50,7 +50,7 @@ namespace hanvi {
         // Later edits to other meanings, with their snapshots adjusted to the new phrase value.
         std::vector<HistoryAction> rebased;
 
-        const std::optional<std::u16string> &value() const {
+        [[nodiscard]] const std::optional<std::u16string> &value() const {
             return rebased.empty() ? action.before : rebased.back().after;
         }
     };

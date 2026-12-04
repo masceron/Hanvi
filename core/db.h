@@ -21,8 +21,8 @@ namespace hanvi {
     int db_count_entries(int set_id, Priority priority);
 
     std::optional<std::u16string> db_get_translation(std::u16string_view key, Priority priority);
-    bool db_set_phrase(std::u16string_view key, std::optional<std::u16string_view> value);
-    bool db_set_sv_reading(std::u16string_view key, std::optional<std::u16string_view> value);
+    bool db_set_phrase(std::u16string_view key, const std::optional<std::u16string_view> &value);
+    bool db_set_sv_reading(std::u16string_view key, const std::optional<std::u16string_view> &value);
 
     // The key's weight in segment_weights (a word frequency, whether or not the key is an entry).
     std::optional<int> db_segment_weight(std::u16string_view key);

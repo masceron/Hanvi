@@ -208,7 +208,7 @@ namespace hanvi::detail {
             return -1;
         }
 
-        Match shorten_greedy_phrase(const std::u16string_view text, const int pos, const Match match) {
+        Match shorten_greedy_phrase(const std::u16string_view text, const int pos, const Match &match) {
             const int conflict = is_optimal_phrase(text, pos, match.length);
             if (conflict == -1) return match;
 
@@ -335,7 +335,6 @@ namespace hanvi::detail {
     // Frequency scores a cut by its words' log probabilities, minus a penalty per word.
     // Name set entries outweigh other cuts. Ties prefer the greedy boundary, then the longest word.
     void TokenConsumer::plan_line() {
-        constexpr int word_penalty = 1000;
         constexpr int64_t name_set_score_per_char = 1'000'000;
 
         line_start_ = cursor_;
@@ -348,6 +347,7 @@ namespace hanvi::detail {
         best_.assign(line.size() + 1, 0);
         const int64_t unseen = dictionary.unseen_weight();
         for (size_t p = line.size(); p-- > 0;) {
+            constexpr int word_penalty = 1000;
             int64_t best = best_[p + 1] + (is_han_unit(line[p]) ? unseen - word_penalty : 0);
             int chosen = 0;
             int greedy = -1;

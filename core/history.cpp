@@ -11,7 +11,7 @@ namespace hanvi {
     // memory, so that changes made outside Hanvi count.
     static std::optional<std::u16string> stored_value(sqlite3 *db, const HistoryKind kind, const int set_id,
                                                       const std::u16string_view original) {
-        const char *sql = "SELECT canonical FROM variants WHERE original = ?1";
+        auto sql = "SELECT canonical FROM variants WHERE original = ?1";
         if (kind == HistoryKind::SvReading) {
             sql = "SELECT translated FROM sv_readings WHERE original = ?1";
         } else if (kind == HistoryKind::Phrase) {

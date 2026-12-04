@@ -18,7 +18,7 @@ namespace hanvi {
         if (size == 0 || size > max_compressed_snapshot_size) return {};
         if (ZSTD_findFrameCompressedSize(compressed.data(), compressed.size()) != compressed.size()) return {};
 
-        std::string sqlite(static_cast<size_t>(size), '\0');
+        std::string sqlite(size, '\0');
         if (ZSTD_decompress(sqlite.data(), sqlite.size(), compressed.data(), compressed.size()) != sqlite.size()) return {};
         return sqlite;
     }
