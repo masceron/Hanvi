@@ -190,6 +190,7 @@ namespace hanvi {
     }
 
     static void load_punctuations(sqlite3 *db) {
+        punctuations.clear();
         const SqliteStmt stmt(db, "SELECT original, normalized FROM punctuations");
         while (stmt.step()) {
             auto orig = stmt.column_text16(0);

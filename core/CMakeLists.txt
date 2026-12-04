@@ -16,7 +16,7 @@ endif ()
 
 FetchContent_Declare(OpenCC
         GIT_REPOSITORY https://github.com/BYVoid/OpenCC.git
-        GIT_TAG        ver.1.4.2
+        GIT_TAG        origin/master
         GIT_SHALLOW    TRUE
         EXCLUDE_FROM_ALL
         ${_opencc_patch_cmd})

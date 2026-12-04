@@ -6,13 +6,6 @@
 
 namespace hanvi::detail {
     namespace {
-        char16_t normalize_literal_char(const char16_t ch) noexcept {
-            if (const auto it = punctuations.find(ch); it != punctuations.end()) return it->second;
-            // Dictionaries can omit width variants and the wave dash.
-            if (ch >= 0xFF01 && ch <= 0xFF5E) return static_cast<char16_t>(ch - 0xFEE0);
-            return ch == u'〜' ? u'~' : ch;
-        }
-
         struct DigitCount {
             size_t min = 0;
             size_t max = 0;
@@ -40,7 +33,7 @@ namespace hanvi::detail {
         };
 
         bool is_identifier_char(const char16_t ch) {
-            return is_latin_or_digit(ch) || normalize_literal_char(ch) == u'_';
+            return is_latin_or_digit(ch) || normalize_punctuation(ch) == u'_';
         }
 
         size_t scan_digits(const std::u16string_view text, const size_t start, const size_t max = unlimited_digits) {
@@ -50,7 +43,7 @@ namespace hanvi::detail {
         }
 
         bool is_number_joiner(const char16_t ch, const std::u16string_view extra) {
-            const auto normalized = normalize_literal_char(ch);
+            const auto normalized = normalize_punctuation(ch);
             return number_joiners.contains(normalized) || extra.contains(normalized);
         }
 
@@ -70,7 +63,7 @@ namespace hanvi::detail {
         size_t match_grouped_number(const std::u16string_view text, const size_t start, const size_t first_end) {
             if (first_end == text.size()) return 0;
             const size_t first_size = first_end - start;
-            const auto first_separator = normalize_literal_char(text[first_end]);
+            const auto first_separator = normalize_punctuation(text[first_end]);
             size_t longest = 0;
             for (const auto &pattern: numeric_patterns) {
                 if (!pattern.separators.contains(first_separator) || first_size < pattern.groups[0].min ||
@@ -81,7 +74,7 @@ namespace hanvi::detail {
                 size_t end = first_end;
                 for (const auto &group: std::span(pattern.groups).subspan<1>()) {
                     if (group.max == 0) break;
-                    if (end == text.size() || !pattern.separators.contains(normalize_literal_char(text[end]))) {
+                    if (end == text.size() || !pattern.separators.contains(normalize_punctuation(text[end]))) {
                         end = start;
                         break;
                     }
@@ -101,7 +94,7 @@ namespace hanvi::detail {
 
         bool digit_separator_at(const std::u16string_view text, const size_t pos) {
             return pos > 0 && pos + 1 < text.size() && is_digit(text[pos - 1]) && is_digit(text[pos + 1]) &&
-                   decimal_separators.contains(normalize_literal_char(text[pos]));
+                   decimal_separators.contains(normalize_punctuation(text[pos]));
         }
 
         size_t scan_decimal_tail(const std::u16string_view text, size_t end) {
@@ -111,9 +104,9 @@ namespace hanvi::detail {
 
         size_t scan_number_suffix(const std::u16string_view text, const size_t end) {
             if (end == text.size()) return end;
-            const auto suffix = normalize_literal_char(text[end]);
+            const auto suffix = normalize_punctuation(text[end]);
             if (suffix == u'°' && end + 1 < text.size() &&
-                std::u16string_view(u"CFcf").contains(normalize_literal_char(text[end + 1]))) {
+                std::u16string_view(u"CFcf").contains(normalize_punctuation(text[end + 1]))) {
                 return end + 2;
             }
             return std::u16string_view(u"%°℃℉").contains(suffix) ? end + 1 : end;
@@ -134,7 +127,7 @@ namespace hanvi::detail {
             if (!number_boundary_before(text, start, range_separators)) return 0;
             const size_t number_end = scan_decimal_tail(text, first_end);
             const size_t end = scan_number_suffix(text, number_end);
-            if (end < text.size() && range_separators.contains(normalize_literal_char(text[end])) &&
+            if (end < text.size() && range_separators.contains(normalize_punctuation(text[end])) &&
                 end + 1 < text.size() && is_digit(text[end + 1])) {
                 const size_t right_number_end = scan_decimal_tail(text, scan_digits(text, end + 1));
                 const size_t range_end = scan_number_suffix(text, right_number_end);
@@ -335,7 +328,7 @@ namespace hanvi::detail {
 
     std::u16string normalize_literal(const std::u16string_view source) {
         std::u16string result(source);
-        std::ranges::transform(result, result.begin(), normalize_literal_char);
+        std::ranges::transform(result, result.begin(), normalize_punctuation);
         return result;
     }
 
@@ -445,7 +438,7 @@ namespace hanvi::detail {
             }
         }
 
-        if (is_digit(ch) || number_signs.contains(normalize_literal_char(ch))) {
+        if (is_digit(ch) || number_signs.contains(normalize_punctuation(ch))) {
             const size_t length = match_numeric_literal(input_, start);
             if (length > 0) return consume(SourceTokenKind::Literal, length);
         }

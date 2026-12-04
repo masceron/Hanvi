@@ -698,25 +698,7 @@ namespace hanvi {
                 continue;
             }
 
-            if (auto it = punctuations.find(c); it != punctuations.end()) {
-                text[i] = it->second;
-                continue;
-            }
-
-            const uint16_t code = c;
-            if (code >= 0xFF21 && code <= 0xFF3A) // Ａ-Ｚ
-            {
-                text[i] = static_cast<char16_t>(code - 0xFEE0);
-            } else if (code >= 0xFF41 && code <= 0xFF5A) // ａ-ｚ
-            {
-                text[i] = static_cast<char16_t>(code - 0xFEE0);
-            } else if (code >= 0xFF10 && code <= 0xFF19) // ０-９
-            {
-                text[i] = static_cast<char16_t>(code - 0xFEE0);
-            } else if (code == 0x3000) // fullwidth space
-            {
-                text[i] = u' ';
-            }
+            text[i] = detail::normalize_punctuation(c);
         }
 
         return text;
