@@ -34,108 +34,76 @@ namespace hanvi {
         return priority == NAME ? "names" : "phrases";
     }
 
-    void db_insert(std::u16string_view key, std::u16string_view value, const Priority priority) {
-        if (priority == NONE) return;
+    bool db_insert(std::u16string_view key, std::u16string_view value, const Priority priority) {
+        if (priority == NONE) return false;
         sqlite3 *db = get_db_handle();
-        if (!db) return;
+        if (!db) return false;
 
         // A name has a single translation, loaded whole: replace it. Phrases keep a list of
         // meanings, with the new one first.
         if (priority == NAME) {
-            SqliteStmt upsert(db, "INSERT INTO names (original, translated) VALUES (?, ?) "
-                              "ON CONFLICT (original) DO UPDATE SET translated = excluded.translated");
-            upsert.bind_text16(1, key);
-            upsert.bind_text16(2, value);
-            upsert.exec();
-            return;
+            const SqliteStmt upsert(db, "INSERT INTO names (original, translated) VALUES (?, ?) "
+                                    "ON CONFLICT (original) DO UPDATE SET translated = excluded.translated");
+            return upsert.bind_text16(1, key) && upsert.bind_text16(2, value) && upsert.exec() == SQLITE_DONE;
         }
 
-        const char *table = get_table_name(priority);
-        std::string select_sql = std::string("SELECT translated FROM ") + table + " WHERE original = ?";
-        SqliteStmt q(db, select_sql.c_str());
-        q.bind_text16(1, key);
-
-        if (q.step()) {
-            auto raw = q.column_text16(0);
-            auto list = split_u16(raw, u'\x1F');
-
-            std::vector<std::u16string> items;
-            items.emplace_back(value);
-            for (const auto &item: list) {
-                if (item != value && !item.empty()) {
-                    items.emplace_back(item);
-                }
-            }
-
-            std::u16string joined = join_u16(items, u'\x1F');
-            std::string update_sql = std::string("UPDATE ") + table + " SET translated = ? WHERE original = ?";
-            SqliteStmt update_stmt(db, update_sql.c_str());
-            update_stmt.bind_text16(1, joined);
-            update_stmt.bind_text16(2, key);
-            update_stmt.exec();
-        } else {
-            std::string insert_sql = std::string("INSERT INTO ") + table + " (original, translated) VALUES (?, ?)";
-            SqliteStmt insert_stmt(db, insert_sql.c_str());
-            insert_stmt.bind_text16(1, key);
-            insert_stmt.bind_text16(2, value);
-            insert_stmt.exec();
+        const SqliteStmt q(db, "SELECT translated FROM phrases WHERE original = ?");
+        if (!q.bind_text16(1, key)) return false;
+        const int status = q.exec();
+        if (status == SQLITE_DONE) {
+            const SqliteStmt insert(db, "INSERT INTO phrases (original, translated) VALUES (?, ?)");
+            return insert.bind_text16(1, key) && insert.bind_text16(2, value) && insert.exec() == SQLITE_DONE;
         }
+        if (status != SQLITE_ROW) return false;
+
+        std::vector<std::u16string> items;
+        items.emplace_back(value);
+        for (const auto item: split_u16(q.column_text16(0), u'\x1F')) {
+            if (item != value && !item.empty()) items.emplace_back(item);
+        }
+        const auto joined = join_u16(items, u'\x1F');
+        const SqliteStmt update(db, "UPDATE phrases SET translated = ? WHERE original = ?");
+        return update.bind_text16(1, joined) && update.bind_text16(2, key) && update.exec() == SQLITE_DONE;
     }
 
-    void db_reorder(const std::u16string_view key, const std::vector<std::u16string> &new_order) {
+    bool db_reorder(const std::u16string_view key, const std::vector<std::u16string> &new_order) {
         sqlite3 *db = get_db_handle();
-        if (!db) return;
+        if (!db) return false;
 
         const std::u16string joined = join_u16(new_order, u'\x1F');
         const SqliteStmt q(db, "INSERT OR REPLACE INTO phrases (original, translated) VALUES (?, ?)");
-        q.bind_text16(1, key);
-        q.bind_text16(2, joined);
-        q.exec();
+        return q.bind_text16(1, key) && q.bind_text16(2, joined) && q.exec() == SQLITE_DONE;
     }
 
-    void db_remove(const std::u16string_view key, const Priority priority) {
-        if (priority == NONE) return;
+    bool db_remove(const std::u16string_view key, const Priority priority) {
+        if (priority == NONE) return false;
         sqlite3 *db = get_db_handle();
-        if (!db) return;
+        if (!db) return false;
 
         const char *table = get_table_name(priority);
         const std::string sql = std::string("DELETE FROM ") + table + " WHERE original = ?";
         const SqliteStmt q(db, sql.c_str());
-        q.bind_text16(1, key);
-        q.exec();
+        return q.bind_text16(1, key) && q.exec() == SQLITE_DONE;
     }
 
-    void db_remove_meaning(const std::u16string_view key, const std::u16string_view value) {
+    bool db_remove_meaning(const std::u16string_view key, const std::u16string_view value) {
         sqlite3 *db = get_db_handle();
-        if (!db) return;
+        if (!db) return false;
 
         const SqliteStmt q(db, "SELECT translated FROM phrases WHERE original = ?");
-        q.bind_text16(1, key);
+        if (!q.bind_text16(1, key)) return false;
+        const int status = q.exec();
+        if (status != SQLITE_ROW) return status == SQLITE_DONE;
 
-        if (q.step()) {
-            const auto raw = q.column_text16(0);
-            const auto list = split_u16(raw, u'\x1F');
-
-            std::vector<std::u16string> remaining;
-            remaining.reserve(list.size());
-            for (const auto &item: list) {
-                if (item != value && !item.empty()) {
-                    remaining.emplace_back(item);
-                }
-            }
-
-            if (remaining.empty()) {
-                const SqliteStmt del(db, "DELETE FROM phrases WHERE original = ?");
-                del.bind_text16(1, key);
-                del.exec();
-            } else {
-                const std::u16string joined = join_u16(remaining, u'\x1F');
-                const SqliteStmt update(db, "UPDATE phrases SET translated = ? WHERE original = ?");
-                update.bind_text16(1, joined);
-                update.bind_text16(2, key);
-                update.exec();
-            }
+        std::vector<std::u16string> remaining;
+        for (const auto item: split_u16(q.column_text16(0), u'\x1F')) {
+            if (item != value && !item.empty()) remaining.emplace_back(item);
         }
+        if (remaining.empty()) return db_remove(key, PHRASE);
+
+        const auto joined = join_u16(remaining, u'\x1F');
+        const SqliteStmt update(db, "UPDATE phrases SET translated = ? WHERE original = ?");
+        return update.bind_text16(1, joined) && update.bind_text16(2, key) && update.exec() == SQLITE_DONE;
     }
 
     static std::string entries_source(const int set_id, const Priority priority) {
@@ -208,9 +176,9 @@ namespace hanvi {
         return q.column_int(0);
     }
 
-    void nameset_db_insert(const int set_id, const std::u16string_view key, const std::u16string_view value) {
+    bool nameset_db_insert(const int set_id, const std::u16string_view key, const std::u16string_view value) {
         sqlite3 *db = get_db_handle();
-        if (!db) return;
+        if (!db) return false;
 
         auto sql =
                 "INSERT INTO name_set_entries (original, set_id, translated) "
@@ -219,20 +187,15 @@ namespace hanvi {
                 "DO UPDATE SET translated = excluded.translated";
 
         const SqliteStmt q(db, sql);
-        q.bind_text16(1, key);
-        q.bind_int(2, set_id);
-        q.bind_text16(3, value);
-        q.exec();
+        return q.bind_text16(1, key) && q.bind_int(2, set_id) && q.bind_text16(3, value) && q.exec() == SQLITE_DONE;
     }
 
-    void nameset_db_remove(const int set_id, const std::u16string_view key) {
+    bool nameset_db_remove(const int set_id, const std::u16string_view key) {
         sqlite3 *db = get_db_handle();
-        if (!db) return;
+        if (!db) return false;
 
         const SqliteStmt q(db, "DELETE FROM name_set_entries WHERE set_id = ? AND original = ?");
-        q.bind_int(1, set_id);
-        q.bind_text16(2, key);
-        q.exec();
+        return q.bind_int(1, set_id) && q.bind_text16(2, key) && q.exec() == SQLITE_DONE;
     }
 
     std::unordered_map<int, int> nameset_db_entry_counts() {
@@ -252,8 +215,7 @@ namespace hanvi {
         if (!db) return std::nullopt;
 
         const SqliteStmt q(db, "INSERT INTO name_sets (title) VALUES (?)");
-        q.bind_text16(1, title);
-        if (q.exec() != SQLITE_DONE) return std::nullopt;
+        if (!q.bind_text16(1, title) || q.exec() != SQLITE_DONE) return std::nullopt;
         return static_cast<int>(sqlite3_last_insert_rowid(db));
     }
 
@@ -267,12 +229,10 @@ namespace hanvi {
         if (ok) {
             const SqliteStmt q(db, "INSERT INTO name_set_entries (original, translated, set_id) VALUES (?, ?, ?)");
             for (const auto &[original, translated]: entries) {
-                q.bind_text16(1, original);
-                q.bind_text16(2, translated);
-                q.bind_int(3, *set_id);
-                ok = q.exec() == SQLITE_DONE;
-                q.reset();
+                ok = q.bind_text16(1, original) && q.bind_text16(2, translated) && q.bind_int(3, *set_id) &&
+                     q.exec() == SQLITE_DONE;
                 if (!ok) break;
+                q.reset();
             }
         }
 
@@ -286,19 +246,16 @@ namespace hanvi {
         if (!db) return false;
 
         const SqliteStmt q(db, "UPDATE name_sets SET title = ? WHERE id = ?");
-        q.bind_text16(1, title);
-        q.bind_int(2, set_id);
-        return q.exec() == SQLITE_DONE;
+        return q.bind_text16(1, title) && q.bind_int(2, set_id) && q.exec() == SQLITE_DONE;
     }
 
-    void nameset_db_delete(const int set_id) {
+    bool nameset_db_delete(const int set_id) {
         sqlite3 *db = get_db_handle();
-        if (!db) return;
+        if (!db) return false;
 
         // name_set_entries rows go with it through ON DELETE CASCADE.
         const SqliteStmt q(db, "DELETE FROM name_sets WHERE id = ?");
-        q.bind_int(1, set_id);
-        q.exec();
+        return q.bind_int(1, set_id) && q.exec() == SQLITE_DONE;
     }
 
     bool db_set_phrase(const std::u16string_view key, const std::optional<std::u16string_view> &value) {
@@ -319,22 +276,19 @@ namespace hanvi {
         return q.bind_text16(1, key) && (!value || q.bind_text16(2, *value)) && q.exec() == SQLITE_DONE;
     }
 
-    void db_insert_variant(const std::u16string_view original, const std::u16string_view canonical) {
+    bool db_insert_variant(const std::u16string_view original, const std::u16string_view canonical) {
         sqlite3 *db = get_db_handle();
-        if (!db) return;
+        if (!db) return false;
 
         const SqliteStmt q(db, "INSERT OR REPLACE INTO variants (original, canonical) VALUES (?, ?)");
-        q.bind_text16(1, original);
-        q.bind_text16(2, canonical);
-        q.exec();
+        return q.bind_text16(1, original) && q.bind_text16(2, canonical) && q.exec() == SQLITE_DONE;
     }
 
-    void db_remove_variant(const std::u16string_view original) {
+    bool db_remove_variant(const std::u16string_view original) {
         sqlite3 *db = get_db_handle();
-        if (!db) return;
+        if (!db) return false;
 
         const SqliteStmt q(db, "DELETE FROM variants WHERE original = ?");
-        q.bind_text16(1, original);
-        q.exec();
+        return q.bind_text16(1, original) && q.exec() == SQLITE_DONE;
     }
 } // namespace hanvi

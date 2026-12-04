@@ -209,6 +209,7 @@ void MainWindow::save_current_tab_state() {
 
 void MainWindow::closeEvent(QCloseEvent *event) {
     save_current_tab_state();
+    dictionary_watcher.waitForFinished();
     watcher.waitForFinished();
     plain_watcher.waitForFinished();
     QMainWindow::closeEvent(event);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <bitset>
 #include <memory>
 #include <span>
 #include <utility>
@@ -236,6 +237,11 @@ namespace hanvi {
         // A length of zero requests only rules.
         [[nodiscard]] Match find_at_length(std::u16string_view text, size_t start, size_t length) const;
 
+        // A removed rule can leave its initial marked until the dictionary reloads.
+        [[nodiscard]] bool may_start_rule(char16_t ch) const noexcept {
+            return rule_initials && (*rule_initials)[ch];
+        }
+
         // Calls on_match(length, node) for every entry (name or phrase) that text has at startPos,
         // shortest first.
         template<typename F>
@@ -291,6 +297,7 @@ namespace hanvi {
         // The root's children by char, for dictionaries big enough that every lookup would otherwise
         // start with a binary search over thousands of them; null for small ones.
         std::unique_ptr<TrieNode *[]> root_index;
+        std::unique_ptr<std::bitset<0x10000>> rule_initials;
         NodePool pool;
         TextArena text_arena;
         bool weighted = false;

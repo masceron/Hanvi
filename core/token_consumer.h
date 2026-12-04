@@ -39,6 +39,8 @@ namespace hanvi::detail {
         size_t line_start_ = 0;
         size_t line_end_ = 0;
         std::vector<uint16_t> choice_;
+        // The winning dictionary nodes when no nameset is active.
+        std::vector<const TrieNode *> chosen_nodes_;
         std::vector<int64_t> best_;
     };
 } // namespace hanvi::detail

@@ -643,7 +643,6 @@ void DriveSyncDialog::apply(const RemoteFile &remote, const QByteArray &local_ha
                         : tr("Could not reopen the Drive dictionary or restore the local file."), true);
         return;
     }
-    hanvi::reload_dict();
     emit dictionary_changed();
     finish(remember(remote, hash_file(path_)) ? tr("Loaded the Drive dictionary.") :
                                                tr("Loaded the dictionary, but could not save Drive sync state."), true);

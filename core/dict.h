@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <unordered_map>
 #include <vector>
 #include <string>
@@ -13,7 +14,6 @@ namespace hanvi {
     inline std::unordered_map<char32_t, std::u16string> sv_readings;
     inline std::shared_mutex sv_readings_mutex;
     inline std::unordered_map<char32_t, std::u16string> variants;
-    inline std::unordered_map<char16_t, char16_t> punctuations;
     inline Dictionary dictionary;
     inline Dictionary name_set_dictionary;
     inline int current_name_set_id = -1;
@@ -48,16 +48,25 @@ namespace hanvi {
     void reload_dict(const std::function<void()> &on_finished = nullptr);
 
     namespace detail {
+        // The text is null for a missing reading and may be empty for a stored reading.
+        struct SvReading {
+            std::u16string_view text;
+            bool is_variant = false;
+        };
+
+        // The caller holds sv_readings_mutex.
+        [[nodiscard]] SvReading find_sv_reading(char32_t cp);
+
+        extern std::array<char16_t, 0x10000> punctuation_table;
+
         inline char16_t normalize_punctuation(const char16_t ch) noexcept {
-            const auto it = punctuations.find(ch);
-            return it == punctuations.end() ? ch : it->second;
+            return punctuation_table[ch];
         }
     }
 } // namespace hanvi
 
 using hanvi::sv_readings;
 using hanvi::variants;
-using hanvi::punctuations;
 using hanvi::dictionary;
 using hanvi::name_set_dictionary;
 using hanvi::current_name_set_id;

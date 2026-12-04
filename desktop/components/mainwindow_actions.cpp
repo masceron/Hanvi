@@ -385,33 +385,26 @@ void MainWindow::setup_hamburger_menu() {
         plain_watcher.waitForFinished();
     });
     connect(drive_sync_, &DriveSyncDialog::dictionary_changed, this, [this] {
-        converting_tab_index = -1;
-        for (auto &tab : tabs) {
-            tab->current_doc = nullptr;
-            if (std::ranges::none_of(name_sets, [&](const auto &set) { return set.index == tab->name_set_id; }))
-                tab->name_set_id = -1;
-        }
-        if (auto *tab = current_tab(); tab && tab->name_set_id != current_name_set_id)
-            load_name_set(tab->name_set_id);
-        update_segmentation_controls();
-        load_data();
-        convert_and_display(true);
+        invalidate_aligned_documents();
+        reload_dict();
+        refresh_after_dictionary_reload();
     });
     connect(reload_dict_action, &QAction::triggered, this, [this, reload_dict_action] {
         ui->progress_bar->setValue(0);
         ui->statusbar->showMessage(tr("Reloading dictionary..."));
+        dictionary_reloading = true;
         reload_dict_action->setEnabled(false);
-        QCoreApplication::processEvents();
-        reload_dict([this, reload_dict_action] {
-            QMetaObject::invokeMethod(this, [this, reload_dict_action] {
-                update_segmentation_controls();
-                if (auto *cur = current_tab()) {
-                    cur->current_doc = nullptr;
-                }
-                convert_and_display(true);
-                reload_dict_action->setEnabled(true);
-            }, Qt::QueuedConnection);
-        });
+        setEnabled(false);
+        watcher.waitForFinished();
+        plain_watcher.waitForFinished();
+        invalidate_aligned_documents();
+        dictionary_watcher.setFuture(QtConcurrent::run([] { reload_dict(); }));
+    });
+    connect(&dictionary_watcher, &QFutureWatcher<void>::finished, this, [this, reload_dict_action] {
+        dictionary_reloading = false;
+        refresh_after_dictionary_reload();
+        setEnabled(true);
+        reload_dict_action->setEnabled(true);
     });
 
     connect(ui->new_tab, &QAction::triggered, this, [this] {

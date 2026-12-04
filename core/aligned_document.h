@@ -30,7 +30,7 @@ namespace hanvi {
         std::u16string cn;
         std::u16string sv;
         std::u16string vn;
-        const Rule *rule = nullptr;
+        const Rule *rule = nullptr; // Valid until the dictionary reloads or its rules are edited.
         bool has_trailing_space = false;
         bool overridden = false; // vn comes from a TokenOverride
 

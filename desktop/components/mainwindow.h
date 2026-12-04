@@ -123,6 +123,7 @@ private:
     };
     QFutureWatcher<PageConversion> watcher;
     QFutureWatcher<QString> plain_watcher;
+    QFutureWatcher<void> dictionary_watcher;
     QTimer reading_save_timer;
     QString export_path;
 
@@ -130,6 +131,7 @@ private:
     int active_tab_index = -1;
     int converting_tab_index = -1;
     bool conversion_in_progress = false;
+    bool dictionary_reloading = false;
 
     [[nodiscard]] NovelTab *current_tab() noexcept;
 
@@ -139,6 +141,8 @@ private:
     void schedule_reading_save();
 
     void convert_and_display(bool scroll_back, SavedScroll initial_scroll = {});
+    void invalidate_aligned_documents();
+    void refresh_after_dictionary_reload();
     void go_to_page(int page);
     void change_page_length(int length);
     void restore_reading_scroll(NovelTab &tab);

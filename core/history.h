@@ -69,8 +69,8 @@ namespace hanvi {
 
     void create_history_table(sqlite3 *db);
 
-    // Records one edit of one key: the value before when constructed, the value after when
-    // destroyed, in one transaction with the edit. Edits that change nothing are not recorded.
+    // Records an edit and its before and after values in one transaction.
+    // Destroying an uncommitted record rolls the edit back.
     class HistoryRecord {
     public:
         HistoryRecord(HistoryKind kind, int set_id, std::u16string_view original);
@@ -78,18 +78,21 @@ namespace hanvi {
         ~HistoryRecord();
         [[nodiscard]] bool active() const { return db_ != nullptr; }
         bool commit();
-        void rollback();
+        [[nodiscard]] const std::optional<std::u16string> &committed_value() const { return after_; }
 
         HistoryRecord(const HistoryRecord &) = delete;
 
         HistoryRecord &operator=(const HistoryRecord &) = delete;
 
     private:
+        void rollback();
+
         sqlite3 *db_ = nullptr;
         HistoryKind kind_;
         int set_id_;
         std::u16string original_;
         std::optional<std::u16string> before_;
+        std::optional<std::u16string> after_;
     };
 } // namespace hanvi
 

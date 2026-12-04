@@ -392,6 +392,7 @@ void MainWindow::restore_reading_scroll(NovelTab &tab) {
 }
 
 void MainWindow::convert_and_display(const bool scroll_back, const SavedScroll initial_scroll) {
+    if (dictionary_reloading) return;
     auto *cur = current_tab();
     if (!cur) return;
     update_pagination_controls();
@@ -443,6 +444,30 @@ void MainWindow::convert_and_display(const bool scroll_back, const SavedScroll i
                 return result;
             });
         watcher.setFuture(future);
+    }
+}
+
+void MainWindow::invalidate_aligned_documents() {
+    save_current_tab_state();
+    converting_tab_index = -1;
+    for (auto &tab : tabs) tab->current_doc.reset();
+    session->set_document(nullptr);
+}
+
+void MainWindow::refresh_after_dictionary_reload() {
+    for (auto &tab : tabs) {
+        if (std::ranges::none_of(name_sets, [&](const auto &set) { return set.index == tab->name_set_id; })) {
+            tab->name_set_id = -1;
+        }
+    }
+    if (auto *tab = current_tab(); tab && tab->name_set_id != current_name_set_id) {
+        load_name_set(tab->name_set_id);
+    }
+    load_data();
+    if (const auto *tab = current_tab(); tab && !tab->input_text.isEmpty()) {
+        convert_and_display(false, tab->saved_scroll);
+    } else {
+        ui->statusbar->showMessage(tr("Ready."));
     }
 }
 

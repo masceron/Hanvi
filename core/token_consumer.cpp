@@ -344,41 +344,61 @@ namespace hanvi::detail {
 
         const auto line = input_.substr(line_start_, line_end_ - line_start_);
         choice_.assign(line.size(), 0);
+        const bool has_name_set = current_name_set_id != -1;
+        if (!has_name_set) chosen_nodes_.resize(line.size());
         best_.assign(line.size() + 1, 0);
         const int64_t unseen = dictionary.unseen_weight();
         for (size_t p = line.size(); p-- > 0;) {
             constexpr int word_penalty = 1000;
             int64_t best = best_[p + 1] + (is_han_unit(line[p]) ? unseen - word_penalty : 0);
             int chosen = 0;
+            const TrieNode *chosen_node = nullptr;
             int greedy = -1;
-            const auto consider = [&](const int length, const int64_t score) {
+            const auto consider = [&](const int length, const TrieNode &node, const int64_t score) {
                 const int64_t total = score + best_[p + length];
                 if (total > best) {
                     best = total;
                     chosen = length;
+                    chosen_node = &node;
                 } else if (total == best && length != chosen) {
                     if (greedy == -1) greedy = greedy_word_length(line, static_cast<int>(p));
-                    if (length == greedy || (chosen != greedy && length > chosen)) chosen = length;
+                    if (length == greedy || (chosen != greedy && length > chosen)) {
+                        chosen = length;
+                        chosen_node = &node;
+                    }
                 }
             };
             dictionary.for_each_match(line, p, [&](const int length, const TrieNode &node) {
-                consider(length, (node.weight == UNWEIGHTED ? unseen : node.weight) - word_penalty);
+                consider(length, node, (node.weight == UNWEIGHTED ? unseen : node.weight) - word_penalty);
             });
-            if (current_name_set_id != -1) {
-                name_set_dictionary.for_each_match(line, p, [&](const int length, const TrieNode &) {
-                    consider(length, name_set_score_per_char * length);
+            if (has_name_set) {
+                name_set_dictionary.for_each_match(line, p, [&](const int length, const TrieNode &node) {
+                    consider(length, node, name_set_score_per_char * length);
                 });
             }
             best_[p] = best;
             choice_[p] = static_cast<uint16_t>(chosen);
+            if (!has_name_set) chosen_nodes_[p] = choice_[p] == chosen ? chosen_node : nullptr;
         }
     }
 
     Match TokenConsumer::planned_match() {
         if (cursor_ >= line_end_) plan_line();
 
-        const auto length = choice_[cursor_ - line_start_];
-        if (length > 0 && current_name_set_id != -1) {
+        const size_t pos = cursor_ - line_start_;
+        const auto length = choice_[pos];
+        const bool has_name_set = current_name_set_id != -1;
+        // A rule prefix can extend past the chosen word, so those positions still need the trie walk.
+        if (!has_name_set && !dictionary.may_start_rule(input_[cursor_])) {
+            if (length == 0) return {};
+            if (const auto *node = chosen_nodes_[pos]) {
+                if (const auto name = node->get_name(); !name.isNull()) {
+                    return {.length = length, .priority = NAME, .translation = name};
+                }
+                return {.length = length, .priority = PHRASE, .translation = node->get_first_phrase()};
+            }
+        }
+        if (length > 0 && has_name_set) {
             const auto name = name_set_dictionary.find_exact(input_.substr(cursor_, length)).name;
             if (!name.isNull()) {
                 const auto rules = dictionary.find_at_length(input_, cursor_, 0).rules;

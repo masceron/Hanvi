@@ -310,7 +310,12 @@ namespace hanvi {
     }
 
     bool TrieNode::has_value() const {
-        return data != TAG_NULL && (!get_name().isNull() || !get_first_phrase().isNull());
+        const uintptr_t tag = data & TAG_MASK;
+        if (tag == TAG_COMPLEX) {
+            const auto *comp = reinterpret_cast<const ComplexNodeData *>(data & ~TAG_MASK);
+            return comp->name || comp->phrase;
+        }
+        return tag != TAG_NULL;
     }
 
     void TrieNode::ensure_complex(NodePool &pool) {
@@ -379,8 +384,9 @@ namespace hanvi {
     Dictionary::~Dictionary() = default;
 
     Dictionary::Dictionary(Dictionary &&other) noexcept
-        : root(other.root), root_index(std::move(other.root_index)), pool(std::move(other.pool)),
-          text_arena(std::move(other.text_arena)), weighted(other.weighted), unseen(other.unseen) {
+        : root(other.root), root_index(std::move(other.root_index)), rule_initials(std::move(other.rule_initials)),
+          pool(std::move(other.pool)), text_arena(std::move(other.text_arena)), weighted(other.weighted),
+          unseen(other.unseen) {
         other.root = nullptr;
         other.weighted = false;
     }
@@ -390,6 +396,7 @@ namespace hanvi {
             pool = std::move(other.pool);
             text_arena = std::move(other.text_arena);
             root_index = std::move(other.root_index);
+            rule_initials = std::move(other.rule_initials);
             root = other.root;
             weighted = other.weighted;
             unseen = other.unseen;
@@ -730,6 +737,10 @@ namespace hanvi {
 
     void Dictionary::insert_rule(const std::u16string_view start, const std::u16string_view end,
                                  const std::u16string_view t_start, const std::u16string_view t_end) {
+        if (!start.empty()) {
+            if (!rule_initials) rule_initials = std::make_unique<std::bitset<0x10000>>();
+            rule_initials->set(start.front());
+        }
         TrieNode *node = make_path(root, start);
 
         node->add_rule({

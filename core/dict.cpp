@@ -8,9 +8,16 @@
 #include <system_error>
 #include <thread>
 #include <mutex>
+#include <numeric>
 #include <iostream>
 
 namespace hanvi {
+    std::array<char16_t, 0x10000> detail::punctuation_table = [] {
+        std::array<char16_t, 0x10000> table;
+        std::iota(table.begin(), table.end(), 0);
+        return table;
+    }();
+
     static sqlite3 *g_db = nullptr;
     static std::string g_db_path = "dict.db";
     static std::mutex g_db_mutex;
@@ -155,19 +162,20 @@ namespace hanvi {
         }
     }
 
-    static std::u16string_view find_sv_reading(const char32_t cp) {
-        if (const auto it = sv_readings.find(cp); it != sv_readings.end()) return it->second;
+    detail::SvReading detail::find_sv_reading(const char32_t cp) {
+        if (const auto it = sv_readings.find(cp); it != sv_readings.end()) return {.text = it->second};
         if (const auto variant = variants.find(cp); variant != variants.end()) {
             if (const auto it = sv_readings.find(utf16_code_point_at(variant->second, 0)); it != sv_readings.end()) {
-                return it->second;
+                return {.text = it->second, .is_variant = true};
             }
+            return {.text = {}, .is_variant = true};
         }
         return {};
     }
 
     std::u16string sv_character_reading(const char32_t cp) {
         const std::shared_lock lock(sv_readings_mutex);
-        return std::u16string(find_sv_reading(cp));
+        return std::u16string(detail::find_sv_reading(cp).text);
     }
 
     std::u16string sv_reading_text(const std::u16string_view text) {
@@ -176,27 +184,28 @@ namespace hanvi {
         for (size_t idx = 0; idx < text.size();) {
             const char32_t cp = utf16_code_point_at(text, idx);
             const size_t length = cp > 0xFFFF ? 2 : 1;
-            const auto sv = find_sv_reading(cp);
+            const auto sv = detail::find_sv_reading(cp).text;
             reading += sv.empty() ? text.substr(idx, length) : sv;
             idx += length;
 
             if (idx == text.size()) break;
             const char32_t next_cp = utf16_code_point_at(text, idx);
             // Keep runs of unknown supplementary characters (such as emoji) together.
-            if (length == 2 && sv.empty() && next_cp > 0xFFFF && find_sv_reading(next_cp).empty()) continue;
+            if (length == 2 && sv.empty() && next_cp > 0xFFFF && detail::find_sv_reading(next_cp).text.empty()) continue;
             reading += u' ';
         }
         return reading;
     }
 
     static void load_punctuations(sqlite3 *db) {
-        punctuations.clear();
+        auto &table = detail::punctuation_table;
+        std::iota(table.begin(), table.end(), 0);
         const SqliteStmt stmt(db, "SELECT original, normalized FROM punctuations");
         while (stmt.step()) {
             auto orig = stmt.column_text16(0);
             auto norm = stmt.column_text16(1);
             if (!orig.empty() && !norm.empty()) {
-                punctuations.insert_or_assign(orig[0], norm[0]);
+                table[orig[0]] = norm[0];
             }
         }
     }
@@ -336,7 +345,7 @@ namespace hanvi {
             sv_readings.clear();
         }
         variants.clear();
-        punctuations.clear();
+        std::iota(detail::punctuation_table.begin(), detail::punctuation_table.end(), 0);
         dictionary = Dictionary();
         name_sets.clear();
 

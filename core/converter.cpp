@@ -105,43 +105,23 @@ namespace hanvi {
         std::u16string sv_reading;
         size_t idx = 0;
         while (idx < cn.length()) {
-            const char16_t ch = cn[idx];
-            const bool is_surrogate = is_high_surrogate(ch) && (idx + 1 < cn.length()) && is_low_surrogate(cn[idx + 1]);
-            const size_t char_len = is_surrogate ? 2 : 1;
-            const char32_t cp = is_surrogate ? to_code_point(ch, cn[idx + 1]) : static_cast<char32_t>(ch);
-
-            bool found_sv = false;
-            if (auto it = sv_readings.find(cp); it != sv_readings.end()) {
-                sv_reading += it->second;
-                found_sv = true;
-            } else if (auto vit = variants.find(cp); vit != variants.end()) {
-                const char32_t canon_cp = utf16_code_point_at(vit->second, 0);
-                if (auto it2 = sv_readings.find(canon_cp); it2 != sv_readings.end()) {
-                    sv_reading += it2->second;
-                    found_sv = true;
-                }
-            }
-            if (!found_sv) {
-                if (is_surrogate) {
-                    sv_reading += cn.substr(idx, 2);
-                } else {
-                    sv_reading.push_back(detail::normalize_punctuation(ch));
-                }
+            const char32_t cp = utf16_code_point_at(cn, idx);
+            const bool is_surrogate = cp > 0xFFFF;
+            const auto reading = detail::find_sv_reading(cp).text;
+            if (reading.data()) {
+                sv_reading += reading;
+            } else if (is_surrogate) {
+                sv_reading += cn.substr(idx, 2);
+            } else {
+                sv_reading.push_back(detail::normalize_punctuation(cn[idx]));
             }
 
-            idx += char_len;
+            idx += is_surrogate ? 2 : 1;
 
             if (idx < cn.length()) {
-                const bool next_is_surrogate = is_high_surrogate(cn[idx]) && (idx + 1 < cn.length()) &&
-                                               is_low_surrogate(cn[idx + 1]);
-                if (is_surrogate && !found_sv && next_is_surrogate) {
-                    const char32_t next_cp = to_code_point(cn[idx], cn[idx + 1]);
-                    const bool next_has_sv = sv_readings.contains(next_cp) ||
-                                             (variants.contains(next_cp) && sv_readings.contains(
-                                                  utf16_code_point_at(variants.at(next_cp), 0)));
-                    if (!next_has_sv) {
-                        continue;
-                    }
+                if (is_surrogate && !reading.data()) {
+                    const char32_t next_cp = utf16_code_point_at(cn, idx);
+                    if (next_cp > 0xFFFF && !detail::find_sv_reading(next_cp).text.data()) continue;
                 }
                 sv_reading.push_back(u' ');
             }
@@ -196,12 +176,8 @@ namespace hanvi {
 
             if (prev_char != 0) {
                 if (is_low_surrogate(prev_char) && is_high_surrogate(next_char)) {
-                    auto has_sv = [](const char32_t c_point) {
-                        if (sv_readings.contains(c_point)) return true;
-                        if (const auto vit = variants.find(c_point); vit != variants.end()) {
-                            return sv_readings.contains(utf16_code_point_at(vit->second, 0));
-                        }
-                        return false;
+                    const auto has_sv = [](const char32_t cp) {
+                        return detail::find_sv_reading(cp).text.data() != nullptr;
                     };
 
                     const bool prev_is_known = current_end_idx >= 2 &&
@@ -334,22 +310,11 @@ namespace hanvi {
                 const char32_t cp = utf16_code_point_at(source, 0);
                 bool is_punctuator = false;
 
-                if (auto it = sv_readings.find(cp); it != sv_readings.end()) {
-                    tok.vn = it->second;
+                const auto reading = detail::find_sv_reading(cp);
+                if (reading.text.data()) {
+                    tok.vn = reading.text;
                     tok.sv = tok.vn;
-                } else if (auto vit = variants.find(cp); vit != variants.end()) {
-                    const char32_t canon_cp = utf16_code_point_at(vit->second, 0);
-                    if (auto it2 = sv_readings.find(canon_cp); it2 != sv_readings.end()) {
-                        tok.vn = it2->second;
-                        tok.sv = tok.vn;
-                    } else if (is_surrogate) {
-                        tok.vn = tok.cn;
-                        tok.sv = tok.cn;
-                    } else {
-                        tok.vn = ch;
-                        tok.sv = tok.vn;
-                    }
-                } else if (is_surrogate) {
+                } else if (is_surrogate || reading.is_variant) {
                     tok.vn = tok.cn;
                     tok.sv = tok.cn;
                 } else {
@@ -512,18 +477,10 @@ namespace hanvi {
             std::u16string translated_text;
             bool is_punctuator = false;
 
-            if (auto it = sv_readings.find(cp); it != sv_readings.end()) {
-                translated_text = it->second;
-            } else if (auto vit = variants.find(cp); vit != variants.end()) {
-                const char32_t canon_cp = utf16_code_point_at(vit->second, 0);
-                if (auto it2 = sv_readings.find(canon_cp); it2 != sv_readings.end()) {
-                    translated_text = it2->second;
-                } else if (is_surrogate) {
-                    translated_text = source;
-                } else {
-                    translated_text = ch;
-                }
-            } else if (is_surrogate) {
+            const auto reading = detail::find_sv_reading(cp);
+            if (reading.text.data()) {
+                translated_text = reading.text;
+            } else if (is_surrogate || reading.is_variant) {
                 translated_text = source;
             } else {
                 translated_text = detail::normalize_punctuation(ch);

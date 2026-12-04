@@ -7,13 +7,13 @@
 #include <vector>
 
 namespace hanvi {
-    void db_insert(std::u16string_view key, std::u16string_view value, Priority priority);
+    bool db_insert(std::u16string_view key, std::u16string_view value, Priority priority);
 
-    void db_reorder(std::u16string_view key, const std::vector<std::u16string> &new_order);
+    bool db_reorder(std::u16string_view key, const std::vector<std::u16string> &new_order);
 
-    void db_remove(std::u16string_view key, Priority priority);
+    bool db_remove(std::u16string_view key, Priority priority);
 
-    void db_remove_meaning(std::u16string_view key, std::u16string_view value);
+    bool db_remove_meaning(std::u16string_view key, std::u16string_view value);
 
     std::vector<Entry> db_list_entries(int set_id, Priority priority, std::u16string_view filter, int offset,
                                        int limit);
@@ -27,9 +27,9 @@ namespace hanvi {
     // The key's weight in segment_weights (a word frequency, whether or not the key is an entry).
     std::optional<int> db_segment_weight(std::u16string_view key);
 
-    void nameset_db_insert(int set_id, std::u16string_view key, std::u16string_view value);
+    bool nameset_db_insert(int set_id, std::u16string_view key, std::u16string_view value);
 
-    void nameset_db_remove(int set_id, std::u16string_view key);
+    bool nameset_db_remove(int set_id, std::u16string_view key);
 
     std::unordered_map<int, int> nameset_db_entry_counts();
 
@@ -39,11 +39,11 @@ namespace hanvi {
 
     bool nameset_db_rename(int set_id, std::u16string_view title);
 
-    void nameset_db_delete(int set_id);
+    bool nameset_db_delete(int set_id);
 
-    void db_insert_variant(std::u16string_view original, std::u16string_view canonical);
+    bool db_insert_variant(std::u16string_view original, std::u16string_view canonical);
 
-    void db_remove_variant(std::u16string_view original);
+    bool db_remove_variant(std::u16string_view original);
 } // namespace hanvi
 
 using hanvi::db_insert;
