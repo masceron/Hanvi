@@ -710,8 +710,16 @@
         <translation>Mở tệp…</translation>
     </message>
     <message>
-        <source>Read from Clipboard</source>
-        <translation>Đọc từ bộ nhớ tạm</translation>
+        <source>Paste…</source>
+        <translation>Dán…</translation>
+    </message>
+    <message>
+        <source>Replace text</source>
+        <translation>Thay thế văn bản</translation>
+    </message>
+    <message>
+        <source>Append text</source>
+        <translation>Nối thêm văn bản</translation>
     </message>
     <message>
         <source>Save…</source>

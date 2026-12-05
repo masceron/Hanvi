@@ -67,33 +67,53 @@ namespace {
     }
 }
 
-void MainWindow::setup_file_actions() {
-    connect(ui->read_from_clipboard, &QAction::triggered, this, [this] {
-        if (const auto input = load_from_clipboard(); input.has_value()) {
-            auto *cur = current_tab();
-            if (!cur) {
-                create_new_tab(tr("Clipboard"), input.value(), "");
-                return;
-            }
-            save_current_tab_state();
-            cur->title = tr("Clipboard");
-            cur->file_name.clear();
-            cur->source_path.clear();
-            cur->is_saved_file = false;
-            cur->current_page = 0;
-            cur->current_doc = nullptr;
-            cur->set_text(input.value());
-            ui->tab_bar->setTabText(active_tab_index, cur->title);
-            ui->tab_bar->setTabToolTip(active_tab_index, "");
-            ui->tab_bar->updateGeometry();
-            setWindowTitle(cur->title + " - Hanvi");
-            convert_and_display(false);
-        } else {
-            QMessageBox msgBox;
-            msgBox.setText(tr("Cannot read text from clipboard."));
-            msgBox.exec();
+void MainWindow::paste_from_clipboard(const bool append) {
+    const auto input = load_from_clipboard();
+    if (!input || input->trimmed().isEmpty()) {
+        QMessageBox::information(this, tr("Paste…"), tr("Cannot read text from clipboard."));
+        return;
+    }
+    auto *cur = current_tab();
+    if (!cur) {
+        create_new_tab(tr("Clipboard"), *input);
+        return;
+    }
+
+    save_current_tab_state();
+    cur->source_path.clear();
+    cur->current_doc.reset();
+    cur->saved_token_cn.clear();
+    ui->tab_bar->setTabToolTip(active_tab_index, {});
+
+    if (append && !cur->input_text.isEmpty()) {
+        const auto chapter = to_qstring(normalize_text(q_to_u16(*input)));
+        if (!cur->input_text.endsWith(u'\n') && !chapter.startsWith(u'\n') && !chapter.startsWith(u"\r\n")) {
+            cur->input_text += u'\n';
         }
-    });
+        // Jump to the first nonblank line, including any indentation on that line.
+        const auto content = std::ranges::find_if_not(chapter, [](QChar ch) { return ch.isSpace(); });
+        const auto line_start = chapter.lastIndexOf(u'\n', content - chapter.cbegin()) + 1;
+        cur->repagination_offset = static_cast<size_t>(cur->input_text.size() + line_start);
+        cur->input_text += chapter;
+        cur->text_signature.clear();
+        cur->skipped_saved_fixes = false;
+        cur->repaginate();
+    } else {
+        cur->title = tr("Clipboard");
+        cur->file_name.clear();
+        cur->is_saved_file = false;
+        cur->current_page = 0;
+        cur->set_text(*input);
+        ui->tab_bar->setTabText(active_tab_index, cur->title);
+        ui->tab_bar->updateGeometry();
+        setWindowTitle(cur->title + " - Hanvi");
+    }
+    convert_and_display(false);
+}
+
+void MainWindow::setup_file_actions() {
+    connect(ui->read_from_clipboard, &QAction::triggered, this, [this] { paste_from_clipboard(false); });
+    connect(ui->append_from_clipboard, &QAction::triggered, this, [this] { paste_from_clipboard(true); });
 
     connect(ui->read_from_file, &QAction::triggered, this, [this] {
         const auto name = QFileDialog::getOpenFileName(this, tr("Open Novel"), load_novel_open_directory(),

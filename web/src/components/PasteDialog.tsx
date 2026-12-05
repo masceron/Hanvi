@@ -3,19 +3,20 @@ import { useState } from 'react'
 import { Modal } from './Modal'
 
 interface PasteDialogProps {
+  append: boolean
   onText: (text: string) => void
   onClose: () => void
 }
 
 // Where the page may not read the clipboard itself (always over plain HTTP, and wherever the
 // user declines), the text is pasted here instead; pasting converts it straight away.
-export function PasteDialog({ onText, onClose }: PasteDialogProps) {
+export function PasteDialog({ append, onText, onClose }: PasteDialogProps) {
   const { t } = useLocale()
   const [text, setText] = useState('')
 
   return (
     <Modal
-      title={t("Paste Chinese text")}
+      title={t(append ? 'Append Chinese text' : 'Paste Chinese text')}
       className="paste-dialog"
       onClose={onClose}
       footer={(close) => (
@@ -31,7 +32,7 @@ export function PasteDialog({ onText, onClose }: PasteDialogProps) {
               close()
             }}
           >
-            {t("Convert")}
+            {t(append ? 'Append text' : 'Convert')}
           </button>
         </>
       )}

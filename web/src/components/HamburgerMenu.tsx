@@ -14,7 +14,7 @@ interface HamburgerMenuProps {
   onClose: () => void
   onOpenFile: () => void
   onOpenRecentNovels: () => void
-  onReadClipboard: () => void
+  onReadClipboard: (append?: boolean) => void
   onSaveToFile: (append?: boolean) => void
   onCopyVietnamese: () => void
   onOpenNamesetChooser: () => void
@@ -107,16 +107,28 @@ export function HamburgerMenu({
             <span>{t("Recent Novels…")}</span>
           </button>
 
-          <button
-            className="menu-item"
-            onClick={() => {
-              onReadClipboard()
-              onClose()
-            }}
-          >
-            <span>{t("Read from Clipboard")}</span>
-            <span className="shortcut">Ctrl+V</span>
-          </button>
+          <details className="menu-submenu">
+            <summary className="menu-item">
+              <span>{t('Paste…')}</span>
+              <ChevronRightIcon className="menu-submenu-chevron" aria-hidden="true" />
+            </summary>
+            <div role="group" aria-label={t('Paste…')}>
+              <button className="menu-item menu-submenu-option" onClick={() => {
+                onReadClipboard()
+                onClose()
+              }}>
+                <span>{t('Replace text')}</span>
+                <span className="shortcut">Ctrl+V</span>
+              </button>
+              <button className="menu-item menu-submenu-option" onClick={() => {
+                onReadClipboard(true)
+                onClose()
+              }}>
+                <span>{t('Append text')}</span>
+                <span className="shortcut">Ctrl+Shift+V</span>
+              </button>
+            </div>
+          </details>
 
           <details className="menu-submenu">
             <summary className="menu-item">

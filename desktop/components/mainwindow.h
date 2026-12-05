@@ -176,6 +176,7 @@ private:
     bool open_file_path(const QString &name, const QString &previous_path = {});
 
     void open_dropped_text(const QString &text);
+    void paste_from_clipboard(bool append);
     int add_novel_tab(std::unique_ptr<NovelTab> tab, bool reuse_empty_tab);
     void setup_recent_novels_menu();
     void rebuild_recent_novels();

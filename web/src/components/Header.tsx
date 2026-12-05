@@ -13,7 +13,7 @@ interface HeaderProps {
   onCloseMenu: () => void
   onOpenFile: () => void
   onOpenRecentNovels: () => void
-  onReadClipboard: () => void
+  onReadClipboard: (append?: boolean) => void
   onSaveToFile: (append?: boolean) => void
   onCopyVietnamese: () => void
   onOpenNamesetChooser: () => void

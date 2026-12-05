@@ -628,6 +628,13 @@
       <bool>true</bool>
      </property>
     </widget>
+    <widget class="QMenu" name="paste_menu">
+     <property name="title">
+      <string>Paste…</string>
+     </property>
+     <addaction name="read_from_clipboard"/>
+     <addaction name="append_from_clipboard"/>
+    </widget>
     <widget class="QMenu" name="save_menu">
      <property name="title">
       <string>Save…</string>
@@ -637,7 +644,7 @@
     </widget>
     <addaction name="read_from_file"/>
     <addaction name="recent_novels_menu"/>
-    <addaction name="read_from_clipboard"/>
+    <addaction name="paste_menu"/>
     <addaction name="save_menu"/>
     <addaction name="copy_vietnamese"/>
     <addaction name="separator"/>
@@ -673,7 +680,18 @@
   </action>
   <action name="read_from_clipboard">
    <property name="text">
-    <string>Read from Clipboard</string>
+    <string>Replace text</string>
+   </property>
+  </action>
+  <action name="append_from_clipboard">
+   <property name="text">
+    <string>Append text</string>
+   </property>
+   <property name="shortcut">
+    <string notr="true">Ctrl+Shift+V</string>
+   </property>
+   <property name="autoRepeat">
+    <bool>false</bool>
    </property>
   </action>
   <action name="save_to_file">
@@ -786,6 +804,7 @@
   </action>
   <addaction name="read_from_file"/>
   <addaction name="read_from_clipboard"/>
+  <addaction name="append_from_clipboard"/>
   <addaction name="save_to_file"/>
   <addaction name="append_to_file"/>
   <addaction name="copy_vietnamese"/>

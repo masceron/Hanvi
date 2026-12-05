@@ -150,7 +150,7 @@ export default function App() {
   const [activeTokenId, setActiveTokenId] = useState<number | null>(null)
   const [selection, setSelection] = useState<TokenSelection | null>(null)
   const [dialog, setDialog] = useState<Dialog | null>(null)
-  const [isPasteDialogOpen, setIsPasteDialogOpen] = useState(false)
+  const [pasteMode, setPasteMode] = useState<'replace' | 'append' | null>(null)
 
   // Flattened tokens of the current page in reading order
   const flatTokens = useMemo<FlatToken[]>(() => {
@@ -193,6 +193,7 @@ export default function App() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dbInputRef = useRef<HTMLInputElement>(null)
   const savingFile = useRef(false)
+  const readingClipboard = useRef(false)
   const [recentNovels, setRecentNovels] = useState<RecentNovel[]>([])
   const [recentHandles, setRecentHandles] = useState<Awaited<ReturnType<typeof loadNovelHandles>> | null>(null)
   const [recentProblem, setRecentProblem] = useState<{ fingerprint: string; message: Message } | null>(null)
@@ -364,13 +365,30 @@ export default function App() {
   )
 
   // Normalize once so the offsets for reading and occurrence fixes stay valid.
-  const loadText = useCallback(async (raw: string, title: string) => {
+  const loadText = useCallback(async (raw: string, title: string, append = false) => {
     const request = ++openRequest.current
     const text = await core.normalize(raw)
     if (request !== openRequest.current) return
     saveReading()
-    await showText(text, title, false, null, request)
-  }, [saveReading, showText])
+    if (!append || !doc.text) {
+      await showText(text, title, false, null, request)
+      return
+    }
+
+    const separator = doc.text.endsWith('\n') || text.startsWith('\n') || text.startsWith('\r\n') ? '' : '\n'
+    const firstContent = text.search(/\S/)
+    if (firstContent === -1) return
+    const offset = doc.text.length + separator.length + text.lastIndexOf('\n', firstContent) + 1
+    const combined = doc.text + separator + text
+    const pages = paginate(combined, doc.pageLength)
+    const currentPage = pageContainingOffset(pages, offset)
+    activeReading.current = null
+    setActiveTokenId(null)
+    setDoc((current) => ({
+      ...current, text: combined, pages, currentPage, initialScroll: {}, initialSourceOffset: offset, document: null,
+    }))
+    await convertPage(pages, currentPage)
+  }, [doc.text, doc.pageLength, saveReading, showText, convertPage])
 
   // Ctrl+V anywhere but a text field reads the pasted text, like the desktop's Paste shortcut.
   useEffect(() => {
@@ -488,17 +506,23 @@ export default function App() {
 
   // Reads the clipboard, or opens a paste box where the page may not (phones need a way to
   // paste that does not rely on Ctrl+V).
-  const handleReadClipboard = useCallback(async () => {
-    const text = await readClipboard()
-    if (text === null) {
-      setIsPasteDialogOpen(true)
-      return
+  const handleReadClipboard = useCallback(async (append = false) => {
+    if (readingClipboard.current) return
+    readingClipboard.current = true
+    const request = openRequest.current
+    try {
+      const text = await readClipboard()
+      if (request !== openRequest.current) return
+      if (text === null) {
+        setPasteMode(append ? 'append' : 'replace')
+      } else if (!text.trim()) {
+        setStatusMessage('Clipboard is empty.')
+      } else {
+        await loadText(text, '', append)
+      }
+    } finally {
+      readingClipboard.current = false
     }
-    if (!text.trim()) {
-      setStatusMessage('Clipboard is empty.')
-      return
-    }
-    await loadText(text, '')
   }, [loadText])
 
   // Save converted text to file
@@ -915,6 +939,7 @@ export default function App() {
 
       const {
         handleOpenFile: openFile,
+        handleReadClipboard: paste,
         handleSaveToFile: saveFile,
         handleCopyVietnamese: copyVn,
         handleReconvert: reconvert,
@@ -939,6 +964,12 @@ export default function App() {
       if (e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 's') {
         e.preventDefault()
         void saveFile(e.shiftKey)
+        return
+      }
+
+      if (!isInput && e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 'v') {
+        e.preventDefault()
+        if (!e.repeat) void paste(true)
         return
       }
 
@@ -1035,7 +1066,7 @@ export default function App() {
   }, [])
 
   function droppedKind(e: React.DragEvent): 'file' | 'text' | null {
-    if (dialog || isPasteDialogOpen || internalDrag.current) return null
+    if (dialog || pasteMode || internalDrag.current) return null
     const types = Array.from(e.dataTransfer.types)
     if (types.includes('Files')) return 'file'
     if (types.includes('text/plain')) return 'text'
@@ -1068,7 +1099,7 @@ export default function App() {
   async function handleDrop(e: React.DragEvent) {
     dragDepth.current = 0
     setDragKind(null)
-    if (dialog || isPasteDialogOpen || internalDrag.current) return
+    if (dialog || pasteMode || internalDrag.current) return
 
     const file = e.dataTransfer.files[0]
     if (file) {
@@ -1170,7 +1201,7 @@ export default function App() {
         onReadingScroll={handleReadingScroll}
         onPagePositioned={handlePagePositioned}
         onCopyVietnamese={handleCopyVietnamese}
-        onPaste={handleReadClipboard}
+        onPaste={() => void handleReadClipboard()}
         onOpenFile={handleOpenFile}
       />
 
@@ -1254,8 +1285,12 @@ export default function App() {
         </ConfirmDialog>
       )}
 
-      {isPasteDialogOpen && (
-        <PasteDialog onText={(text) => void loadText(text, '')} onClose={() => setIsPasteDialogOpen(false)} />
+      {pasteMode && (
+        <PasteDialog
+          append={pasteMode === 'append'}
+          onText={(text) => void loadText(text, '', pasteMode === 'append')}
+          onClose={() => setPasteMode(null)}
+        />
       )}
 
       <NamesetChooser
