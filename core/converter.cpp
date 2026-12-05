@@ -383,6 +383,10 @@ namespace hanvi {
         }
         doc->stale_overrides = lookup.unmatched();
 
+        // Compact while token addresses are private to this conversion.
+        for (auto &paragraph: doc->paragraphs) {
+            paragraph.tokens.shrink_to_fit();
+        }
         doc->build_index();
         return doc;
     }
