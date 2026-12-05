@@ -4,6 +4,7 @@ import { pageContainingOffset } from '../core/paginate'
 import { useLocale } from '../locale'
 
 interface ContentsPanelProps {
+  open: boolean
   chapters: ChapterMarker[]
   pages: string[]
   canMark: boolean
@@ -12,10 +13,19 @@ interface ContentsPanelProps {
   onEdit: (offset: number, title: string | null) => boolean
 }
 
-export function ContentsPanel({ chapters, pages, canMark, getAnchor, onJump, onEdit }: ContentsPanelProps) {
+export function ContentsPanel({ open, chapters, pages, canMark, getAnchor, onJump, onEdit }: ContentsPanelProps) {
   const { t } = useLocale()
   const [draft, setDraft] = useState<ChapterMarker | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
+  const [wasOpen, setWasOpen] = useState(open)
+
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      setDraft(null)
+      setSaveFailed(false)
+    }
+  }
 
   function edit(offset: number, title: string | null) {
     const saved = onEdit(offset, title)
@@ -24,7 +34,7 @@ export function ContentsPanel({ chapters, pages, canMark, getAnchor, onJump, onE
   }
 
   return (
-    <aside className="contents-panel" id="chapter-contents" aria-label={t('Contents')}>
+    <aside className="contents-panel" id="chapter-contents" data-open={open} inert={!open} aria-label={t('Contents')}>
       <div className="contents-panel-header">
         <h2>{t('Contents')}</h2>
         <button className="btn-sm" type="button" disabled={!canMark} onMouseDown={(e) => e.preventDefault()} onClick={() => {

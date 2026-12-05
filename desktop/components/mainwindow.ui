@@ -562,77 +562,6 @@
         </item>
        </layout>
       </widget>
-      <widget class="QWidget" name="contents_panel">
-       <property name="visible">
-        <bool>false</bool>
-       </property>
-       <property name="minimumSize">
-        <size><width>200</width><height>0</height></size>
-       </property>
-       <property name="maximumSize">
-        <size><width>320</width><height>16777215</height></size>
-       </property>
-       <layout class="QVBoxLayout" name="contents_layout" stretch="0,0,0,1,0">
-        <item>
-         <widget class="QLabel" name="contents_heading">
-          <property name="font">
-           <font><bold>true</bold></font>
-          </property>
-          <property name="text">
-           <string>Contents</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QPushButton" name="mark_chapter">
-          <property name="text">
-           <string>Mark chapter</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QLabel" name="contents_empty">
-          <property name="text">
-           <string>Select a heading in the text, then choose Mark chapter.</string>
-          </property>
-          <property name="wordWrap">
-           <bool>true</bool>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QListWidget" name="chapter_list">
-          <property name="accessibleName">
-           <string>Contents</string>
-          </property>
-          <property name="alternatingRowColors">
-           <bool>true</bool>
-          </property>
-          <property name="wordWrap">
-           <bool>true</bool>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <layout class="QHBoxLayout" name="chapter_actions">
-          <item>
-           <widget class="QPushButton" name="rename_chapter">
-            <property name="text">
-             <string>Rename</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="remove_chapter">
-            <property name="text">
-             <string>Remove</string>
-            </property>
-           </widget>
-          </item>
-         </layout>
-        </item>
-       </layout>
-      </widget>
      </widget>
     </item>
     <item>
@@ -700,6 +629,77 @@
      </layout>
     </item>
    </layout>
+   <widget class="QWidget" name="contents_panel">
+    <property name="visible">
+     <bool>false</bool>
+    </property>
+    <property name="geometry">
+     <rect><x>0</x><y>0</y><width>300</width><height>400</height></rect>
+    </property>
+    <property name="maximumSize">
+     <size><width>300</width><height>16777215</height></size>
+    </property>
+    <layout class="QVBoxLayout" name="contents_layout" stretch="0,0,0,1,0">
+     <item>
+      <widget class="QLabel" name="contents_heading">
+       <property name="font">
+        <font><bold>true</bold></font>
+       </property>
+       <property name="text">
+        <string>Contents</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="mark_chapter">
+       <property name="text">
+        <string>Mark chapter</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QLabel" name="contents_empty">
+       <property name="text">
+        <string>Select a heading in the text, then choose Mark chapter.</string>
+       </property>
+       <property name="wordWrap">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QListWidget" name="chapter_list">
+       <property name="accessibleName">
+        <string>Contents</string>
+       </property>
+       <property name="alternatingRowColors">
+        <bool>true</bool>
+       </property>
+       <property name="wordWrap">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <layout class="QHBoxLayout" name="chapter_actions">
+       <item>
+        <widget class="QPushButton" name="rename_chapter">
+         <property name="text">
+          <string>Rename</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QPushButton" name="remove_chapter">
+         <property name="text">
+          <string>Remove</string>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </item>
+    </layout>
+   </widget>
    <widget class="QMenu" name="hamburger_menu">
     <property name="toolTipsVisible">
      <bool>true</bool>

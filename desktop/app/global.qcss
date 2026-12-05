@@ -6,6 +6,10 @@ QWidget {
     font-size: 10pt;
 }
 
+QWidget#contents_panel {
+    border-left: 1px solid #52525e;
+}
+
 QHeaderView::section {
     padding: 4px;
     background-color: #2b2b2b;

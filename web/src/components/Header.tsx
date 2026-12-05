@@ -129,7 +129,7 @@ export function Header({
         <span className="status-label">{statusText}</span>
       </div>
       <button className="btn-sm contents-toggle" type="button" disabled={!canOpenContents && !contentsOpen}
-        aria-expanded={contentsOpen} aria-controls={contentsOpen ? 'chapter-contents' : undefined}
+        aria-expanded={contentsOpen} aria-controls="chapter-contents"
         onMouseDown={(e) => e.preventDefault()} onClick={onToggleContents}>
         {t('Contents')}
       </button>

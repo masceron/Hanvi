@@ -30,6 +30,7 @@ class UpdateDialog;
 class QCloseEvent;
 class QDragEnterEvent;
 class QDropEvent;
+class QVariantAnimation;
 class findbar;
 class TokenCanvas;
 
@@ -119,6 +120,7 @@ private:
     DocumentSession *session = nullptr;
     DriveSyncDialog *drive_sync_ = nullptr;
     UpdateDialog *updates_ = nullptr;
+    QVariantAnimation *contents_slide = nullptr;
     struct PageConversion {
         std::shared_ptr<AlignedDocument> document;
         std::vector<TokenOverride> stale_fixes;
@@ -186,6 +188,7 @@ private:
     void open_recent_novel(const QString &path);
     void show_novel_fixes();
     void setup_contents();
+    void position_contents();
     void refresh_contents(std::optional<size_t> selected = std::nullopt) const;
     void update_contents_actions() const;
     void edit_chapter_title(size_t offset, const QString &suggestion = {});

@@ -197,6 +197,9 @@ void MainWindow::dropEvent(QDropEvent *event) {
 bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
     if (handle_window_chrome_event(obj, event)) return true;
 
+    if (obj == ui->left_right && (event->type() == QEvent::Move || event->type() == QEvent::Resize))
+        position_contents();
+
     if (event->type() == QEvent::FocusIn || event->type() == QEvent::Wheel || event->type() == QEvent::MouseButtonPress) {
         if (auto *cur = current_tab(); cur) {
             if (const auto *widget = qobject_cast<QWidget *>(obj)) {

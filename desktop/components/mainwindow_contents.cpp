@@ -8,6 +8,7 @@
 #include <QScrollBar>
 #include <QShortcut>
 #include <QSignalBlocker>
+#include <QVariantAnimation>
 #include <algorithm>
 
 namespace {
@@ -17,13 +18,31 @@ namespace {
 }
 
 void MainWindow::setup_contents() {
-    ui->left_right->setCollapsible(2, false);
+    contents_slide = new QVariantAnimation(ui->contents_panel);
+    contents_slide->setStartValue(0.0);
+    contents_slide->setEndValue(1.0);
+    contents_slide->setDuration(180);
+    contents_slide->setEasingCurve(QEasingCurve::OutCubic);
+    connect(contents_slide, &QVariantAnimation::valueChanged, this, &MainWindow::position_contents);
+    connect(contents_slide, &QVariantAnimation::finished, this, [this] {
+        if (!ui->contents->isChecked()) ui->contents_panel->hide();
+    });
+
     connect(ui->contents, &QPushButton::toggled, this, [this](bool open) {
         if (auto *tab = current_tab(); open && tab && !tab->text_signature.isEmpty())
             tab->chapters = load_chapter_markers(tab->text_signature);
-        ui->contents_panel->setVisible(open);
         update_pagination_controls();
         refresh_contents();
+
+        auto *panel = ui->contents_panel;
+        panel->setEnabled(open);
+        if (open) {
+            position_contents();
+            panel->raise();
+            panel->show();
+        }
+        contents_slide->setDirection(open ? QAbstractAnimation::Forward : QAbstractAnimation::Backward);
+        contents_slide->start();
     });
     connect(session, &DocumentSession::document_changed, this, &MainWindow::update_contents_actions);
     connect(ui->chapter_list, &QListWidget::currentItemChanged, this, &MainWindow::update_contents_actions);
@@ -48,6 +67,16 @@ void MainWindow::setup_contents() {
     connect(ui->remove_chapter, &QPushButton::clicked, this, [this] {
         if (const auto *item = ui->chapter_list->currentItem()) apply_chapter_edit(chapter_offset(*item), {});
     });
+}
+
+void MainWindow::position_contents() {
+    if (!contents_slide) return;
+
+    auto *panel = ui->contents_panel;
+    const auto reader = ui->left_right->geometry();
+    const int width = std::min(panel->maximumWidth(), reader.width());
+    const int visible_width = qRound(width * contents_slide->currentValue().toDouble());
+    panel->setGeometry(reader.right() + 1 - visible_width, reader.top(), width, reader.height());
 }
 
 void MainWindow::refresh_contents(std::optional<size_t> selected) const {

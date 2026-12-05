@@ -392,6 +392,8 @@ body {
 /* ---- Workspace & Panes ---- */
 .workspace-splitter {
   isolation: isolate;
+  position: relative;
+  overflow: clip;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -425,7 +427,7 @@ body {
   flex: 1 1 0;
   min-width: 200px;
   display: flex;
-  position: relative;
+  flex-direction: column;
   height: 100%;
 }
 
@@ -1313,12 +1315,24 @@ body {
 }
 
 .contents-panel {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 1001;
   display: flex;
   flex-direction: column;
-  flex: none;
-  width: min(248px, 45%);
+  width: min(320px, 100%);
   background: var(--bg-pane);
   border-left: 1px solid var(--border-subtle);
+  box-shadow: -6px 0 20px #0003;
+  transform: translateX(100%);
+  visibility: hidden;
+  transition: transform 180ms ease, visibility 0s 180ms;
+}
+
+.contents-panel[data-open="true"] {
+  transform: none;
+  visibility: visible;
+  transition-delay: 0s;
 }
 
 .contents-panel-header {
@@ -1418,13 +1432,9 @@ body {
   padding-bottom: 6px;
 }
 
-@media (max-width: 900px) {
+@media (prefers-reduced-motion: reduce) {
   .contents-panel {
-    position: absolute;
-    inset: 0 0 0 auto;
-    width: min(320px, 100%);
-    box-shadow: -6px 0 20px #0003;
-    z-index: 1001;
+    transition: none;
   }
 }
 

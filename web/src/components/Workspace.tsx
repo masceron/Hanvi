@@ -519,14 +519,13 @@ export function Workspace({
             onPageChange={onPageChange}
           />
         </div>
-        {contentsOpen && (
-          <ContentsPanel chapters={doc.chapters} pages={doc.pages} canMark={doc.document !== null}
-            getAnchor={currentChapterAnchor} onEdit={onEditChapter} onJump={(offset) => {
-              if (window.matchMedia('(max-width: 900px)').matches) onCloseContents()
-              onJumpToSource(offset)
-            }} />
-        )}
       </section>
+
+      <ContentsPanel open={contentsOpen} chapters={doc.chapters} pages={doc.pages} canMark={doc.document !== null}
+        getAnchor={currentChapterAnchor} onEdit={onEditChapter} onJump={(offset) => {
+          if (window.matchMedia('(max-width: 900px)').matches) onCloseContents()
+          onJumpToSource(offset)
+        }} />
 
       {isMobile && selection && (
         <MobileSelectionToolbar
