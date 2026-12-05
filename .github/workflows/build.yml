@@ -137,19 +137,15 @@ jobs:
 
       - name: Install LLVM
         if: runner.os == 'Linux'
+        env:
+          LLVM_VERSION: '23'
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build 7zip libgl-dev libegl-dev libxkbcommon-dev pkg-config libsecret-1-dev
-          codename=$(lsb_release -cs)
-          curl -sSfL -o llvm.sh https://apt.llvm.org/llvm.sh
-          llvm_ver=$(comm -12 \
-            <(curl -sSfL "https://apt.llvm.org/${codename}/dists/" | grep -oE "llvm-toolchain-${codename}-[0-9]+" | grep -oE '[0-9]+$' | sort -u) \
-            <(grep -oE 'LLVM_VERSION_PATTERNS\[[0-9]+\]' llvm.sh | grep -oE '[0-9]+' | sort -u) \
-            | sort -n | tail -n 1)
-          test -n "$llvm_ver"
-          sudo bash llvm.sh "$llvm_ver"
-          sudo apt-get install -y "llvm-${llvm_ver}" "libclang-rt-${llvm_ver}-dev"
-          echo "/usr/lib/llvm-${llvm_ver}/bin" >> "$GITHUB_PATH"
+          curl -fsSL --retry 3 --retry-all-errors -o llvm.sh https://apt.llvm.org/llvm.sh
+          sudo bash llvm.sh "$LLVM_VERSION"
+          sudo apt-get install -y "llvm-${LLVM_VERSION}" "libclang-rt-${LLVM_VERSION}-dev"
+          echo "/usr/lib/llvm-${LLVM_VERSION}/bin" >> "$GITHUB_PATH"
 
       - &checkout_pgo_corpus
         name: Check Out PGO Training Corpus

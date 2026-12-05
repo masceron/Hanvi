@@ -3,6 +3,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, 
 import type { ChapterMarker } from '../chapterMarkers'
 import type { DocumentState, Paragraph, ReadingScroll, Token } from '../core/types'
 import { SearchIcon } from '../icons/SvgIcons'
+import { ContentsPanel } from './ContentsPanel'
 import { FindBar } from './FindBar'
 import { MobileSelectionToolbar } from './MobileSelectionToolbar'
 import { findPageMatches, findSourceMatches, hasSpaceBefore } from './pageSearch'
@@ -97,7 +98,9 @@ interface WorkspaceProps {
   ) => void
   onEditRequest: (target: EditTarget) => void
   onPageChange: (page: number) => void
-  onOpenContents: (anchor?: ChapterMarker) => void
+  contentsOpen: boolean
+  onCloseContents: () => void
+  onEditChapter: (offset: number, title: string | null) => boolean
   onJumpToSource: (offset: number) => void
   onReadingScroll: (role: Role, top: number) => void
   onPagePositioned: (page: number, pageLength: number, scroll: ReadingScroll) => void
@@ -123,7 +126,9 @@ export function Workspace({
   onClickToken,
   onEditRequest,
   onPageChange,
-  onOpenContents,
+  contentsOpen,
+  onCloseContents,
+  onEditChapter,
   onJumpToSource,
   onReadingScroll,
   onPagePositioned,
@@ -203,12 +208,9 @@ export function Workspace({
     },
   }), [])
 
-  function openContents() {
+  function currentChapterAnchor(): ChapterMarker | undefined {
     const workspace = workspaceRef.current
-    if (!workspace || !doc.document) {
-      onOpenContents()
-      return
-    }
+    if (!workspace || !doc.document) return
 
     const browserSelection = window.getSelection()
     if (browserSelection && !browserSelection.isCollapsed && browserSelection.rangeCount) {
@@ -228,10 +230,7 @@ export function Workspace({
             selected.setEnd(range.endContainer, range.endOffset)
           }
           const title = selected.toString().trim()
-          if (title) {
-            onOpenContents(chapterAnchor(paragraph, title))
-            return
-          }
+          if (title) return chapterAnchor(paragraph, title)
         }
       }
     }
@@ -247,14 +246,11 @@ export function Workspace({
           .map(({ token }) => (hasSpaceBefore(token, role) ? ' ' : '') + token[role])
           .join('').trim()
         const anchor = chapterAnchor(paragraph, title)
-        if (anchor) {
-          onOpenContents(anchor)
-          return
-        }
+        if (anchor) return anchor
       }
     }
 
-    onOpenContents(chapterAnchor(topVisibleParagraph(readingPaneContent(workspace, readingRole.current))))
+    return chapterAnchor(topVisibleParagraph(readingPaneContent(workspace, readingRole.current)))
   }
 
   const openFind = useCallback((role: Role) => {
@@ -521,9 +517,15 @@ export function Workspace({
             currentPage={doc.currentPage}
             totalPages={doc.pages.length}
             onPageChange={onPageChange}
-            onOpenContents={openContents}
           />
         </div>
+        {contentsOpen && (
+          <ContentsPanel chapters={doc.chapters} pages={doc.pages} canMark={doc.document !== null}
+            getAnchor={currentChapterAnchor} onEdit={onEditChapter} onJump={(offset) => {
+              if (window.matchMedia('(max-width: 900px)').matches) onCloseContents()
+              onJumpToSource(offset)
+            }} />
+        )}
       </section>
 
       {isMobile && selection && (

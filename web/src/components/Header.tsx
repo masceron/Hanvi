@@ -6,6 +6,9 @@ interface HeaderProps {
   isMenuOpen: boolean
   statusText: string
   isBusy: boolean
+  contentsOpen: boolean
+  canOpenContents: boolean
+  onToggleContents: () => void
   hasUpdate?: boolean
   onApplyUpdate?: () => void
   onDismissUpdate?: () => void
@@ -40,6 +43,9 @@ export function Header({
   isMenuOpen,
   statusText,
   isBusy,
+  contentsOpen,
+  canOpenContents,
+  onToggleContents,
   hasUpdate,
   onApplyUpdate,
   onDismissUpdate,
@@ -122,6 +128,11 @@ export function Header({
         {isBusy && <span className="busy-dot" />}
         <span className="status-label">{statusText}</span>
       </div>
+      <button className="btn-sm contents-toggle" type="button" disabled={!canOpenContents && !contentsOpen}
+        aria-expanded={contentsOpen} aria-controls={contentsOpen ? 'chapter-contents' : undefined}
+        onMouseDown={(e) => e.preventDefault()} onClick={onToggleContents}>
+        {t('Contents')}
+      </button>
     </header>
   )
 }

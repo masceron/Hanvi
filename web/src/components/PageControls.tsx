@@ -5,10 +5,9 @@ interface PageControlsProps {
   currentPage: number
   totalPages: number
   onPageChange: (newPage: number) => void
-  onOpenContents: () => void
 }
 
-export function PageControls({ currentPage, totalPages, onPageChange, onOpenContents }: PageControlsProps) {
+export function PageControls({ currentPage, totalPages, onPageChange }: PageControlsProps) {
   const { t } = useLocale()
   const [prevPage, setPrevPage] = useState(currentPage)
   const [inputVal, setInputVal] = useState(String(currentPage + 1))
@@ -71,14 +70,6 @@ export function PageControls({ currentPage, totalPages, onPageChange, onOpenCont
           title={t("Next Page (Right Arrow)")}
         >
           {t("Next")}
-        </button>
-        <button
-          className="btn page-nav-btn"
-          disabled={!hasPages}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={onOpenContents}
-        >
-          {t("Contents")}
         </button>
       </div>
     </div>

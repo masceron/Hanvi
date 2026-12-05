@@ -128,7 +128,7 @@ void MainWindow::setup_reader_controls() {
     connect(ui->next_page, &QPushButton::clicked, this, [this] {
         if (const auto *cur = current_tab()) go_to_page(cur->current_page + 1);
     });
-    connect(ui->contents, &QPushButton::clicked, this, &MainWindow::show_contents);
+    setup_contents();
 
     auto *seg_group = new QButtonGroup(this);
     seg_group->setExclusive(true);
@@ -159,6 +159,7 @@ void MainWindow::open_dropped_text(const QString &text) {
         ui->tab_bar->setTabToolTip(active_tab_index, QString());
         ui->tab_bar->updateGeometry();
         setWindowTitle(cur->title + " - Hanvi");
+        refresh_contents();
         convert_and_display(false);
     } else {
         create_new_tab(tr("Dropped"), text, QString());
@@ -273,6 +274,7 @@ void MainWindow::switch_to_tab(const int index) {
     ui->char_per_page->blockSignals(false);
 
     update_pagination_controls();
+    refresh_contents();
 
     refresh_source_search();
     if (cur->current_doc) {
@@ -331,7 +333,8 @@ void MainWindow::update_pagination_controls() const {
     const auto *cur = current_tab();
     const int total = cur ? static_cast<int>(cur->pages.size()) : 0;
     const int page = cur ? cur->current_page : 0;
-    ui->contents->setEnabled(total > 0);
+    ui->contents->setEnabled(total > 0 || ui->contents->isChecked());
+    update_contents_actions();
 
     if (total == 0) {
         ui->current_page->setText("0");
@@ -387,6 +390,7 @@ void MainWindow::change_page_length(const int length) {
     }
     cur->page_length = length;
     cur->repaginate();
+    refresh_contents();
     const auto new_page = cur->pages.value(cur->current_page);
     if (showing_page && old_page.data() == new_page.data() && old_page.size() == new_page.size()) {
         cur->repagination_offset.reset();

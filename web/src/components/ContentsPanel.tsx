@@ -2,18 +2,17 @@ import { useState } from 'react'
 import type { ChapterMarker } from '../chapterMarkers'
 import { pageContainingOffset } from '../core/paginate'
 import { useLocale } from '../locale'
-import { Modal } from './Modal'
 
-interface ContentsDialogProps {
+interface ContentsPanelProps {
   chapters: ChapterMarker[]
-  anchor?: ChapterMarker
   pages: string[]
+  canMark: boolean
+  getAnchor: () => ChapterMarker | undefined
   onJump: (offset: number) => void
   onEdit: (offset: number, title: string | null) => boolean
-  onClose: () => void
 }
 
-export function ContentsDialog({ chapters, anchor, pages, onJump, onEdit, onClose }: ContentsDialogProps) {
+export function ContentsPanel({ chapters, pages, canMark, getAnchor, onJump, onEdit }: ContentsPanelProps) {
   const { t } = useLocale()
   const [draft, setDraft] = useState<ChapterMarker | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
@@ -25,12 +24,15 @@ export function ContentsDialog({ chapters, anchor, pages, onJump, onEdit, onClos
   }
 
   return (
-    <Modal title={t('Contents')} className="contents-dialog" onClose={onClose}
-      footer={(close) => <button className="btn close-popup-btn" onClick={close}>{t('Close')}</button>}>
-      <div className="popup-body">
-        <button className="btn" disabled={!anchor} onClick={() => {
+    <aside className="contents-panel" id="chapter-contents" aria-label={t('Contents')}>
+      <div className="contents-panel-header">
+        <h2>{t('Contents')}</h2>
+        <button className="btn-sm" type="button" disabled={!canMark} onMouseDown={(e) => e.preventDefault()} onClick={() => {
+          const anchor = getAnchor()
           if (anchor) setDraft(chapters.find((chapter) => chapter.offset === anchor.offset) ?? anchor)
         }}>{t('Mark chapter')}</button>
+      </div>
+      <div className="contents-panel-body">
         {draft && (
           <form className="chapter-form" key={draft.offset} onSubmit={(e) => {
             e.preventDefault()
@@ -48,22 +50,29 @@ export function ContentsDialog({ chapters, anchor, pages, onJump, onEdit, onClos
           </form>
         )}
         {saveFailed && <p role="alert">{t('Could not save chapter markers.')}</p>}
-        {chapters.length === 0 ? <p>{t('No chapters marked yet.')}</p> : (
-          <ul className="novel-fixes-list">
+        {chapters.length === 0 ? <p>{t('Select a heading in the text, then choose Mark chapter.')}</p> : (
+          <ul className="chapter-list">
             {chapters.map((chapter) => (
               <li key={chapter.offset}>
-                <div className="chapter-title">{chapter.title}</div>
-                <div className="novel-fix-context">{t('Page {0}', pageContainingOffset(pages, chapter.offset) + 1)}</div>
-                <div className="novel-fix-actions">
-                  <button className="btn" onClick={() => onJump(chapter.offset)}>{t('Go to chapter')}</button>
-                  <button className="btn" onClick={() => setDraft(chapter)}>{t('Rename')}</button>
-                  <button className="btn" onClick={() => edit(chapter.offset, null)}>{t('Remove')}</button>
-                </div>
+                <button className="chapter-link" onClick={() => onJump(chapter.offset)}>
+                  {chapter.title}
+                  <span>{t('Page {0}', pageContainingOffset(pages, chapter.offset) + 1)}</span>
+                </button>
+                <details className="chapter-actions">
+                  <summary aria-label={t('Chapter actions')}>⋯</summary>
+                  <div>
+                    <button className="btn-sm" onClick={(e) => {
+                      e.currentTarget.closest('details')?.removeAttribute('open')
+                      setDraft(chapter)
+                    }}>{t('Rename')}</button>
+                    <button className="btn-sm" onClick={() => edit(chapter.offset, null)}>{t('Remove')}</button>
+                  </div>
+                </details>
               </li>
             ))}
           </ul>
         )}
       </div>
-    </Modal>
+    </aside>
   )
 }

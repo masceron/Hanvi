@@ -108,6 +108,7 @@ void MainWindow::paste_from_clipboard(const bool append) {
         ui->tab_bar->updateGeometry();
         setWindowTitle(cur->title + " - Hanvi");
     }
+    refresh_contents();
     convert_and_display(false);
 }
 

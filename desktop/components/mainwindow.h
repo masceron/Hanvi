@@ -185,7 +185,11 @@ private:
     void rebuild_recent_novels();
     void open_recent_novel(const QString &path);
     void show_novel_fixes();
-    void show_contents();
+    void setup_contents();
+    void refresh_contents(std::optional<size_t> selected = std::nullopt) const;
+    void update_contents_actions() const;
+    void edit_chapter_title(size_t offset, const QString &suggestion = {});
+    void apply_chapter_edit(size_t offset, const QString &title);
 
 #ifdef Q_OS_WIN
     void triggerDpiRecovery();

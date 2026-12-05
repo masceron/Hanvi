@@ -1,82 +1,101 @@
 #include "mainwindow.h"
-#include "ui_contents_dialog.h"
 #include "ui_mainwindow.h"
 
 #include "documents/document_session.h"
 
 #include <QInputDialog>
 #include <QMessageBox>
+#include <QScrollBar>
+#include <QShortcut>
+#include <QSignalBlocker>
 #include <algorithm>
 
-void MainWindow::show_contents() {
-    auto *tab = current_tab();
-    if (!tab || tab->input_text.isEmpty()) return;
-    if (!tab->text_signature.isEmpty()) tab->chapters = load_chapter_markers(tab->text_signature);
-    const auto *pane = tab->reading_pane ? tab->reading_pane : ui->vn_output;
-    const auto anchor = tab->current_doc && session->document() == tab->current_doc
-        ? pane->passage_anchor() : std::nullopt;
+namespace {
+    size_t chapter_offset(const QListWidgetItem &item) {
+        return static_cast<size_t>(item.data(Qt::UserRole).toULongLong());
+    }
+}
 
-    QDialog dialog(this);
-    Ui::ContentsDialog view;
-    view.setupUi(&dialog);
-    view.mark->setEnabled(anchor.has_value());
+void MainWindow::setup_contents() {
+    ui->left_right->setCollapsible(2, false);
+    connect(ui->contents, &QPushButton::toggled, this, [this](bool open) {
+        if (auto *tab = current_tab(); open && tab && !tab->text_signature.isEmpty())
+            tab->chapters = load_chapter_markers(tab->text_signature);
+        ui->contents_panel->setVisible(open);
+        update_pagination_controls();
+        refresh_contents();
+    });
+    connect(session, &DocumentSession::document_changed, this, &MainWindow::update_contents_actions);
+    connect(ui->chapter_list, &QListWidget::currentItemChanged, this, &MainWindow::update_contents_actions);
 
-    std::optional<size_t> destination;
-    const auto can_jump = [tab](size_t offset) { return offset < static_cast<size_t>(tab->input_text.size()); };
-    const auto refill = [&](const int row) {
-        view.chapters->clear();
+    const auto jump = [this](const QListWidgetItem *item) {
+        if (item) go_to_source(chapter_offset(*item));
+    };
+    connect(ui->chapter_list, &QListWidget::itemClicked, this, jump);
+    auto *activate = new QShortcut(QKeySequence(Qt::Key_Return), ui->chapter_list);
+    activate->setContext(Qt::WidgetShortcut);
+    connect(activate, &QShortcut::activated, this, [this, jump] { jump(ui->chapter_list->currentItem()); });
+
+    connect(ui->mark_chapter, &QPushButton::clicked, this, [this] {
+        const auto *tab = current_tab();
+        if (!tab || !tab->current_doc || session->document() != tab->current_doc) return;
+        const auto *pane = tab->reading_pane ? tab->reading_pane : ui->vn_output;
+        if (const auto anchor = pane->passage_anchor()) edit_chapter_title(anchor->first, anchor->second);
+    });
+    connect(ui->rename_chapter, &QPushButton::clicked, this, [this] {
+        if (const auto *item = ui->chapter_list->currentItem()) edit_chapter_title(chapter_offset(*item));
+    });
+    connect(ui->remove_chapter, &QPushButton::clicked, this, [this] {
+        if (const auto *item = ui->chapter_list->currentItem()) apply_chapter_edit(chapter_offset(*item), {});
+    });
+}
+
+void MainWindow::refresh_contents(std::optional<size_t> selected) const {
+    if (!ui->contents->isChecked()) return;
+
+    auto *list = ui->chapter_list;
+    const QSignalBlocker blocked(list);
+    const int scroll = list->verticalScrollBar()->value();
+    if (const auto *item = list->currentItem(); !selected && item) selected = chapter_offset(*item);
+    list->clear();
+    if (const auto *tab = current_tab()) {
         for (const auto &chapter: tab->chapters) {
-            view.chapters->addItem(can_jump(chapter.offset)
-                ? tr("Page %1").arg(tab->page_at_offset(chapter.offset) + 1) + QStringLiteral(" · ") + chapter.title
-                : chapter.title);
+            if (chapter.offset >= static_cast<size_t>(tab->input_text.size())) continue;
+            const auto page = tr("Page %1").arg(tab->page_at_offset(chapter.offset) + 1);
+            auto *item = new QListWidgetItem(chapter.title, list);
+            item->setToolTip(chapter.title + QStringLiteral("\n") + page);
+            item->setData(Qt::UserRole, QVariant::fromValue(static_cast<qulonglong>(chapter.offset)));
+            if (selected == chapter.offset) list->setCurrentItem(item);
         }
-        view.empty_notice->setVisible(tab->chapters.isEmpty());
-        view.chapters->setVisible(!tab->chapters.isEmpty());
-        view.chapters->setCurrentRow(std::min(row, view.chapters->count() - 1));
-    };
-    const auto edit = [&](const size_t offset, const QString &title, const int row) {
-        if (edit_chapter_marker(tab->text_signature, tab->chapters, offset, title)) refill(row);
-        else QMessageBox::warning(&dialog, dialog.windowTitle(), tr("Could not save chapter markers."));
-    };
-    const auto edit_title = [&](const size_t offset, const QString &suggestion) {
-        const auto it = std::ranges::lower_bound(tab->chapters, offset, {}, &ChapterMarker::offset);
-        const int row = static_cast<int>(it - tab->chapters.begin());
-        const bool exists = it != tab->chapters.end() && it->offset == offset;
-        bool accepted = false;
-        const auto title = QInputDialog::getText(&dialog, exists ? tr("Rename chapter") : tr("Mark chapter"),
-            tr("Chapter title"), QLineEdit::Normal, exists ? it->title : suggestion, &accepted).trimmed();
-        if (accepted && !title.isEmpty()) edit(offset, title, row);
-    };
-    const auto jump = [&] {
-        const int row = view.chapters->currentRow();
-        if (row < 0 || !can_jump(tab->chapters[row].offset)) return;
-        destination = tab->chapters[row].offset;
-        dialog.accept();
-    };
+    }
+    if (list->currentItem()) list->scrollToItem(list->currentItem());
+    else list->verticalScrollBar()->setValue(scroll);
+    ui->contents_empty->setVisible(list->count() == 0);
+    update_contents_actions();
+}
 
-    const auto update_buttons = [&](const int row) {
-        view.jump->setEnabled(row >= 0 && can_jump(tab->chapters[row].offset));
-        view.rename->setEnabled(row >= 0);
-        view.remove->setEnabled(row >= 0);
-    };
-    connect(view.chapters, &QListWidget::currentRowChanged, &dialog, update_buttons);
-    connect(view.chapters, &QListWidget::itemDoubleClicked, &dialog, jump);
-    connect(view.jump, &QPushButton::clicked, &dialog, jump);
-    connect(view.close, &QPushButton::clicked, &dialog, &QDialog::reject);
-    connect(view.mark, &QPushButton::clicked, &dialog, [&] {
-        if (anchor) edit_title(anchor->first, anchor->second);
-    });
-    connect(view.rename, &QPushButton::clicked, &dialog, [&] {
-        const int row = view.chapters->currentRow();
-        if (row >= 0) edit_title(tab->chapters[row].offset, {});
-    });
-    connect(view.remove, &QPushButton::clicked, &dialog, [&] {
-        const int row = view.chapters->currentRow();
-        if (row >= 0) edit(tab->chapters[row].offset, {}, row);
-    });
+void MainWindow::update_contents_actions() const {
+    const auto *tab = current_tab();
+    ui->mark_chapter->setEnabled(tab && tab->current_doc && session->document() == tab->current_doc);
+    const bool selected = ui->chapter_list->currentItem() != nullptr;
+    ui->rename_chapter->setEnabled(selected);
+    ui->remove_chapter->setEnabled(selected);
+}
 
-    refill(0);
-    update_buttons(view.chapters->currentRow());
-    dialog.exec();
-    if (destination) go_to_source(*destination);
+void MainWindow::edit_chapter_title(const size_t offset, const QString &suggestion) {
+    const auto *tab = current_tab();
+    if (!tab) return;
+    const auto it = std::ranges::lower_bound(tab->chapters, offset, {}, &ChapterMarker::offset);
+    const bool exists = it != tab->chapters.end() && it->offset == offset;
+    bool accepted = false;
+    const auto title = QInputDialog::getText(this, exists ? tr("Rename chapter") : tr("Mark chapter"),
+        tr("Chapter title"), QLineEdit::Normal, exists ? it->title : suggestion, &accepted).trimmed();
+    if (accepted && !title.isEmpty()) apply_chapter_edit(offset, title);
+}
+
+void MainWindow::apply_chapter_edit(const size_t offset, const QString &title) {
+    auto *tab = current_tab();
+    if (!tab) return;
+    if (edit_chapter_marker(tab->text_signature, tab->chapters, offset, title)) refresh_contents(offset);
+    else QMessageBox::warning(this, tr("Contents"), tr("Could not save chapter markers."));
 }

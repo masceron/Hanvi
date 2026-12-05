@@ -420,7 +420,16 @@ void TokenCanvas::resizeEvent(QResizeEvent* event)
     const int current_avail_width = viewport()->width() - static_cast<int>(margin_ * 2.0);
     if (current_avail_width != last_layout_width_)
     {
+        // Opening the Contents sidebar changes the line breaks. Keep the top line's text in view.
+        const auto top = scroll_value() > 0 ? char_at_pos(QPoint{0, 1}, true) : std::nullopt;
         layout_all();
+        if (top)
+        {
+            const auto& [paragraph, character] = *top;
+            const auto& layout = layouts_[paragraph];
+            const auto line = layout.text_layout ? layout.text_layout->lineForTextPosition(character) : QTextLine{};
+            set_scroll_value(static_cast<int>(std::ceil(layout.y + (line.isValid() ? line.y() : 0.0))));
+        }
     }
     else
     {
