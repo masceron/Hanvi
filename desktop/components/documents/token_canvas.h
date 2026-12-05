@@ -5,6 +5,7 @@
 #include <vector>
 #include <memory>
 #include <optional>
+#include <utility>
 #include "app/appearance.h"
 #include "core/aligned_document.h"
 #include "document_session.h"
@@ -59,6 +60,7 @@ public:
     [[nodiscard]] int scroll_value() const;
     void set_scroll_value(int val) const;
     [[nodiscard]] std::optional<size_t> top_paragraph_offset() const;
+    [[nodiscard]] std::optional<std::pair<size_t, QString>> passage_anchor() const;
     void scroll_to_paragraph(size_t index) const;
     void scroll_to_token(uint32_t token_id) const;
     void scroll_to_char(size_t p_idx, int char_pos) const;

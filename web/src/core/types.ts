@@ -1,3 +1,5 @@
+import type { ChapterMarker } from '../chapterMarkers'
+
 // Shapes produced by web/wasm/bindings.cpp; embind types them as `any`.
 
 export interface Token {
@@ -98,5 +100,6 @@ export interface DocumentState {
   initialSourceOffset?: number
   pageLength: number
   nameSetId: number
+  chapters: ChapterMarker[]
   document: Paragraph[] | null
 }

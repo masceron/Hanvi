@@ -181,6 +181,56 @@ QList<RecentNovel> load_recent_novels() {
     return recent_novels_of(read_settings());
 }
 
+namespace {
+    QList<ChapterMarker> chapter_markers_of(const QJsonArray &chapters) {
+        QList<ChapterMarker> markers;
+        for (const auto &value: chapters) {
+            const auto chapter = value.toObject();
+            const auto offset = chapter.value("offset").toInteger(-1);
+            const auto title = chapter.value("title").toString().trimmed();
+            if (offset >= 0 && !title.isEmpty()) markers.append({static_cast<size_t>(offset), title});
+        }
+        std::ranges::sort(markers, {}, &ChapterMarker::offset);
+        return markers;
+    }
+}
+
+QList<ChapterMarker> load_chapter_markers(const QByteArray &text_signature) {
+    if (text_signature.isEmpty()) return {};
+    return chapter_markers_of(read_settings().value("chapterMarkers").toObject()
+        .value(QString::fromLatin1(text_signature.toHex())).toArray());
+}
+
+bool edit_chapter_marker(const QByteArray &text_signature, QList<ChapterMarker> &markers,
+                         const size_t offset, const QString &title) {
+    auto settings = text_signature.isEmpty() ? QJsonObject{} : read_settings();
+    auto stored = settings.value("chapterMarkers").toObject();
+    const auto key = QString::fromLatin1(text_signature.toHex());
+    auto updated = text_signature.isEmpty() ? markers : chapter_markers_of(stored.value(key).toArray());
+    const auto it = std::ranges::lower_bound(updated, offset, {}, &ChapterMarker::offset);
+    if (it != updated.end() && it->offset == offset) {
+        if (title.isEmpty()) updated.erase(it);
+        else it->title = title;
+    } else if (!title.isEmpty()) {
+        updated.insert(it, ChapterMarker{offset, title});
+    }
+    if (!text_signature.isEmpty()) {
+        if (updated.isEmpty()) {
+            stored.remove(key);
+        } else {
+            QJsonArray entries;
+            for (const auto &marker: updated) {
+                entries.append(QJsonObject{{"offset", static_cast<qint64>(marker.offset)}, {"title", marker.title}});
+            }
+            stored.insert(key, entries);
+        }
+        settings.insert("chapterMarkers", stored);
+        if (!write_settings(settings)) return false;
+    }
+    markers = std::move(updated);
+    return true;
+}
+
 bool remember_recent_novel(const RecentNovel &novel, const QString &previous_path) {
     auto settings = read_settings();
     auto novels = recent_novels_of(settings);

@@ -58,6 +58,7 @@ struct NovelTab {
     // Translations picked for single occurrences in input_text, kept until the text is replaced.
     // Keep fixes whose token boundary changed in case it matches again later.
     std::vector<TokenOverride> overrides;
+    QList<ChapterMarker> chapters;
     std::unordered_set<size_t> reported_stale_offsets;
 
     std::shared_ptr<AlignedDocument> current_doc = nullptr;
@@ -184,6 +185,7 @@ private:
     void rebuild_recent_novels();
     void open_recent_novel(const QString &path);
     void show_novel_fixes();
+    void show_contents();
 
 #ifdef Q_OS_WIN
     void triggerDpiRecovery();

@@ -27,6 +27,7 @@ void NovelTab::set_text(const QString &text) {
     input_text = to_qstring(normalize_text(q_to_u16(text)));
     text_signature.clear();
     overrides.clear();
+    chapters.clear();
     reported_stale_offsets.clear();
     skipped_saved_fixes = false;
     reading_pane = nullptr;
@@ -127,6 +128,7 @@ void MainWindow::setup_reader_controls() {
     connect(ui->next_page, &QPushButton::clicked, this, [this] {
         if (const auto *cur = current_tab()) go_to_page(cur->current_page + 1);
     });
+    connect(ui->contents, &QPushButton::clicked, this, &MainWindow::show_contents);
 
     auto *seg_group = new QButtonGroup(this);
     seg_group->setExclusive(true);
@@ -329,6 +331,7 @@ void MainWindow::update_pagination_controls() const {
     const auto *cur = current_tab();
     const int total = cur ? static_cast<int>(cur->pages.size()) : 0;
     const int page = cur ? cur->current_page : 0;
+    ui->contents->setEnabled(total > 0);
 
     if (total == 0) {
         ui->current_page->setText("0");

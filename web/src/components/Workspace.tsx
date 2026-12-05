@@ -1,10 +1,11 @@
 import { useLocale } from '../locale'
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
+import type { ChapterMarker } from '../chapterMarkers'
 import type { DocumentState, Paragraph, ReadingScroll, Token } from '../core/types'
 import { SearchIcon } from '../icons/SvgIcons'
 import { FindBar } from './FindBar'
 import { MobileSelectionToolbar } from './MobileSelectionToolbar'
-import { findPageMatches, findSourceMatches } from './pageSearch'
+import { findPageMatches, findSourceMatches, hasSpaceBefore } from './pageSearch'
 import { PageControls } from './PageControls'
 import { Splitter } from './Splitter'
 import { TokenView } from './TokenView'
@@ -16,6 +17,26 @@ const PANE_ROLES = ['cn', 'sv', 'vn'] as const
 
 function paneContent(workspace: HTMLElement | null, role: Role) {
   return workspace?.querySelector<HTMLElement>(`.pane-${role} .pane-content`)
+}
+
+function readingPaneContent(workspace: HTMLElement | null, role: Role) {
+  const preferred = paneContent(workspace, role)
+  return preferred?.clientHeight ? preferred : paneContent(workspace, 'vn')
+}
+
+function topVisibleParagraph(pane: HTMLElement | null | undefined) {
+  if (!pane?.clientHeight) return
+  const top = pane.getBoundingClientRect().top + pane.clientTop
+  for (const paragraph of pane.querySelectorAll<HTMLElement>('[data-source-offset]')) {
+    const box = paragraph.getBoundingClientRect()
+    if (box.height > 0 && box.bottom > top) return paragraph
+  }
+}
+
+function chapterAnchor(paragraph: HTMLElement | null | undefined, selectedTitle?: string): ChapterMarker | undefined {
+  if (!paragraph) return
+  const title = (selectedTitle || paragraph.textContent || '').trim().slice(0, 120)
+  return title ? { offset: Number(paragraph.dataset.sourceOffset), title } : undefined
 }
 
 // Pane proportions. The desktop splits extra width 1:4 on top of each side's preferred size,
@@ -76,6 +97,7 @@ interface WorkspaceProps {
   ) => void
   onEditRequest: (target: EditTarget) => void
   onPageChange: (page: number) => void
+  onOpenContents: (anchor?: ChapterMarker) => void
   onJumpToSource: (offset: number) => void
   onReadingScroll: (role: Role, top: number) => void
   onPagePositioned: (page: number, pageLength: number, scroll: ReadingScroll) => void
@@ -101,6 +123,7 @@ export function Workspace({
   onClickToken,
   onEditRequest,
   onPageChange,
+  onOpenContents,
   onJumpToSource,
   onReadingScroll,
   onPagePositioned,
@@ -170,15 +193,8 @@ export function Workspace({
   const readingRole = useRef<Role>('vn')
   useImperativeHandle(ref, () => ({
     topParagraphOffset() {
-      const preferred = paneContent(workspaceRef.current, readingRole.current)
-      const pane = preferred?.clientHeight ? preferred : paneContent(workspaceRef.current, 'vn')
-      if (!pane?.clientHeight) return
-
-      const top = pane.getBoundingClientRect().top + pane.clientTop
-      for (const paragraph of pane.querySelectorAll<HTMLElement>('[data-source-offset]')) {
-        const box = paragraph.getBoundingClientRect()
-        if (box.height > 0 && box.bottom > top) return Number(paragraph.dataset.sourceOffset)
-      }
+      const paragraph = topVisibleParagraph(readingPaneContent(workspaceRef.current, readingRole.current))
+      if (paragraph) return Number(paragraph.dataset.sourceOffset)
     },
     readScroll() {
       const scroll: ReadingScroll = {}
@@ -186,6 +202,60 @@ export function Workspace({
       return scroll
     },
   }), [])
+
+  function openContents() {
+    const workspace = workspaceRef.current
+    if (!workspace || !doc.document) {
+      onOpenContents()
+      return
+    }
+
+    const browserSelection = window.getSelection()
+    if (browserSelection && !browserSelection.isCollapsed && browserSelection.rangeCount) {
+      const range = browserSelection.getRangeAt(0)
+      const ancestor = range.commonAncestorContainer
+      const element = ancestor instanceof Element ? ancestor : ancestor.parentElement
+      const canvas = element?.closest('.token-canvas')
+      if (canvas && workspace.contains(canvas)) {
+        for (const paragraph of canvas.querySelectorAll<HTMLElement>('[data-source-offset]')) {
+          if (!range.intersectsNode(paragraph)) continue
+          const selected = document.createRange()
+          selected.selectNodeContents(paragraph)
+          if (range.compareBoundaryPoints(Range.START_TO_START, selected) > 0) {
+            selected.setStart(range.startContainer, range.startOffset)
+          }
+          if (range.compareBoundaryPoints(Range.END_TO_END, selected) < 0) {
+            selected.setEnd(range.endContainer, range.endOffset)
+          }
+          const title = selected.toString().trim()
+          if (title) {
+            onOpenContents(chapterAnchor(paragraph, title))
+            return
+          }
+        }
+      }
+    }
+
+    if (selection && flatTokens[selection.anchorIndex]?.token.id === activeTokenId) {
+      const first = flatTokens[selection.startIndex]
+      if (first) {
+        const role = selection.activeRole
+        const paragraph = paneContent(workspace, role)?.querySelector<HTMLElement>(`[data-p="${first.pIdx}"][data-source-offset]`)
+        const title = selection.startIndex === selection.endIndex ? undefined : flatTokens
+          .slice(selection.startIndex, selection.endIndex + 1)
+          .filter(({ pIdx }) => pIdx === first.pIdx)
+          .map(({ token }) => (hasSpaceBefore(token, role) ? ' ' : '') + token[role])
+          .join('').trim()
+        const anchor = chapterAnchor(paragraph, title)
+        if (anchor) {
+          onOpenContents(anchor)
+          return
+        }
+      }
+    }
+
+    onOpenContents(chapterAnchor(topVisibleParagraph(readingPaneContent(workspace, readingRole.current))))
+  }
 
   const openFind = useCallback((role: Role) => {
     if (findRole === role) {
@@ -451,6 +521,7 @@ export function Workspace({
             currentPage={doc.currentPage}
             totalPages={doc.pages.length}
             onPageChange={onPageChange}
+            onOpenContents={openContents}
           />
         </div>
       </section>

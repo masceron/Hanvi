@@ -134,6 +134,7 @@ bool MainWindow::open_file_path(const QString &name, const QString &previous_pat
             return false;
         }
         tab->text_signature = text_signature(tab->input_text);
+        if (existing_index == -1) tab->chapters = load_chapter_markers(tab->text_signature);
         if (relocating && tab->text_signature != saved->text_signature) {
             QMessageBox::warning(this, tr("Different Novel"),
                 tr("The selected file contains different text. The original recent entry was kept."));

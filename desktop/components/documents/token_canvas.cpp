@@ -154,6 +154,31 @@ std::optional<size_t> TokenCanvas::top_paragraph_offset() const
     return std::nullopt;
 }
 
+std::optional<std::pair<size_t, QString>> TokenCanvas::passage_anchor() const
+{
+    if (!session_ || !session_->has_document()) return std::nullopt;
+    const auto &paragraphs = session_->document()->paragraphs;
+    if (has_selection()) {
+        const auto [start, end] = normalized_selection();
+        for (size_t index = start.paragraph; index <= end.paragraph && index < layouts_.size(); ++index) {
+            const auto &text = layouts_[index].text;
+            const auto from = index == start.paragraph ? start.char_index : 0;
+            const auto to = index == end.paragraph ? end.char_index : text.size();
+            const auto title = QStringView(text).mid(from, to - from).trimmed().left(120);
+            if (!title.isEmpty() && !paragraphs[index].empty())
+                return std::pair{paragraphs[index].tokens.front().offset, title.toString()};
+        }
+    }
+    const auto position = session_->document()->find_token_position(session_->active_token_id());
+    const auto first = position ? position->paragraph : find_paragraph_at_y(scroll_value() + 0.5);
+    for (size_t index = first; index < layouts_.size(); ++index) {
+        const auto title = QStringView(layouts_[index].text).trimmed().left(120);
+        if (!title.isEmpty() && !paragraphs[index].empty())
+            return std::pair{paragraphs[index].tokens.front().offset, title.toString()};
+    }
+    return std::nullopt;
+}
+
 void TokenCanvas::scroll_to_paragraph(const size_t index) const
 {
     if (index < layouts_.size())

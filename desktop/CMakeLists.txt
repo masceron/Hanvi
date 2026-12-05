@@ -50,6 +50,8 @@ add_executable(Hanvi WIN32
         components/mainwindow_reading.cpp
         components/mainwindow_fixes.cpp
         components/novel_fixes_dialog.ui
+        components/mainwindow_contents.cpp
+        components/contents_dialog.ui
         components/recent_novels.cpp
         components/dictpopup.cpp
         components/dictpopup.h

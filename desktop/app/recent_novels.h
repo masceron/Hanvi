@@ -13,6 +13,11 @@ struct SavedScroll {
     int vn = 0;
 };
 
+struct ChapterMarker {
+    size_t offset;
+    QString title;
+};
+
 struct RecentNovel {
     QString path;
     int page = 0;
@@ -29,3 +34,6 @@ struct RecentNovel {
 [[nodiscard]] bool remember_recent_novel(const RecentNovel &novel, const QString &previous_path = {});
 [[nodiscard]] bool update_recent_novel(const RecentNovel &novel);
 [[nodiscard]] bool remove_recent_novel(const QString &path);
+[[nodiscard]] QList<ChapterMarker> load_chapter_markers(const QByteArray &text_signature);
+[[nodiscard]] bool edit_chapter_marker(const QByteArray &text_signature, QList<ChapterMarker> &markers,
+                                      size_t offset, const QString &title);

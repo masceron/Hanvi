@@ -809,7 +809,9 @@ body {
 .page-control-inner {
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: clamp(4px, 2vw, 12px);
 }
 
 .page-counter {
@@ -1260,11 +1262,13 @@ body {
   width: min(550px, 100%);
 }
 
-.novel-fixes-dialog {
+.novel-fixes-dialog,
+.contents-dialog {
   width: min(550px, 100%);
 }
 
-.novel-fixes-dialog .popup-body {
+.novel-fixes-dialog .popup-body,
+.contents-dialog .popup-body {
   overflow: auto;
   min-height: 0;
 }
@@ -1294,6 +1298,21 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.chapter-form {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.chapter-form label {
+  display: grid;
+  gap: 4px;
+}
+
+.chapter-title {
+  overflow-wrap: anywhere;
 }
 
 .recent-novels-list {
@@ -2162,6 +2181,7 @@ body.resizing-rows * {
 
   .page-nav-btn {
     min-width: 0;
+    padding-inline: 8px;
   }
 
   .findbar input[type="text"] {

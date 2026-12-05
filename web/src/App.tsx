@@ -10,6 +10,7 @@ import {
 import { AppearanceDialog } from './components/AppearanceDialog'
 import { BottomBar } from './components/BottomBar'
 import { ConfirmDialog } from './components/ConfirmDialog'
+import { ContentsDialog } from './components/ContentsDialog'
 import { DictPopup } from './components/DictPopup'
 import { DriveSync } from './components/DriveSync'
 import { editTargetOfTokens, type EditTarget, type Role } from './components/editTarget'
@@ -28,6 +29,7 @@ import { countChineseChars } from './core/chinese'
 import { DEFAULT_PAGE_LENGTH, pageContainingOffset, pageStartOffset, paginate } from './core/paginate'
 import type { DocumentState, NameSet, ReadingScroll, Rule, Token, TokenOverride } from './core/types'
 import { readClipboard, writeClipboard } from './clipboard'
+import { editChapterMarker, loadChapterMarkers, type ChapterMarker } from './chapterMarkers'
 import { appendText, download } from './download'
 import { useIsMobileBrowser, type FlatToken, type TokenSelection } from './mobile'
 import {
@@ -52,6 +54,7 @@ type Dialog =
   | { kind: 'namesets' }
   | { kind: 'history' }
   | { kind: 'novelFixes'; fixes: TokenOverride[] }
+  | { kind: 'contents'; anchor?: ChapterMarker }
   | { kind: 'recentNovels' }
   | { kind: 'appearance' }
   | { kind: 'import'; file: File }
@@ -101,6 +104,7 @@ const INITIAL_DOCUMENT: DocumentState = {
   initialScroll: {},
   pageLength: DEFAULT_PAGE_LENGTH,
   nameSetId: -1,
+  chapters: [],
   document: null,
 }
 
@@ -360,7 +364,8 @@ export default function App() {
       overrides.current = novel?.overrides ?? []
       if (activeReading.current) rememberRecentNovel(activeReading.current)
       setActiveTokenId(null)
-      setDoc({ title, fromFile, text, pages, pageLength, currentPage, initialScroll, nameSetId, document: null })
+      const chapters = novel ? loadChapterMarkers(novel.fingerprint) : []
+      setDoc({ title, fromFile, text, pages, pageLength, currentPage, initialScroll, nameSetId, chapters, document: null })
       await convertPage(pages, currentPage)
       return request === openRequest.current
     },
@@ -854,6 +859,26 @@ export default function App() {
     void handleReconvert()
   }
 
+  function openContents(anchor?: ChapterMarker) {
+    const fingerprint = activeReading.current?.fingerprint
+    if (fingerprint) {
+      const chapters = loadChapterMarkers(fingerprint)
+      setDoc((current) => ({ ...current, chapters }))
+    }
+    setDialog({ kind: 'contents', anchor })
+  }
+
+  function updateChapter(offset: number, title: string | null): boolean {
+    const fingerprint = activeReading.current?.fingerprint
+    try {
+      const chapters = editChapterMarker(doc.chapters, offset, title, fingerprint)
+      setDoc((current) => ({ ...current, chapters }))
+      return true
+    } catch {
+      return false
+    }
+  }
+
   // Chars per page change
   async function handleCharPerPageChange(newChars: number) {
     const pages = paginate(doc.text, newChars)
@@ -1230,6 +1255,7 @@ export default function App() {
         onClickToken={handleClickToken}
         onEditRequest={handleEditRequest}
         onPageChange={handlePageChange}
+        onOpenContents={openContents}
         onJumpToSource={jumpToSource}
         onReadingScroll={handleReadingScroll}
         onPagePositioned={handlePagePositioned}
@@ -1275,6 +1301,13 @@ export default function App() {
           onClose={() => setDialog(null)} onJump={(offset) => {
             setDialog(null)
             void jumpToSource(offset, true)
+          }} />
+      )}
+      {dialog?.kind === 'contents' && (
+        <ContentsDialog chapters={doc.chapters} anchor={dialog.anchor} pages={doc.pages}
+          onEdit={updateChapter} onClose={() => setDialog(null)} onJump={(offset) => {
+            setDialog(null)
+            void jumpToSource(offset)
           }} />
       )}
       {dialog?.kind === 'recentNovels' && (

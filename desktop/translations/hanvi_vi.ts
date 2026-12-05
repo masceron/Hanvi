@@ -642,6 +642,26 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Contents</source>
+        <translation>Mục lục</translation>
+    </message>
+    <message>
+        <source>Mark chapter</source>
+        <translation>Đánh dấu chương</translation>
+    </message>
+    <message>
+        <source>Rename chapter</source>
+        <translation>Đổi tên chương</translation>
+    </message>
+    <message>
+        <source>Chapter title</source>
+        <translation>Tên chương</translation>
+    </message>
+    <message>
+        <source>Could not save chapter markers.</source>
+        <translation>Không thể lưu các chương đã đánh dấu.</translation>
+    </message>
+    <message>
         <source>Hanvi</source>
         <translation>Hanvi</translation>
     </message>
@@ -1620,6 +1640,37 @@ Cơ sở dữ liệu chưa bị thay đổi.</translation>
     <message>
         <source>Remove fix</source>
         <translation>Bỏ bản dịch riêng</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Đóng</translation>
+    </message>
+</context>
+<context>
+    <name>ContentsDialog</name>
+    <message>
+        <source>Contents</source>
+        <translation>Mục lục</translation>
+    </message>
+    <message>
+        <source>No chapters marked yet.</source>
+        <translation>Chưa đánh dấu chương nào.</translation>
+    </message>
+    <message>
+        <source>Mark chapter</source>
+        <translation>Đánh dấu chương</translation>
+    </message>
+    <message>
+        <source>Go to chapter</source>
+        <translation>Đến chương</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Đổi tên</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Xóa</translation>
     </message>
     <message>
         <source>Close</source>

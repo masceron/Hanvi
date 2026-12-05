@@ -277,7 +277,7 @@
          </widget>
         </item>
         <item>
-         <layout class="QHBoxLayout" name="page_control" stretch="2,1,2,1,2">
+         <layout class="QHBoxLayout" name="page_control" stretch="2,1,2,1,2,0">
           <item>
            <layout class="QHBoxLayout" name="seg_mode_layout">
             <property name="spacing">
@@ -544,6 +544,13 @@
              </size>
             </property>
            </spacer>
+          </item>
+          <item>
+           <widget class="QPushButton" name="contents">
+            <property name="text">
+             <string>Contents</string>
+            </property>
+           </widget>
           </item>
          </layout>
         </item>
