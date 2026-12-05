@@ -1276,6 +1276,7 @@ body {
 
 .recent-novels-dialog {
   width: min(550px, 100%);
+  max-height: calc(100dvh - 16px);
 }
 
 .novel-fixes-dialog {
@@ -1443,19 +1444,20 @@ body {
 }
 
 .recent-novel-row {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
 
 .recent-novel-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
 }
 
-.recent-novel-actions > :first-child {
-  flex: 1;
-  min-width: 0;
+.recent-novel-actions > [role="status"] {
+  overflow-wrap: anywhere;
 }
 
 .recent-novel-open {

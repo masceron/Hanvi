@@ -26,7 +26,7 @@ export function RecentNovelsDialog({
             <div className="recent-novel-actions">
               <button type="button" className="btn recent-novel-open" disabled={isBusy}
                 onClick={() => onOpen(novel)}>
-                <span>{novel.name}</span>
+                <span title={novel.name}>{novel.name}</span>
                 <small>{t("Page {0}", novel.page + 1)}</small>
               </button>
               <button type="button" className="btn" disabled={isBusy}
