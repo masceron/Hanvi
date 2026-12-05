@@ -37,12 +37,17 @@ void NovelTab::set_text(const QString &text) {
 void NovelTab::repaginate() {
     pages = paginate_q(input_text, page_length);
     if (repagination_offset && !pages.isEmpty()) {
-        const auto next_page = std::ranges::upper_bound(std::as_const(pages), *repagination_offset, {},
-            [start = input_text.constData()](QStringView page) { return static_cast<size_t>(page.data() - start); });
-        current_page = static_cast<int>(next_page - pages.cbegin()) - 1;
+        current_page = page_at_offset(*repagination_offset);
     } else if (current_page >= pages.size()) {
         current_page = std::max(0, static_cast<int>(pages.size()) - 1);
     }
+}
+
+int NovelTab::page_at_offset(const size_t offset) const {
+    const auto next = std::ranges::upper_bound(pages, offset, {}, [start = input_text.constData()](QStringView page) {
+        return static_cast<size_t>(page.data() - start);
+    });
+    return std::max(0, static_cast<int>(next - pages.cbegin()) - 1);
 }
 
 size_t NovelTab::current_page_start() const noexcept {
@@ -267,6 +272,7 @@ void MainWindow::switch_to_tab(const int index) {
 
     update_pagination_controls();
 
+    refresh_source_search();
     if (cur->current_doc) {
         session->set_document(cur->current_doc);
         restore_reading_scroll(*cur);
@@ -349,6 +355,22 @@ void MainWindow::go_to_page(const int page) {
     convert_and_display(false);
 }
 
+void MainWindow::go_to_source(const size_t offset, const bool refresh) {
+    auto *cur = current_tab();
+    if (!cur || offset >= static_cast<size_t>(cur->input_text.size())) return;
+
+    const int page = cur->page_at_offset(offset);
+    const bool same_page = page == cur->current_page && cur->current_doc && session->document() == cur->current_doc;
+    cur->repagination_offset = offset;
+    if (!refresh && same_page) {
+        restore_reading_scroll(*cur);
+        return;
+    }
+    cur->current_page = page;
+    cur->current_doc.reset();
+    convert_and_display(false);
+}
+
 void MainWindow::change_page_length(const int length) {
     auto *cur = current_tab();
     if (!cur) return;
@@ -381,14 +403,21 @@ void MainWindow::restore_reading_scroll(NovelTab &tab) {
     if (const auto offset = std::exchange(tab.repagination_offset, std::nullopt)) {
         const auto &paragraphs = tab.current_doc->paragraphs;
         const auto paragraph = std::ranges::find_if(paragraphs, [offset](const auto &p) {
-            return !p.empty() && p.tokens.front().offset >= *offset;
+            return !p.empty() && p.tokens.back().offset + p.tokens.back().cn.size() > *offset;
         });
         if (paragraph != paragraphs.end()) {
             const auto index = static_cast<size_t>(paragraph - paragraphs.begin());
-            for (const auto &pane: find_panes) pane.canvas->scroll_to_paragraph(index);
+            const auto token = std::ranges::find_if(paragraph->tokens, [offset](const Token &tok) {
+                return tok.offset + tok.cn.size() > *offset;
+            });
+            for (const auto &pane: find_panes) {
+                pane.canvas->scroll_to_paragraph(index);
+                if (token != paragraph->tokens.end()) pane.canvas->scroll_to_token(token->id);
+            }
         }
         save_current_tab_state();
     }
+    refresh_source_search();
 }
 
 void MainWindow::convert_and_display(const bool scroll_back, const SavedScroll initial_scroll) {
@@ -396,6 +425,7 @@ void MainWindow::convert_and_display(const bool scroll_back, const SavedScroll i
     auto *cur = current_tab();
     if (!cur) return;
     update_pagination_controls();
+    refresh_source_search();
 
     if (scroll_back && session->has_document()) {
         cur->saved_scroll = {

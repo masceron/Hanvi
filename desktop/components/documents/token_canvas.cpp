@@ -220,6 +220,8 @@ void TokenCanvas::on_document_changed(const std::shared_ptr<const AlignedDocumen
 {
     clear_selection();
     rebuild_paragraph_data();
+    search_matches_.clear();
+    current_search_idx_ = -1;
     if (!search_query_.isEmpty())
     {
         const QString q = search_query_;
@@ -1104,6 +1106,31 @@ void TokenCanvas::clear_search()
     search_matches_.clear();
     current_search_idx_ = -1;
     emit search_results_changed(-1, 0);
+    viewport()->update();
+}
+
+void TokenCanvas::show_source_match(const size_t offset, const size_t length)
+{
+    search_query_.clear();
+    search_matches_.clear();
+    current_search_idx_ = -1;
+    if (length && session_ && session_->has_document()) {
+        const auto &paragraphs = session_->document()->paragraphs;
+        for (size_t p = 0; p < layouts_.size(); ++p) {
+            int first = -1;
+            int last = 0;
+            for (const auto &span : layouts_[p].spans) {
+                const size_t start = paragraphs[p].tokens[span.token_index].offset;
+                const size_t end = start + static_cast<size_t>(span.length);
+                if (end <= offset) continue;
+                if (start >= offset + length) break;
+                if (first == -1) first = span.start_char + static_cast<int>(std::max(start, offset) - start);
+                last = span.start_char + static_cast<int>(std::min(end, offset + length) - start);
+            }
+            if (first != -1) search_matches_.push_back({p, first, last - first});
+        }
+        if (!search_matches_.empty()) current_search_idx_ = 0;
+    }
     viewport()->update();
 }
 

@@ -702,6 +702,18 @@
         <translation>Truyện đọc gần đây</translation>
     </message>
     <message>
+        <source>Novel Fixes…</source>
+        <translation>Chỉnh sửa trong truyện…</translation>
+    </message>
+    <message>
+        <source>Page %1</source>
+        <translation>Trang %1</translation>
+    </message>
+    <message>
+        <source>Omitted</source>
+        <translation>Đã lược bỏ</translation>
+    </message>
+    <message>
         <source>Remove from Recent Novels...</source>
         <translation>Xóa khỏi danh sách đọc gần đây…</translation>
     </message>
@@ -1520,6 +1532,14 @@ Cơ sở dữ liệu chưa bị thay đổi.</translation>
         <translation>Tìm trong trang…</translation>
     </message>
     <message>
+        <source>Find in novel...</source>
+        <translation>Tìm trong truyện…</translation>
+    </message>
+    <message>
+        <source>All pages</source>
+        <translation>Tất cả các trang</translation>
+    </message>
+    <message>
         <source>0/0</source>
         <translation>0/0</translation>
     </message>
@@ -1581,6 +1601,29 @@ Cơ sở dữ liệu chưa bị thay đổi.</translation>
     <message>
         <source>Choose</source>
         <translation>Chọn</translation>
+    </message>
+</context>
+<context>
+    <name>NovelFixesDialog</name>
+    <message>
+        <source>Novel Fixes</source>
+        <translation>Chỉnh sửa trong truyện</translation>
+    </message>
+    <message>
+        <source>No saved occurrence fixes for this novel.</source>
+        <translation>Truyện này chưa có bản dịch riêng cho từng vị trí.</translation>
+    </message>
+    <message>
+        <source>Go to passage</source>
+        <translation>Đến đoạn văn</translation>
+    </message>
+    <message>
+        <source>Remove fix</source>
+        <translation>Bỏ bản dịch riêng</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Đóng</translation>
     </message>
 </context>
 </TS>

@@ -240,6 +240,7 @@ void MainWindow::setup_hamburger_menu() {
     ui->save_to_file->setShortcut(QKeySequence::Save);
     ui->new_tab->setShortcut(QKeySequence::AddTab);
     setup_recent_novels_menu();
+    connect(ui->show_novel_fixes, &QAction::triggered, this, &MainWindow::show_novel_fixes);
 
     connect(ui->copy_vietnamese, &QAction::triggered, this, [this] {
         ui->vn_output->copy_all_to_clipboard();

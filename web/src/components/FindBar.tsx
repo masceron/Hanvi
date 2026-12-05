@@ -10,6 +10,8 @@ interface FindBarProps {
   onNext: () => void
   onPrevious: () => void
   onClose: () => void
+  allPages?: boolean
+  onAllPagesChange?: (enabled: boolean) => void
 }
 
 export function FindBar({
@@ -20,6 +22,8 @@ export function FindBar({
   onNext,
   onPrevious,
   onClose,
+  allPages,
+  onAllPagesChange,
 }: FindBarProps) {
   const { t } = useLocale()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -41,7 +45,7 @@ export function FindBar({
       <input
         ref={inputRef}
         type="text"
-        placeholder={t("Find in page...")}
+        placeholder={t(allPages ? 'Find in novel...' : 'Find in page...')}
         value={searchQuery}
         onChange={(e) => onSearchChange(e.target.value)}
         onKeyDown={(e) => {
@@ -52,6 +56,15 @@ export function FindBar({
           else onNext()
         }}
       />
+      {onAllPagesChange && (
+        <label className="find-scope">
+          <input type="checkbox" checked={allPages} onChange={(e) => {
+            onAllPagesChange(e.target.checked)
+            inputRef.current?.focus({ preventScroll: true })
+          }} />
+          {t('All pages')}
+        </label>
+      )}
       <span className="matches-label">{matchText}</span>
       <button
         className="findbar-btn"

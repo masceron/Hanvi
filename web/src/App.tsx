@@ -18,6 +18,7 @@ import { HistoryDialog } from './components/HistoryDialog'
 import { Header } from './components/Header'
 import { NamesetChooser } from './components/NamesetChooser'
 import { NamesetsManager } from './components/NamesetsManager'
+import { NovelFixesDialog } from './components/NovelFixesDialog'
 import { PasteDialog } from './components/PasteDialog'
 import { RecentNovelsDialog } from './components/RecentNovelsDialog'
 import { RulePopup } from './components/RulePopup'
@@ -50,6 +51,7 @@ type Dialog =
   | { kind: 'entries'; source: EntriesSource }
   | { kind: 'namesets' }
   | { kind: 'history' }
+  | { kind: 'novelFixes'; fixes: TokenOverride[] }
   | { kind: 'recentNovels' }
   | { kind: 'appearance' }
   | { kind: 'import'; file: File }
@@ -330,6 +332,7 @@ export default function App() {
       } else {
         setStatusMessage(message('Conversion completed {0}.', count))
       }
+      return paragraphs
     } catch (err) {
       setStatusMessage(message('Conversion error: {0}', errorMessage(err)))
     } finally {
@@ -823,6 +826,34 @@ export default function App() {
     [doc.pages, convertPage],
   )
 
+  async function jumpToSource(offset: number, select = false) {
+    if (offset < 0 || offset >= doc.text.length) return
+    const page = pageContainingOffset(doc.pages, offset)
+    const rendered = page === doc.currentPage && !isBusy ? doc.document : null
+    setActiveTokenId(null)
+    setSelection(null)
+    setDoc((current) => ({
+      ...current, currentPage: page, initialScroll: {}, initialSourceOffset: offset, document: rendered,
+    }))
+    const paragraphs = rendered ?? await convertPage(doc.pages, page)
+    if (select && paragraphs) {
+      for (const paragraph of paragraphs) {
+        const token = paragraph.find((tok) => tok.offset <= offset && tok.offset + tok.cn.length > offset)
+        if (token) {
+          setActiveTokenId(token.id)
+          break
+        }
+      }
+    }
+  }
+
+  function removeNovelFix(fix: TokenOverride) {
+    overrides.current = overrides.current.filter((entry) => entry !== fix)
+    saveReading()
+    setDialog({ kind: 'novelFixes', fixes: overrides.current })
+    void handleReconvert()
+  }
+
   // Chars per page change
   async function handleCharPerPageChange(newChars: number) {
     const pages = paginate(doc.text, newChars)
@@ -1169,6 +1200,7 @@ export default function App() {
         onOpenPhrases={() => setDialog({ kind: 'entries', source: { kind: 'phrases' } })}
         onOpenNames={() => setDialog({ kind: 'entries', source: { kind: 'names' } })}
         onOpenHistory={() => setDialog({ kind: 'history' })}
+        onOpenNovelFixes={() => setDialog({ kind: 'novelFixes', fixes: overrides.current })}
         onOpenAppearance={() => setDialog({ kind: 'appearance' })}
         onSelectLanguage={(language) => setAppearance((current) =>
           current.language === language ? current : { ...current, language })}
@@ -1198,6 +1230,7 @@ export default function App() {
         onClickToken={handleClickToken}
         onEditRequest={handleEditRequest}
         onPageChange={handlePageChange}
+        onJumpToSource={jumpToSource}
         onReadingScroll={handleReadingScroll}
         onPagePositioned={handlePagePositioned}
         onCopyVietnamese={handleCopyVietnamese}
@@ -1237,6 +1270,13 @@ export default function App() {
       )}
       {dialog?.kind === 'namesets' && <NamesetsManager activeNameSet={activeNameset} onClose={dialogClosed} />}
       {dialog?.kind === 'history' && <HistoryDialog nameSets={nameSets} onClose={dialogClosed} />}
+      {dialog?.kind === 'novelFixes' && (
+        <NovelFixesDialog text={doc.text} pages={doc.pages} fixes={dialog.fixes} onRemove={removeNovelFix}
+          onClose={() => setDialog(null)} onJump={(offset) => {
+            setDialog(null)
+            void jumpToSource(offset, true)
+          }} />
+      )}
       {dialog?.kind === 'recentNovels' && (
         <RecentNovelsDialog
           novels={recentNovels}

@@ -644,6 +644,7 @@
     </widget>
     <addaction name="read_from_file"/>
     <addaction name="recent_novels_menu"/>
+    <addaction name="show_novel_fixes"/>
     <addaction name="paste_menu"/>
     <addaction name="save_menu"/>
     <addaction name="copy_vietnamese"/>
@@ -747,6 +748,11 @@
    </property>
    <property name="shortcut">
     <string>Ctrl+H</string>
+   </property>
+  </action>
+  <action name="show_novel_fixes">
+   <property name="text">
+    <string>Novel Fixes…</string>
    </property>
   </action>
   <action name="show_appearance">

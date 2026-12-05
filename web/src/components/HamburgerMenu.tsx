@@ -23,6 +23,7 @@ interface HamburgerMenuProps {
   onOpenPhrases: () => void
   onOpenNames: () => void
   onOpenHistory: () => void
+  onOpenNovelFixes: () => void
   onOpenAppearance: () => void
   onSelectLanguage: (language: Language) => void
   onReconvert: () => void
@@ -49,6 +50,7 @@ export function HamburgerMenu({
   onOpenPhrases,
   onOpenNames,
   onOpenHistory,
+  onOpenNovelFixes,
   onOpenAppearance,
   onSelectLanguage,
   onReconvert,
@@ -105,6 +107,13 @@ export function HamburgerMenu({
             onClose()
           }}>
             <span>{t("Recent Novels…")}</span>
+          </button>
+
+          <button className="menu-item" onClick={() => {
+            onOpenNovelFixes()
+            onClose()
+          }}>
+            <span>{t('Novel Fixes…')}</span>
           </button>
 
           <details className="menu-submenu">

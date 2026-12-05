@@ -5,6 +5,7 @@
 findbar::findbar(QWidget *parent) : QWidget(parent), ui(new Ui::findbar) {
     setAttribute(Qt::WA_StyledBackground, true);
     ui->setupUi(this);
+    ui->all_pages->hide();
 
     ui->search_box->installEventFilter(this);
 
@@ -16,7 +17,13 @@ findbar::findbar(QWidget *parent) : QWidget(parent), ui(new Ui::findbar) {
     connect(ui->previous_match, &QPushButton::clicked, this, &findbar::previous_requested);
 
     connect(ui->search_button, &QPushButton::clicked, this, [this] {
-        emit search_requested(ui->search_box->text());
+        if (all_pages()) emit next_requested();
+        else emit search_requested(ui->search_box->text());
+    });
+    connect(ui->all_pages, &QCheckBox::toggled, this, [this](bool checked) {
+        ui->search_box->setPlaceholderText(checked ? tr("Find in novel...") : tr("Find in page..."));
+        ui->search_box->setFocus();
+        emit search_requested(search_text());
     });
 
     connect(ui->close, &QPushButton::clicked, this, &findbar::dismiss);
@@ -35,8 +42,8 @@ void findbar::set_matches_count(const int current, const int total) const {
         ui->previous_match->setEnabled(false);
     } else {
         ui->matches->setText(QString(QStringLiteral("%1/%2")).arg(current + 1).arg(total));
-        ui->next_match->setEnabled(total > 1);
-        ui->previous_match->setEnabled(total > 1);
+        ui->next_match->setEnabled(all_pages() || total > 1);
+        ui->previous_match->setEnabled(all_pages() || total > 1);
     }
 }
 
@@ -57,6 +64,14 @@ void findbar::set_search_text(const QString &text) const {
 
 QString findbar::search_text() const {
     return ui->search_box->text();
+}
+
+void findbar::enable_all_pages(const bool enabled) {
+    ui->all_pages->setVisible(enabled);
+}
+
+bool findbar::all_pages() const {
+    return ui->all_pages->isChecked();
 }
 
 bool findbar::eventFilter(QObject *watched, QEvent *event) {

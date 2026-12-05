@@ -69,6 +69,7 @@ struct NovelTab {
     void set_text(const QString &text);
 
     void repaginate();
+    [[nodiscard]] int page_at_offset(size_t offset) const;
 
     [[nodiscard]] size_t current_page_start() const noexcept;
     [[nodiscard]] size_t current_page_chinese_char_count() const noexcept;
@@ -148,6 +149,7 @@ private:
     void invalidate_aligned_documents();
     void refresh_after_dictionary_reload();
     void go_to_page(int page);
+    void go_to_source(size_t offset, bool refresh = false);
     void change_page_length(int length);
     void restore_reading_scroll(NovelTab &tab);
 
@@ -181,6 +183,7 @@ private:
     void setup_recent_novels_menu();
     void rebuild_recent_novels();
     void open_recent_novel(const QString &path);
+    void show_novel_fixes();
 
 #ifdef Q_OS_WIN
     void triggerDpiRecovery();
@@ -200,7 +203,15 @@ private:
 
     std::array<FindPane, 3> find_panes{};
 
-    void show_findbar() const;
+    QString searched_source;
+    QString source_query;
+    std::vector<size_t> source_matches;
+    int source_match_index = -1;
+
+    void show_findbar();
+    void refresh_source_search();
+    void step_source_search(int direction);
+    void clear_source_search();
 
     [[nodiscard]] const FindPane &focused_find_pane() const;
     [[nodiscard]] const FindPane *open_find_pane() const;

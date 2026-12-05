@@ -89,7 +89,8 @@ export const TokenView = memo(function TokenView({
       }}
     >
       {paragraphs.map((para, pIdx) => (
-        <p key={pIdx} className="token-paragraph" data-p={pIdx} data-source-offset={para[0]?.offset}>
+        <p key={pIdx} className="token-paragraph" data-p={pIdx} data-source-offset={para[0]?.offset}
+          data-source-end={para.length ? para[para.length - 1].offset + para[para.length - 1].cn.length : undefined}>
           {para.map((token, tIdx) => {
             const text = token[role]
             if (!text) return null

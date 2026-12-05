@@ -4,7 +4,7 @@ import type { DocumentState, Paragraph, ReadingScroll, Token } from '../core/typ
 import { SearchIcon } from '../icons/SvgIcons'
 import { FindBar } from './FindBar'
 import { MobileSelectionToolbar } from './MobileSelectionToolbar'
-import { findPageMatches } from './pageSearch'
+import { findPageMatches, findSourceMatches } from './pageSearch'
 import { PageControls } from './PageControls'
 import { Splitter } from './Splitter'
 import { TokenView } from './TokenView'
@@ -76,6 +76,7 @@ interface WorkspaceProps {
   ) => void
   onEditRequest: (target: EditTarget) => void
   onPageChange: (page: number) => void
+  onJumpToSource: (offset: number) => void
   onReadingScroll: (role: Role, top: number) => void
   onPagePositioned: (page: number, pageLength: number, scroll: ReadingScroll) => void
   onCopyVietnamese: () => void
@@ -100,6 +101,7 @@ export function Workspace({
   onClickToken,
   onEditRequest,
   onPageChange,
+  onJumpToSource,
   onReadingScroll,
   onPagePositioned,
   onCopyVietnamese,
@@ -110,6 +112,8 @@ export function Workspace({
   const [findRole, setFindRole] = useState<Role | null>(null)
   const [searchQueries, setSearchQueries] = useState<Partial<Record<Role, string>>>({})
   const [currentMatchIndex, setCurrentMatchIndex] = useState(0)
+  const [searchAllPages, setSearchAllPages] = useState(false)
+  const [sourceSelection, setSourceSelection] = useState<{ matches: number[]; index: number } | null>(null)
   const [hoveredTokenId, setHoveredTokenId] = useState<number | null>(null)
   const [layout, setLayout] = useState(loadLayout)
 
@@ -124,25 +128,42 @@ export function Workspace({
   const rawDocs = doc.document
 
   const searchQuery = findRole ? searchQueries[findRole] ?? '' : ''
+  const inSource = findRole === 'cn' && searchAllPages
+  const sourceMatches = useMemo(() => inSource ? findSourceMatches(doc.text, searchQuery) : [],
+    [inSource, doc.text, searchQuery])
+  const sourceIndex = sourceSelection?.matches === sourceMatches ? sourceSelection.index : -1
   const matches = useMemo(
-    () => rawDocs && findRole ? findPageMatches(rawDocs, findRole, searchQuery) : [],
-    [rawDocs, findRole, searchQuery],
+    () => rawDocs && findRole && !inSource ? findPageMatches(rawDocs, findRole, searchQuery) : [],
+    [rawDocs, findRole, inSource, searchQuery],
   )
   const matchIndex = matches.length ? currentMatchIndex % matches.length : 0
   const searchHighlights = useMemo(() => {
     const highlights = new Map<Token, boolean>()
+    if (inSource && rawDocs && sourceIndex >= 0) {
+      const start = sourceMatches[sourceIndex]
+      const end = start + searchQuery.trim().length
+      for (const paragraph of rawDocs) {
+        for (const token of paragraph) {
+          if (token.offset < end && token.offset + token.cn.length > start) highlights.set(token, true)
+        }
+      }
+    }
     for (const [index, tokens] of matches.entries()) {
       for (const token of tokens) highlights.set(token, index === matchIndex || highlights.get(token) === true)
     }
     return highlights
-  }, [matches, matchIndex])
+  }, [matches, matchIndex, inSource, rawDocs, sourceIndex, sourceMatches, searchQuery])
 
-  function handleNextMatch() {
-    if (matches.length) setCurrentMatchIndex((matchIndex + 1) % matches.length)
-  }
-
-  function handlePrevMatch() {
-    if (matches.length) setCurrentMatchIndex((matchIndex - 1 + matches.length) % matches.length)
+  function stepMatch(direction: number) {
+    if (inSource) {
+      const count = sourceMatches.length
+      if (!count) return
+      const index = sourceIndex === -1 ? (direction > 0 ? 0 : count - 1) : (sourceIndex + direction + count) % count
+      setSourceSelection({ matches: sourceMatches, index })
+      onJumpToSource(sourceMatches[index])
+    } else if (matches.length) {
+      setCurrentMatchIndex((matchIndex + direction + matches.length) % matches.length)
+    }
   }
 
   const workspaceRef = useRef<HTMLElement>(null)
@@ -174,6 +195,7 @@ export function Workspace({
       return
     }
     setCurrentMatchIndex(0)
+    setSourceSelection(null)
     setFindRole(role)
   }, [findRole])
 
@@ -182,6 +204,7 @@ export function Workspace({
       workspaceRef.current?.querySelector<HTMLElement>(`.pane-${findRole} .pane-content`)
         ?.focus({ preventScroll: true })
       setFindRole(null)
+      setSourceSelection(null)
     }
   }, [findRole])
 
@@ -216,7 +239,7 @@ export function Workspace({
       const pane = paneContent(workspaceRef.current, role)
       if (!pane) continue
       const paragraph = offset === undefined ? undefined :
-        Array.from(pane.querySelectorAll<HTMLElement>('[data-source-offset]')).find((p) => Number(p.dataset.sourceOffset) >= offset)
+        Array.from(pane.querySelectorAll<HTMLElement>('[data-source-end]')).find((p) => Number(p.dataset.sourceEnd) > offset)
       let top = doc.initialScroll[role] ?? 0
       if (paragraph && paragraph.dataset.p !== '0') {
         top = pane.scrollTop + paragraph.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientTop
@@ -244,16 +267,20 @@ export function Workspace({
     })
   }, [activeTokenId])
 
-  const searchPage = useRef<{ pages: string[]; paragraphs: Paragraph[] | null } | null>(null)
+  const searchPage = useRef<{ pages: string[]; paragraphs: Paragraph[] | null; offset?: number } | null>(null)
   useEffect(() => {
     if (!pageReady) return
     const repaginated = searchPage.current?.pages !== doc.pages &&
       (doc.initialSourceOffset !== undefined || searchPage.current?.paragraphs === rawDocs)
-    searchPage.current = { pages: doc.pages, paragraphs: rawDocs }
-    if (repaginated || !findRole || !matches.length) return
+    const positioned = doc.initialSourceOffset !== undefined && searchPage.current?.offset !== doc.initialSourceOffset
+    searchPage.current = { pages: doc.pages, paragraphs: rawDocs, offset: doc.initialSourceOffset }
+    if (!findRole) return
+    if (inSource) {
+      if (sourceIndex < 0 || doc.initialSourceOffset !== sourceMatches[sourceIndex]) return
+    } else if (repaginated || positioned || !matches.length) return
     workspaceRef.current?.querySelector(`.pane-${findRole} .search-match-active`)
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [doc.initialSourceOffset, doc.pages, findRole, matches, matchIndex, pageReady, rawDocs])
+  }, [doc.initialSourceOffset, doc.pages, findRole, inSource, sourceIndex, sourceMatches, matches, matchIndex, pageReady, rawDocs])
 
   const paragraphs = rawDocs ?? NO_PARAGRAPHS
 
@@ -310,11 +337,18 @@ export function Workspace({
             onSearchChange={(query) => {
               setSearchQueries((previous) => ({ ...previous, [role]: query }))
               setCurrentMatchIndex(0)
+              setSourceSelection(null)
             }}
-            matchCount={matches.length}
-            currentMatchIndex={matchIndex}
-            onNext={handleNextMatch}
-            onPrevious={handlePrevMatch}
+            allPages={role === 'cn' && searchAllPages}
+            onAllPagesChange={role === 'cn' ? (enabled) => {
+              setSearchAllPages(enabled)
+              setCurrentMatchIndex(0)
+              setSourceSelection(null)
+            } : undefined}
+            matchCount={inSource ? sourceMatches.length : matches.length}
+            currentMatchIndex={inSource ? sourceIndex : matchIndex}
+            onNext={() => stepMatch(1)}
+            onPrevious={() => stepMatch(-1)}
             onClose={closeFind}
           />
         )}

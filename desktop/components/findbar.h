@@ -23,6 +23,8 @@ public:
     void dismiss();
 
     void set_search_text(const QString &text) const;
+    void enable_all_pages(bool enabled);
+    [[nodiscard]] bool all_pages() const;
 
     [[nodiscard]] QString search_text() const;
 

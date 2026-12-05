@@ -20,5 +20,3 @@ For WASM PGO, use Emscripten 7.0.1, put UTF-8 `.txt` files in the repository's `
 ## Deploy
 
 Serve `dist/` over HTTPS. The PWA caches the app, WebAssembly, OpenCC data, and `dict.db.gz` for offline use. The browser stores dictionary edits in OPFS and keeps tabs in sync with Web Locks and `BroadcastChannel`.
-
-Set `VITE_GOOGLE_CLIENT_ID` at build time to supply a default public Web client ID. [Google Drive setup](../README.md#google-drive-dictionary-sync)

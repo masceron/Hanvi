@@ -22,6 +22,7 @@ interface HeaderProps {
   onOpenPhrases: () => void
   onOpenNames: () => void
   onOpenHistory: () => void
+  onOpenNovelFixes: () => void
   onOpenAppearance: () => void
   onSelectLanguage: (language: Language) => void
   onReconvert: () => void
@@ -55,6 +56,7 @@ export function Header({
   onOpenPhrases,
   onOpenNames,
   onOpenHistory,
+  onOpenNovelFixes,
   onOpenAppearance,
   onSelectLanguage,
   onReconvert,
@@ -83,6 +85,7 @@ export function Header({
         onOpenPhrases={onOpenPhrases}
         onOpenNames={onOpenNames}
         onOpenHistory={onOpenHistory}
+        onOpenNovelFixes={onOpenNovelFixes}
         onOpenAppearance={onOpenAppearance}
         onSelectLanguage={onSelectLanguage}
         onReconvert={onReconvert}

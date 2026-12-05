@@ -53,10 +53,25 @@ void MainWindow::setup_reader_panes() {
         connect(canvas->verticalScrollBar(), &QScrollBar::valueChanged, this, &MainWindow::schedule_reading_save);
         bar = new findbar(canvas->viewport());
         bar->hide();
-        connect(bar, &findbar::search_requested, canvas, &TokenCanvas::search);
-        connect(bar, &findbar::next_requested, canvas, &TokenCanvas::find_next);
-        connect(bar, &findbar::previous_requested, canvas, &TokenCanvas::find_previous);
-        connect(bar, &findbar::closed, canvas, [canvas = canvas] {
+        const bool chinese = canvas == ui->cn_input;
+        bar->enable_all_pages(chinese);
+        connect(bar, &findbar::search_requested, this, [this, canvas = canvas, bar = bar, chinese](const QString &query) {
+            if (bar->all_pages()) refresh_source_search();
+            else {
+                if (chinese) clear_source_search();
+                canvas->search(query);
+            }
+        });
+        connect(bar, &findbar::next_requested, this, [this, canvas = canvas, bar = bar] {
+            if (bar->all_pages()) step_source_search(1);
+            else canvas->find_next();
+        });
+        connect(bar, &findbar::previous_requested, this, [this, canvas = canvas, bar = bar] {
+            if (bar->all_pages()) step_source_search(-1);
+            else canvas->find_previous();
+        });
+        connect(bar, &findbar::closed, this, [this, canvas = canvas, chinese] {
+            if (chinese) clear_source_search();
             canvas->clear_search();
             canvas->setFocus();
         });
@@ -303,12 +318,12 @@ const MainWindow::FindPane *MainWindow::open_find_pane() const {
 void MainWindow::reposition_findbar(const FindPane &pane) {
     constexpr int margin = 10;
     const int available = pane.canvas->viewport()->width() - 2 * margin;
-    pane.bar->resize(std::clamp(available, 0, 380), pane.bar->height());
+    pane.bar->resize(std::clamp(available, 0, 380), pane.bar->sizeHint().height());
     pane.bar->move(std::max(margin, available + margin - pane.bar->width()), margin);
     pane.bar->raise();
 }
 
-void MainWindow::show_findbar() const {
+void MainWindow::show_findbar() {
     const auto &pane = focused_find_pane();
     if (!pane.bar) return;
     if (const auto *focused = QApplication::focusWidget(); focused && pane.bar->isAncestorOf(focused)) {
@@ -318,15 +333,60 @@ void MainWindow::show_findbar() const {
     if (const auto *other = open_find_pane(); other && other != &pane) {
         other->bar->hide();
         other->canvas->clear_search();
+        if (other->canvas == ui->cn_input) clear_source_search();
     }
+    const bool was_open = pane.bar->isVisible();
+    reposition_findbar(pane);
+    pane.bar->show();
     const QString selected = pane.canvas->selected_text().trimmed();
     const QString query = pane.bar->search_text();
     if (!selected.isEmpty() && !selected.contains(u'\n') && selected != query) {
         pane.bar->set_search_text(selected);
-    } else if (!pane.bar->isVisible() && !query.isEmpty()) {
+    } else if (pane.bar->all_pages()) {
+        refresh_source_search();
+    } else if (!was_open && !query.isEmpty()) {
         pane.canvas->search(query);
     }
-    reposition_findbar(pane);
-    pane.bar->show();
     pane.bar->focus_input();
+}
+
+void MainWindow::clear_source_search() {
+    searched_source.clear();
+    source_query.clear();
+    source_matches.clear();
+    source_match_index = -1;
+}
+
+void MainWindow::refresh_source_search() {
+    auto *bar = find_panes.front().bar;
+    if (!bar || !bar->isVisible() || !bar->all_pages()) return;
+    const auto *cur = current_tab();
+    const QString query = bar->search_text().trimmed();
+    const QString text = cur && !query.isEmpty() ? cur->input_text : QString{};
+    if (text != searched_source || query != source_query) {
+        source_matches.clear();
+        source_match_index = -1;
+        searched_source = text;
+        source_query = query;
+        if (!query.isEmpty()) {
+            for (qsizetype pos = 0; (pos = text.indexOf(query, pos, Qt::CaseInsensitive)) != -1; pos += query.size()) {
+                source_matches.push_back(static_cast<size_t>(pos));
+            }
+        }
+    }
+    bar->set_matches_count(source_match_index, static_cast<int>(source_matches.size()));
+    if (source_match_index >= 0 && cur && cur->current_doc && session->document() == cur->current_doc) {
+        ui->cn_input->show_source_match(source_matches[source_match_index], source_query.size());
+    } else {
+        ui->cn_input->show_source_match(0, 0);
+    }
+}
+
+void MainWindow::step_source_search(const int direction) {
+    refresh_source_search();
+    const auto count = static_cast<int>(source_matches.size());
+    if (!count) return;
+    if (source_match_index < 0) source_match_index = direction > 0 ? 0 : count - 1;
+    else source_match_index = (source_match_index + direction + count) % count;
+    go_to_source(source_matches[source_match_index]);
 }

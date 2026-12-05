@@ -7,11 +7,19 @@ export function hasSpaceBefore(token: Token, role: Role): boolean {
   return token[SPACE_BEFORE[role]]
 }
 
-export function findPageMatches(paragraphs: Paragraph[], role: Role, query: string): Token[][] {
+function literalPattern(query: string): RegExp | null {
   const literal = query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  if (!literal) return []
+  return literal ? new RegExp(literal, 'giu') : null
+}
 
-  const pattern = new RegExp(literal, 'giu')
+export function findSourceMatches(text: string, query: string): number[] {
+  const pattern = literalPattern(query)
+  return pattern ? Array.from(text.matchAll(pattern), (match) => match.index) : []
+}
+
+export function findPageMatches(paragraphs: Paragraph[], role: Role, query: string): Token[][] {
+  const pattern = literalPattern(query)
+  if (!pattern) return []
   const matches: Token[][] = []
   for (const paragraph of paragraphs) {
     let text = ''

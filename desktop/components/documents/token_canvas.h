@@ -77,6 +77,7 @@ public:
     bool find_next();
     bool find_previous();
     void clear_search();
+    void show_source_match(size_t offset, size_t length);
 
     [[nodiscard]] int current_search_match_index() const noexcept { return current_search_idx_; }
     [[nodiscard]] int search_match_count() const noexcept { return static_cast<int>(search_matches_.size()); }

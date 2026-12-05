@@ -727,7 +727,7 @@ body {
   }
 }
 
-.findbar input {
+.findbar input[type="text"] {
   background-color: var(--bg-header);
   border: 1px solid var(--border-subtle);
   border-radius: 4px;
@@ -740,8 +740,21 @@ body {
   outline: none;
 }
 
-.findbar input:focus {
+.findbar input[type="text"]:focus {
   border-color: #61ccff;
+}
+
+.findbar:has(.find-scope) {
+  flex-wrap: wrap;
+}
+
+.find-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  order: 1;
+  flex-basis: 100%;
 }
 
 .matches-label {
@@ -1245,6 +1258,42 @@ body {
 
 .recent-novels-dialog {
   width: min(550px, 100%);
+}
+
+.novel-fixes-dialog {
+  width: min(550px, 100%);
+}
+
+.novel-fixes-dialog .popup-body {
+  overflow: auto;
+  min-height: 0;
+}
+
+.novel-fixes-list {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.novel-fixes-list li {
+  display: grid;
+  gap: 6px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  overflow-wrap: anywhere;
+}
+
+.novel-fix-context {
+  color: var(--text-muted);
+  font-size: 0.875em;
+}
+
+.novel-fix-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .recent-novels-list {
@@ -2115,7 +2164,7 @@ body.resizing-rows * {
     min-width: 0;
   }
 
-  .findbar input {
+  .findbar input[type="text"] {
     width: 110px;
   }
 

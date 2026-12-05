@@ -28,15 +28,6 @@ Nightly builds check for updates on startup. Use **Check for updates** in the ap
 
 Enable the Drive API in Google Cloud and add `https://www.googleapis.com/auth/drive.appdata` to OAuth consent. Create both OAuth clients in the same project to share a dictionary across desktop and web.
 
-- **Desktop.** Create a **Desktop app** client. In **Google Drive Sync**, enter its ID and secret, then click **Connect Google Drive**. Hanvi saves the credentials in `settings.json`. For temporary testing without saved credentials, set `HANVI_GOOGLE_DESKTOP_CLIENT_ID` and `HANVI_GOOGLE_DESKTOP_CLIENT_SECRET` at launch.
-- **Web.** Create a **Web application** client, add the site to **Authorized JavaScript origins**, and enter its ID in **Google Drive Sync**.
-
-Use **Publish to Drive** to create or update the private dictionary copy. Connected sessions check on focus and once a minute while active. If a replacement would overwrite edits, you can export the copy first.
-
-Hanvi stores one zstd-compressed dictionary on Drive. Local dictionaries and exports use SQLite.
-
-Desktop saves the Drive sign-in in the system keyring. Web can reuse its access token across reloads in the same tab until it expires.
-
 ## Data sources
 
 The segmentation weights combine jieba’s `dict.txt` (MIT, copyright (c) 2013 Sun Junyi) with corpus counts and high-PMI words from jnext (Apache-2.0). [jieba](https://github.com/fxsjy/jieba) · [jnext/chinese_word_frequency](https://huggingface.co/datasets/jnext/chinese_word_frequency)
