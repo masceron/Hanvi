@@ -41,7 +41,9 @@ int main(int argc, char *argv[]) {
     InterfaceTranslations translations;
     bool recovering = false;
     if (const auto error = recover_update_startup(recovering); !error.isEmpty()) {
-        QMessageBox::warning(nullptr, QObject::tr("Hanvi Update"), error);
+        QMessageBox warning(QMessageBox::Warning, QObject::tr("Hanvi Update"), error, QMessageBox::Ok);
+        warning.setTextFormat(Qt::PlainText);
+        warning.exec();
         return 1;
     }
     if (recovering) return 0;

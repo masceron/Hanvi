@@ -78,6 +78,11 @@ namespace {
 
     constexpr auto journal_name = "rollback.json";
     constexpr auto complete_name = "update-complete";
+    constexpr auto error_name = "update-error.txt";
+
+    QString restore_failure_message(const QString &backup_path) {
+        return QObject::tr("Hanvi could not restore every file. Previous files are in %1.").arg(backup_path);
+    }
 
     bool write_record(const QString &path, const QByteArray &bytes) {
         QSaveFile file(path);
@@ -332,12 +337,11 @@ int apply_staged_update() {
     Installation installation(payload, destination, staging);
     const auto complete = staging.filePath(complete_name);
     const auto write_error = [&](const QString &message) {
-        write_record(staging.filePath("update-error.txt"), message.toUtf8());
+        write_record(staging.filePath(error_name), message.toUtf8());
     };
     const auto fail = [&](bool restored) {
         const auto message = restored ? QObject::tr("Hanvi could not install the update. The previous files were restored.")
-            : QObject::tr("Hanvi could not restore every file. Previous files are in %1.")
-                .arg(QDir::toNativeSeparators(staging.filePath("backup")));
+            : restore_failure_message(QDir::toNativeSeparators(staging.filePath("backup")));
         if (!restored || !restart(message, true)) write_error(message);
         return restored;
     };
@@ -381,6 +385,17 @@ QString recover_update_startup(bool &restarting) {
     if (pending.isEmpty()) return {};
     if (pending.size() == 1) {
         const QDir stage(pending.front());
+        const QFileInfo error_info(stage.filePath(error_name));
+        if (error_info.exists() || error_info.isSymLink()) {
+            const auto backup = QDir::toNativeSeparators(stage.filePath("backup"));
+            const auto fallback = restore_failure_message(backup);
+            QFile error(error_info.absoluteFilePath());
+            if (error_info.isFile() && !error_info.isSymLink() && error.open(QIODevice::ReadOnly)) {
+                const auto message = QString::fromUtf8(error.read(8192)).trimmed();
+                if (!message.isEmpty()) return message.contains(backup) ? message : message + "\n\n" + fallback;
+            }
+            return fallback;
+        }
         const auto name = QFileInfo(QCoreApplication::applicationFilePath()).fileName();
         const QFileInfo helper(stage.filePath("Hanvi/" + name));
         if (helper.isExecutable() && !helper.isSymLink() && regular_directory(QFileInfo(helper.dir().absolutePath())) &&
