@@ -134,18 +134,31 @@ bool MainWindow::open_file_path(const QString &name, const QString &previous_pat
             return false;
         }
         tab->text_signature = text_signature(tab->input_text);
-        if (existing_index == -1) tab->chapters = load_chapter_markers(tab->text_signature);
-        if (relocating && tab->text_signature != saved->text_signature) {
-            QMessageBox::warning(this, tr("Different Novel"),
-                tr("The selected file contains different text. The original recent entry was kept."));
-            return false;
-        }
         if (existing_index >= 0 && tabs[existing_index]->text_signature != tab->text_signature) {
             QMessageBox::warning(this, tr("File Has Changed"),
                 tr("The selected file is already open with different text. Close its tab and try again."));
             return false;
         }
+        const bool revised = saved != history.end() && !saved->text_signature.isEmpty() &&
+            tab->text_signature != saved->text_signature;
+        if (revised) {
+            QMessageBox prompt(QMessageBox::Question, tr("Open revised novel?"),
+                tr("This file differs from the saved novel. The saved reading position and chapter markers may point to different passages."),
+                QMessageBox::Cancel, this);
+            prompt.setTextFormat(Qt::PlainText);
+            prompt.setInformativeText(QDir::toNativeSeparators(path));
+            auto *open = prompt.addButton(tr("Open revised file"), QMessageBox::AcceptRole);
+            prompt.setDefaultButton(QMessageBox::Cancel);
+            prompt.exec();
+            if (prompt.clickedButton() != open) return false;
+            if (!copy_chapter_markers(saved->text_signature, tab->text_signature,
+                                      static_cast<size_t>(tab->input_text.size()))) {
+                QMessageBox::warning(this, tr("Contents"), tr("Could not save chapter markers."));
+                return false;
+            }
+        }
         if (existing_index == -1) {
+            tab->chapters = load_chapter_markers(tab->text_signature);
             if (saved != history.end()) {
                 if (saved->page_length > 0 && tab->current_page == saved->page && tab->page_length == saved->page_length)
                     tab->saved_scroll = saved->scroll;
@@ -158,6 +171,10 @@ bool MainWindow::open_file_path(const QString &name, const QString &previous_pat
             }
             add_novel_tab(std::move(tab), true);
         } else if (!same_novel_path(path, previous_path)) {
+            if (revised) {
+                (*existing)->chapters = load_chapter_markers(tab->text_signature);
+                if (existing_index == active_tab_index) refresh_contents();
+            }
             const auto fixes = saved->overrides_by_text.constFind(tab->text_signature);
             if (fixes != saved->overrides_by_text.constEnd()) {
                 auto &open_fixes = (*existing)->overrides;

@@ -193,12 +193,34 @@ namespace {
         std::ranges::sort(markers, {}, &ChapterMarker::offset);
         return markers;
     }
+
+    QJsonArray chapter_marker_entries(const QList<ChapterMarker> &markers) {
+        QJsonArray entries;
+        for (const auto &marker: markers) {
+            entries.append(QJsonObject{{"offset", static_cast<qint64>(marker.offset)}, {"title", marker.title}});
+        }
+        return entries;
+    }
 }
 
 QList<ChapterMarker> load_chapter_markers(const QByteArray &text_signature) {
     if (text_signature.isEmpty()) return {};
     return chapter_markers_of(read_settings().value("chapterMarkers").toObject()
         .value(QString::fromLatin1(text_signature.toHex())).toArray());
+}
+
+bool copy_chapter_markers(const QByteArray &previous_signature, const QByteArray &text_signature, size_t text_length) {
+    auto settings = read_settings();
+    auto stored = settings.value("chapterMarkers").toObject();
+    const auto key = QString::fromLatin1(text_signature.toHex());
+    if (stored.contains(key)) return true;
+
+    auto markers = chapter_markers_of(stored.value(QString::fromLatin1(previous_signature.toHex())).toArray());
+    markers.removeIf([text_length](const ChapterMarker &marker) { return marker.offset >= text_length; });
+    if (markers.isEmpty()) return true;
+    stored.insert(key, chapter_marker_entries(markers));
+    settings.insert("chapterMarkers", stored);
+    return write_settings(settings);
 }
 
 bool edit_chapter_marker(const QByteArray &text_signature, QList<ChapterMarker> &markers,
@@ -215,15 +237,8 @@ bool edit_chapter_marker(const QByteArray &text_signature, QList<ChapterMarker> 
         updated.insert(it, ChapterMarker{offset, title});
     }
     if (!text_signature.isEmpty()) {
-        if (updated.isEmpty()) {
-            stored.remove(key);
-        } else {
-            QJsonArray entries;
-            for (const auto &marker: updated) {
-                entries.append(QJsonObject{{"offset", static_cast<qint64>(marker.offset)}, {"title", marker.title}});
-            }
-            stored.insert(key, entries);
-        }
+        // Keep an empty list once a version has been edited so it does not inherit old marks again.
+        stored.insert(key, chapter_marker_entries(updated));
         settings.insert("chapterMarkers", stored);
         if (!write_settings(settings)) return false;
     }

@@ -35,5 +35,7 @@ struct RecentNovel {
 [[nodiscard]] bool update_recent_novel(const RecentNovel &novel);
 [[nodiscard]] bool remove_recent_novel(const QString &path);
 [[nodiscard]] QList<ChapterMarker> load_chapter_markers(const QByteArray &text_signature);
+[[nodiscard]] bool copy_chapter_markers(const QByteArray &previous_signature, const QByteArray &text_signature,
+                                       size_t text_length);
 [[nodiscard]] bool edit_chapter_marker(const QByteArray &text_signature, QList<ChapterMarker> &markers,
                                       size_t offset, const QString &title);

@@ -1182,12 +1182,16 @@
         <translation>Tệp không có văn bản để chuyển ngữ.</translation>
     </message>
     <message>
-        <source>Different Novel</source>
-        <translation>Truyện khác</translation>
+        <source>Open revised novel?</source>
+        <translation>Mở truyện đã chỉnh sửa?</translation>
     </message>
     <message>
-        <source>The selected file contains different text. The original recent entry was kept.</source>
-        <translation>Tệp đã chọn có nội dung khác. Mục đọc gần đây ban đầu vẫn được giữ.</translation>
+        <source>This file differs from the saved novel. The saved reading position and chapter markers may point to different passages.</source>
+        <translation>Tệp này khác với bản truyện đã lưu. Vị trí đọc và các dấu chương đã lưu có thể trỏ đến đoạn khác.</translation>
+    </message>
+    <message>
+        <source>Open revised file</source>
+        <translation>Mở tệp đã chỉnh sửa</translation>
     </message>
     <message>
         <source>File Has Changed</source>

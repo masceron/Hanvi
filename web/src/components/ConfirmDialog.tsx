@@ -8,12 +8,13 @@ interface ConfirmDialogProps {
   // Offered besides confirming, e.g. exporting before a replace.
   extraAction?: { label: string; onClick: () => void }
   busy?: boolean
+  danger?: boolean
   onConfirm: () => void
   onClose: () => void
   children: ReactNode
 }
 
-export function ConfirmDialog({ title, confirmLabel, extraAction, busy = false, onConfirm, onClose, children }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, confirmLabel, extraAction, busy = false, danger = true, onConfirm, onClose, children }: ConfirmDialogProps) {
   const { t } = useLocale()
   return (
     <Modal
@@ -31,7 +32,7 @@ export function ConfirmDialog({ title, confirmLabel, extraAction, busy = false, 
             </button>
           )}
           <button
-            className="btn btn-danger"
+            className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`}
             disabled={busy}
             onClick={() => {
               onConfirm()

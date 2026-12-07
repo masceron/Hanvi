@@ -21,6 +21,13 @@ export function loadChapterMarkers(fingerprint: string): ChapterMarker[] {
   }
 }
 
+export function copyChapterMarkers(previous: string, fingerprint: string, textLength: number) {
+  const key = keyOf(fingerprint)
+  if (localStorage.getItem(key) !== null) return
+  const markers = loadChapterMarkers(previous).filter((marker) => marker.offset < textLength)
+  if (markers.length) localStorage.setItem(key, JSON.stringify(markers))
+}
+
 export function editChapterMarker(
   markers: ChapterMarker[], offset: number, title: string | null, fingerprint?: string,
 ): ChapterMarker[] {
@@ -28,9 +35,8 @@ export function editChapterMarker(
   if (title !== null) updated.push({ offset, title })
   updated.sort((a, b) => a.offset - b.offset)
   if (fingerprint) {
-    const key = keyOf(fingerprint)
-    if (updated.length) localStorage.setItem(key, JSON.stringify(updated))
-    else localStorage.removeItem(key)
+    // A version whose marks were cleared should not inherit old marks again.
+    localStorage.setItem(keyOf(fingerprint), JSON.stringify(updated))
   }
   return updated
 }

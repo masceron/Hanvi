@@ -28,7 +28,7 @@ import { countChineseChars } from './core/chinese'
 import { DEFAULT_PAGE_LENGTH, pageContainingOffset, pageStartOffset, paginate } from './core/paginate'
 import type { DocumentState, NameSet, ReadingScroll, Rule, Token, TokenOverride } from './core/types'
 import { readClipboard, writeClipboard } from './clipboard'
-import { editChapterMarker, loadChapterMarkers } from './chapterMarkers'
+import { copyChapterMarkers, editChapterMarker, loadChapterMarkers } from './chapterMarkers'
 import { appendText, download } from './download'
 import { useIsMobileBrowser, type FlatToken, type TokenSelection } from './mobile'
 import { checkAppendTarget, setOpenNovelSource } from './openNovelSource'
@@ -203,6 +203,7 @@ export default function App() {
   const [recentNovels, setRecentNovels] = useState<RecentNovel[]>([])
   const [recentHandles, setRecentHandles] = useState<Awaited<ReturnType<typeof loadNovelHandles>> | null>(null)
   const [recentProblem, setRecentProblem] = useState<{ fingerprint: string; message: Message } | null>(null)
+  const [revisedNovel, setRevisedNovel] = useState<{ name: string; open: () => void } | null>(null)
   const fileToLocate = useRef<RecentNovel | null>(null)
   const activeReading = useRef<RecentNovel | null>(null)
   const saveReadingTimer = useRef<number | undefined>(undefined)
@@ -424,6 +425,7 @@ export default function App() {
       if (expected) setRecentProblem({ fingerprint: expected.fingerprint, message })
       else setStatusMessage(message)
     }
+    const readFailed = () => report(message('Could not read “{0}”.', file.name))
     try {
       const text = await core.normalize(await file.text())
       if (!text.trim()) {
@@ -432,27 +434,46 @@ export default function App() {
       }
       const fingerprint = globalThis.crypto?.subtle ? await fingerprintText(text) : null
       if (request !== openRequest.current) return
-      if (expected && fingerprint !== expected.fingerprint) {
+      if (expected && !fingerprint) {
         report('The selected file does not match this novel. Its saved position is unchanged.')
         return
       }
-      saveReading()
-      const saved = fingerprint ? loadRecentNovels().find((entry) => entry.fingerprint === fingerprint) : null
-      if (expected && !saved) {
-        report('This novel was removed from Recents.')
-        return
+      const open = async (revised: boolean) => {
+        if (request !== openRequest.current) return
+        saveReading()
+        const history = loadRecentNovels()
+        const previous = expected ? history.find((entry) => entry.fingerprint === expected.fingerprint) : undefined
+        if (expected && !previous) {
+          report('This novel was removed from Recents.')
+          return
+        }
+        const exact = fingerprint ? history.find((entry) => entry.fingerprint === fingerprint) : undefined
+        const reading = revised ? previous : exact
+        if (revised && previous && fingerprint) {
+          try {
+            copyChapterMarkers(previous.fingerprint, fingerprint, text.length)
+          } catch {
+            report('Could not save chapter markers.')
+            return
+          }
+        }
+        const novel = fingerprint ? {
+          page: 0, pageLength: doc.pageLength, nameSetId: doc.nameSetId, scroll: {},
+          ...reading, fingerprint, name: file.name, overrides: exact?.overrides ?? [],
+        } : null
+        if (await showText(text, file.name, true, novel, request, handle)) {
+          if (fingerprint && handle) void storeNovelHandle(fingerprint, handle)
+          else if (expected && !revised) void storeNovelHandle(expected.fingerprint)
+          if (expected) setDialog((current) => current?.kind === 'recentNovels' ? null : current)
+        }
       }
-      const novel = fingerprint ? {
-        page: 0, pageLength: doc.pageLength, nameSetId: doc.nameSetId, scroll: {}, overrides: [],
-        ...saved, fingerprint, name: file.name,
-      } : null
-      if (await showText(text, file.name, true, novel, request, handle)) {
-        if (fingerprint && handle) void storeNovelHandle(fingerprint, handle)
-        else if (expected) void storeNovelHandle(expected.fingerprint)
-        if (expected) setDialog((current) => current?.kind === 'recentNovels' ? null : current)
+      if (expected && fingerprint !== expected.fingerprint) {
+        setRevisedNovel({ name: file.name, open: () => void open(true).catch(readFailed) })
+      } else {
+        await open(false)
       }
     } catch {
-      report(message('Could not read “{0}”.', file.name))
+      readFailed()
     }
   }, [doc.pageLength, doc.nameSetId, saveReading, showText])
 
@@ -493,6 +514,7 @@ export default function App() {
     setRecentNovels(loadRecentNovels())
     setRecentProblem(null)
     setRecentHandles(null)
+    setRevisedNovel(null)
     setDialog({ kind: 'recentNovels' })
     void loadNovelHandles().then(setRecentHandles)
   }
@@ -1334,8 +1356,18 @@ export default function App() {
             removeRecentNovel(fingerprint)
             setRecentNovels(loadRecentNovels())
           }}
-          onClose={() => setDialog(null)}
+          onClose={() => {
+            setRevisedNovel(null)
+            setDialog(null)
+          }}
         />
+      )}
+      {dialog?.kind === 'recentNovels' && revisedNovel && (
+        <ConfirmDialog title={t('Open revised novel?')} confirmLabel={t('Open revised file')} danger={false}
+          onConfirm={revisedNovel.open} onClose={() => setRevisedNovel(null)}>
+          <p>{revisedNovel.name}</p>
+          <p>{t('This file differs from the saved novel. The saved reading position and chapter markers may point to different passages.')}</p>
+        </ConfirmDialog>
       )}
       {dialog?.kind === 'appearance' && (
         <AppearanceDialog
