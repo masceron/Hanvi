@@ -80,6 +80,7 @@ void MainWindow::paste_from_clipboard(const bool append) {
     }
 
     save_current_tab_state();
+    if (append && !cur->source_path.isEmpty()) cur->detached_source_path = cur->source_path;
     cur->source_path.clear();
     cur->current_doc.reset();
     cur->saved_token_cn.clear();
@@ -459,6 +460,22 @@ void MainWindow::setup_hamburger_menu() {
 void MainWindow::convert_to_file(const QString &path, bool append) {
     auto *cur = current_tab();
     if (!cur || cur->input_text.isEmpty()) return;
+
+    if (append) {
+        const QFileInfo target(path);
+        const auto absolute = QDir::cleanPath(target.absoluteFilePath());
+        const auto canonical = target.canonicalFilePath();
+        const auto is_source = [&](const auto &tab) {
+            const auto &source = tab->source_path.isEmpty() ? tab->detached_source_path : tab->source_path;
+            return !source.isEmpty() && (same_novel_path(absolute, source) ||
+                (!canonical.isEmpty() && same_novel_path(canonical, QFileInfo(source).canonicalFilePath())));
+        };
+        if (std::ranges::any_of(tabs, is_source)) {
+            QMessageBox::warning(this, tr("Append to File..."),
+                tr("This file is open as a source novel. Choose a different file to append the translation."));
+            return;
+        }
+    }
 
     export_path = path;
     ui->statusbar->showMessage(tr("Saving to file..."));

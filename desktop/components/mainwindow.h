@@ -47,6 +47,8 @@ struct NovelTab {
     QString title = "Untitled";
     QString file_name;
     QString source_path;
+    // Paste Append detaches reading history while this path still needs export protection.
+    QString detached_source_path;
     QByteArray text_signature;
     bool skipped_saved_fixes = false;
     bool is_saved_file = false;

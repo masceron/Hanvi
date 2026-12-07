@@ -1,3 +1,5 @@
+import { checkAppendTarget } from './openNovelSource'
+
 // Offers text, or a binary file, to the user as a downloaded file.
 export function download(fileName: string, data: string | Uint8Array<ArrayBuffer>) {
   const type = typeof data === 'string' ? 'text/plain;charset=utf-8' : 'application/octet-stream'
@@ -21,6 +23,7 @@ export async function appendText(handle: FileSystemFileHandle, text: string) {
   }
   const needsBreak = last !== '\n' && last !== '\r' && !text.startsWith('\n') && !text.startsWith('\r')
   const options = { keepExistingData: true, mode: 'exclusive' as const }
+  await checkAppendTarget(handle)
   const stream = await handle.createWritable(options)
   try {
     await stream.write({ type: 'write', position: file.size, data: needsBreak && text ? '\n' + text : text })

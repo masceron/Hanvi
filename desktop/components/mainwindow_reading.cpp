@@ -25,6 +25,7 @@ namespace {
 
 void NovelTab::set_text(const QString &text) {
     input_text = to_qstring(normalize_text(q_to_u16(text)));
+    detached_source_path.clear();
     text_signature.clear();
     overrides.clear();
     chapters.clear();

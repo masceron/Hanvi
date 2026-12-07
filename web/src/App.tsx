@@ -31,6 +31,7 @@ import { readClipboard, writeClipboard } from './clipboard'
 import { editChapterMarker, loadChapterMarkers } from './chapterMarkers'
 import { appendText, download } from './download'
 import { useIsMobileBrowser, type FlatToken, type TokenSelection } from './mobile'
+import { checkAppendTarget, setOpenNovelSource } from './openNovelSource'
 import {
   fingerprintText, loadNovelHandles, loadRecentNovels, pickTextFileHandle, rememberRecentNovel,
   removeRecentNovel, saveReadingProgress, storeNovelHandle, type RecentNovel,
@@ -344,7 +345,8 @@ export default function App() {
   }, [])
 
   const showText = useCallback(
-    async (text: string, title: string, fromFile: boolean, novel: RecentNovel | null, request: number) => {
+    async (text: string, title: string, fromFile: boolean, novel: RecentNovel | null, request: number,
+      handle?: FileSystemFileHandle) => {
       const pageLength = novel?.pageLength ?? doc.pageLength
       const pages = paginate(text, pageLength)
       const currentPage = Math.min(novel?.page ?? 0, Math.max(0, pages.length - 1))
@@ -359,6 +361,7 @@ export default function App() {
         if (active !== nameSetId) await core.loadNameSet(nameSetId)
       }
       if (request !== openRequest.current) return false
+      setOpenNovelSource(fromFile ? { name: title, handle } : undefined)
       activeReading.current = novel && { ...novel, page: currentPage, nameSetId, scroll: initialScroll }
       overrides.current = novel?.overrides ?? []
       if (activeReading.current) rememberRecentNovel(activeReading.current)
@@ -443,7 +446,7 @@ export default function App() {
         page: 0, pageLength: doc.pageLength, nameSetId: doc.nameSetId, scroll: {}, overrides: [],
         ...saved, fingerprint, name: file.name,
       } : null
-      if (await showText(text, file.name, true, novel, request)) {
+      if (await showText(text, file.name, true, novel, request, handle)) {
         if (fingerprint && handle) void storeNovelHandle(fingerprint, handle)
         else if (expected) void storeNovelHandle(expected.fingerprint)
         if (expected) setDialog((current) => current?.kind === 'recentNovels' ? null : current)
@@ -554,6 +557,7 @@ export default function App() {
         }
         const [handle] = await picker
         if (!handle) return
+        await checkAppendTarget(handle)
         if (handle.requestPermission && await handle.requestPermission({ mode: 'readwrite' }) !== 'granted') {
           setStatusMessage('Hanvi needs permission to write to the file.')
           return

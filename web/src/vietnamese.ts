@@ -23,6 +23,7 @@ export const vietnamese = {
   "Saved to file.": "Đã lưu tệp.",
   "Translation appended to “{0}”.": "Đã nối bản dịch vào tệp “{0}”.",
   "This browser cannot append to a local file.": "Trình duyệt này không hỗ trợ nối nội dung vào tệp cục bộ.",
+  "This file is open as a source novel. Choose a different file to append the translation.": "Tệp này đang mở làm truyện nguồn. Hãy chọn tệp khác để nối bản dịch.",
   "Hanvi needs permission to write to the file.": "Hanvi cần quyền ghi vào tệp.",
   "Choose a UTF-8 text file.": "Hãy chọn tệp văn bản UTF-8.",
   "The file changed while saving. Try again.": "Tệp đã thay đổi trong lúc lưu. Hãy thử lại.",

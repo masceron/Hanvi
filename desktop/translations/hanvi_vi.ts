@@ -894,6 +894,10 @@
         <translation>Đã nối bản dịch vào %1</translation>
     </message>
     <message>
+        <source>This file is open as a source novel. Choose a different file to append the translation.</source>
+        <translation>Tệp này đang mở làm truyện nguồn. Hãy chọn tệp khác để nối bản dịch.</translation>
+    </message>
+    <message>
         <source>Could not append to %1. Choose a writable UTF-8 text file.</source>
         <translation>Không nối được vào %1. Hãy chọn tệp văn bản UTF-8 có quyền ghi.</translation>
     </message>
