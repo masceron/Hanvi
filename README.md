@@ -28,6 +28,8 @@ Nightly builds check for updates on startup. Use **Check for updates** in the ap
 
 Enable the Drive API in Google Cloud and add `https://www.googleapis.com/auth/drive.appdata` to OAuth consent. Create both OAuth clients in the same project to share a dictionary across desktop and web.
 
-## Data sources
+## Acknowledgments
+
+The weighted dictionary segmentation in Chivi’s translation engine inspired Hanvi’s frequency mode. [qt_v1 by NPN](https://github.com/chi-vi/qt_v1)
 
 The segmentation weights combine jieba’s `dict.txt` (MIT, copyright (c) 2013 Sun Junyi) with corpus counts and high-PMI words from jnext (Apache-2.0). [jieba](https://github.com/fxsjy/jieba) · [jnext/chinese_word_frequency](https://huggingface.co/datasets/jnext/chinese_word_frequency)

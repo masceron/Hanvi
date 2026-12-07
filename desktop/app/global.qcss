@@ -7,7 +7,8 @@ QWidget {
 }
 
 QWidget#contents_panel {
-    border-left: 1px solid #52525e;
+    background-color: #1c1b22;
+    border-left: 1px solid #3c3b46;
 }
 
 QHeaderView::section {
@@ -33,6 +34,65 @@ QPushButton:checked {
     background-color: #6164f6;
     border-color: #6164f6;
     color: #ffffff;
+}
+
+QLabel#contents_heading {
+    background: transparent;
+    font-size: 14pt;
+    font-weight: 600;
+}
+
+QLabel#contents_empty {
+    color: #cfcfd8;
+    background-color: #222129;
+    border: 1px solid #3c3b46;
+    border-radius: 9px;
+    padding: 10px;
+}
+
+QListWidget#chapter_list {
+    background-color: #1c1b22;
+    border: none;
+}
+
+QListWidget#chapter_list::item {
+    background-color: #222129;
+    border: 1px solid #3c3b46;
+    border-radius: 9px;
+}
+
+QListWidget#chapter_list::item:hover {
+    background-color: #2b2a33;
+    border-color: #52525e;
+}
+
+QListWidget#chapter_list::item:selected {
+    background-color: #214283;
+    border-color: #6164f6;
+}
+
+QListWidget#chapter_list::item:focus {
+    border-color: #61ccff;
+}
+
+QPushButton#mark_chapter:enabled {
+    background-color: #4b4ec4;
+    border-color: #6164f6;
+    font-weight: 600;
+}
+
+QPushButton#mark_chapter:hover:enabled {
+    background-color: #6164f6;
+}
+
+QPushButton#rename_chapter, QPushButton#remove_chapter {
+    background-color: transparent;
+    border-color: #3c3b46;
+}
+
+QPushButton#rename_chapter:hover:enabled, QPushButton#remove_chapter:hover:enabled {
+    background-color: #2b2a33;
+    border-color: #52525e;
 }
 
 DriveSyncDialog QPushButton#connect_google:enabled,

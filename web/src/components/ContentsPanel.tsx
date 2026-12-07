@@ -37,10 +37,14 @@ export function ContentsPanel({ open, chapters, pages, canMark, getAnchor, onJum
     <aside className="contents-panel" id="chapter-contents" data-open={open} inert={!open} aria-label={t('Contents')}>
       <div className="contents-panel-header">
         <h2>{t('Contents')}</h2>
-        <button className="btn-sm" type="button" disabled={!canMark} onMouseDown={(e) => e.preventDefault()} onClick={() => {
-          const anchor = getAnchor()
-          if (anchor) setDraft(chapters.find((chapter) => chapter.offset === anchor.offset) ?? anchor)
-        }}>{t('Mark chapter')}</button>
+        <button className="btn btn-primary contents-mark" type="button" disabled={!canMark}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            const anchor = getAnchor()
+            if (anchor) setDraft(chapters.find((chapter) => chapter.offset === anchor.offset) ?? anchor)
+          }}>
+          {t('Mark chapter')}
+        </button>
       </div>
       <div className="contents-panel-body">
         {draft && (
@@ -60,13 +64,13 @@ export function ContentsPanel({ open, chapters, pages, canMark, getAnchor, onJum
           </form>
         )}
         {saveFailed && <p role="alert">{t('Could not save chapter markers.')}</p>}
-        {chapters.length === 0 ? <p>{t('Select a heading in the text, then choose Mark chapter.')}</p> : (
+        {chapters.length === 0 ? <p className="contents-empty">{t('Select a heading in the text, then choose Mark chapter.')}</p> : (
           <ul className="chapter-list">
             {chapters.map((chapter) => (
               <li key={chapter.offset}>
                 <button className="chapter-link" onClick={() => onJump(chapter.offset)}>
-                  {chapter.title}
-                  <span>{t('Page {0}', pageContainingOffset(pages, chapter.offset) + 1)}</span>
+                  <span className="chapter-title" title={chapter.title}>{chapter.title}</span>
+                  <span className="chapter-page">{t('Page {0}', pageContainingOffset(pages, chapter.offset) + 1)}</span>
                 </button>
                 <details className="chapter-actions">
                   <summary aria-label={t('Chapter actions')}>⋯</summary>

@@ -639,25 +639,37 @@
     <property name="maximumSize">
      <size><width>300</width><height>16777215</height></size>
     </property>
-    <layout class="QVBoxLayout" name="contents_layout" stretch="0,0,0,1,0">
-     <item>
+    <layout class="QGridLayout" name="contents_layout" rowstretch="0,0,1,0" columnstretch="1,0">
+     <property name="spacing">
+      <number>12</number>
+     </property>
+     <property name="leftMargin">
+      <number>14</number>
+     </property>
+     <property name="topMargin">
+      <number>14</number>
+     </property>
+     <property name="rightMargin">
+      <number>14</number>
+     </property>
+     <property name="bottomMargin">
+      <number>14</number>
+     </property>
+     <item row="0" column="0">
       <widget class="QLabel" name="contents_heading">
-       <property name="font">
-        <font><bold>true</bold></font>
-       </property>
        <property name="text">
         <string>Contents</string>
        </property>
       </widget>
      </item>
-     <item>
+     <item row="0" column="1">
       <widget class="QPushButton" name="mark_chapter">
        <property name="text">
         <string>Mark chapter</string>
        </property>
       </widget>
      </item>
-     <item>
+     <item row="1" column="0" colspan="2">
       <widget class="QLabel" name="contents_empty">
        <property name="text">
         <string>Select a heading in the text, then choose Mark chapter.</string>
@@ -667,20 +679,29 @@
        </property>
       </widget>
      </item>
-     <item>
+     <item row="2" column="0" colspan="2">
       <widget class="QListWidget" name="chapter_list">
        <property name="accessibleName">
         <string>Contents</string>
        </property>
-       <property name="alternatingRowColors">
+       <property name="mouseTracking">
         <bool>true</bool>
        </property>
-       <property name="wordWrap">
+       <property name="uniformItemSizes">
         <bool>true</bool>
+       </property>
+       <property name="spacing">
+        <number>4</number>
+       </property>
+       <property name="verticalScrollMode">
+        <enum>QAbstractItemView::ScrollMode::ScrollPerPixel</enum>
+       </property>
+       <property name="horizontalScrollBarPolicy">
+        <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
        </property>
       </widget>
      </item>
-     <item>
+     <item row="3" column="0" colspan="2">
       <layout class="QHBoxLayout" name="chapter_actions">
        <item>
         <widget class="QPushButton" name="rename_chapter">
