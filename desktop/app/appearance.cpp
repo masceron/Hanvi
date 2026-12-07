@@ -144,7 +144,8 @@ bool save_appearance(const AppearanceSettings &settings) {
     obj.insert(QStringLiteral("fontSize"), settings.font_size);
     obj.insert(QStringLiteral("lineHeightPercent"), settings.line_height_percent);
     obj.insert(QStringLiteral("language"), settings.language == InterfaceLanguage::Vietnamese
-                                               ? QStringLiteral("vi") : QStringLiteral("en"));
+                                               ? QStringLiteral("vi")
+                                               : QStringLiteral("en"));
     const auto data = QJsonDocument(obj).toJson(QJsonDocument::Compact);
     return file.write(data) == data.size() && file.commit();
 }
@@ -195,76 +196,80 @@ QString build_stylesheet(const ThemeId theme) {
     }
 
     if (theme == ThemeId::Sepia) {
-        constexpr ColorMap sepia_map{{
-            {"#1e1e1e", "#dfd2b8"},
-            {"#1e1e24", "#ede2cb"},
-            {"#1c1b22", "#e6d8be"},
-            {"#222129", "#efe4ce"},
-            {"#22222a", "#e4d7be"},
-            {"#25252e", "#ede1c9"},
-            {"#2d2d2d", "#f4ecd8"},
-            {"#2b2b2b", "#eadec6"},
-            {"#2b2b36", "#e3d5b8"},
-            {"#2b2a33", "#e4d6bb"},
-            {"#383838", "#c9b796"},
-            {"#3c3b46", "#cfc0a4"},
-            {"#3b3b4a", "#c9b99b"},
-            {"#42414d", "#d6c5a3"},
-            {"#52525e", "#cbb894"},
-            {"#5f5e6b", "#bfa984"},
-            {"#575757", "#dac9aa"},
-            {"#7d7d7d", "#cbb894"},
-            {"#555555", "#b9a786"},
-            {"#555560", "#a58f69"},
-            {"#666675", "#8c7a62"},
-            {"#9a9aa6", "#7b6953"},
-            {"#cfcfd8", "#564532"},
-            {"#b2beb5", "#8c7a62"},
-            {"#ffffff", "#3b2f20"},
-            {"color: white;", "color: #3b2f20;"},
-            {"#214283", "#c8d8f0"},
-            {"#6164f6", "#5457e5"},
-            {"#4b4ec4", "#4447d0"},
-            {"#61ccff", "#5457e5"},
-        }};
+        constexpr ColorMap sepia_map{
+            {
+                {"#1e1e1e", "#dfd2b8"},
+                {"#1e1e24", "#ede2cb"},
+                {"#1c1b22", "#e6d8be"},
+                {"#222129", "#efe4ce"},
+                {"#22222a", "#e4d7be"},
+                {"#25252e", "#ede1c9"},
+                {"#2d2d2d", "#f4ecd8"},
+                {"#2b2b2b", "#eadec6"},
+                {"#2b2b36", "#e3d5b8"},
+                {"#2b2a33", "#e4d6bb"},
+                {"#383838", "#c9b796"},
+                {"#3c3b46", "#cfc0a4"},
+                {"#3b3b4a", "#c9b99b"},
+                {"#42414d", "#d6c5a3"},
+                {"#52525e", "#cbb894"},
+                {"#5f5e6b", "#bfa984"},
+                {"#575757", "#dac9aa"},
+                {"#7d7d7d", "#cbb894"},
+                {"#555555", "#b9a786"},
+                {"#555560", "#a58f69"},
+                {"#666675", "#8c7a62"},
+                {"#9a9aa6", "#7b6953"},
+                {"#cfcfd8", "#564532"},
+                {"#b2beb5", "#8c7a62"},
+                {"#ffffff", "#3b2f20"},
+                {"color: white;", "color: #3b2f20;"},
+                {"#214283", "#c8d8f0"},
+                {"#6164f6", "#5457e5"},
+                {"#4b4ec4", "#4447d0"},
+                {"#61ccff", "#5457e5"},
+            }
+        };
         css = remap_colors(css, sepia_map);
         css += QStringLiteral("\nQTabBar::tab:selected { color: #3b2f20; }");
         css += QLatin1String(kLightThemeWhiteText);
         return css;
     }
 
-    constexpr ColorMap light_map{{
-        {"#1e1e1e", "#e4e6ec"},
-        {"#1e1e24", "#f8f9fb"},
-        {"#1c1b22", "#f1f2f6"},
-        {"#222129", "#f8f9fb"},
-        {"#22222a", "#eceef3"},
-        {"#25252e", "#f1f3f7"},
-        {"#2d2d2d", "#ffffff"},
-        {"#2b2b2b", "#eef0f4"},
-        {"#2b2b36", "#e7e9ef"},
-        {"#2b2a33", "#eceef3"},
-        {"#383838", "#c5cad6"},
-        {"#3c3b46", "#d4d7e0"},
-        {"#3b3b4a", "#d4d7e0"},
-        {"#42414d", "#dfe2ec"},
-        {"#52525e", "#cdd2de"},
-        {"#5f5e6b", "#bcc2d0"},
-        {"#575757", "#e2e5ed"},
-        {"#7d7d7d", "#d0d5e0"},
-        {"#555555", "#bcc2d0"},
-        {"#555560", "#9ea5b3"},
-        {"#666675", "#8a909e"},
-        {"#9a9aa6", "#71717a"},
-        {"#cfcfd8", "#3f3f46"},
-        {"#b2beb5", "#9ca3af"},
-        {"#ffffff", "#18181b"},
-        {"color: white;", "color: #18181b;"},
-        {"#214283", "#cfe0fc"},
-        {"#6164f6", "#5457e5"},
-        {"#4b4ec4", "#4447d0"},
-        {"#61ccff", "#5457e5"},
-    }};
+    constexpr ColorMap light_map{
+        {
+            {"#1e1e1e", "#e4e6ec"},
+            {"#1e1e24", "#f8f9fb"},
+            {"#1c1b22", "#f1f2f6"},
+            {"#222129", "#f8f9fb"},
+            {"#22222a", "#eceef3"},
+            {"#25252e", "#f1f3f7"},
+            {"#2d2d2d", "#ffffff"},
+            {"#2b2b2b", "#eef0f4"},
+            {"#2b2b36", "#e7e9ef"},
+            {"#2b2a33", "#eceef3"},
+            {"#383838", "#c5cad6"},
+            {"#3c3b46", "#d4d7e0"},
+            {"#3b3b4a", "#d4d7e0"},
+            {"#42414d", "#dfe2ec"},
+            {"#52525e", "#cdd2de"},
+            {"#5f5e6b", "#bcc2d0"},
+            {"#575757", "#e2e5ed"},
+            {"#7d7d7d", "#d0d5e0"},
+            {"#555555", "#bcc2d0"},
+            {"#555560", "#9ea5b3"},
+            {"#666675", "#8a909e"},
+            {"#9a9aa6", "#71717a"},
+            {"#cfcfd8", "#3f3f46"},
+            {"#b2beb5", "#9ca3af"},
+            {"#ffffff", "#18181b"},
+            {"color: white;", "color: #18181b;"},
+            {"#214283", "#cfe0fc"},
+            {"#6164f6", "#5457e5"},
+            {"#4b4ec4", "#4447d0"},
+            {"#61ccff", "#5457e5"},
+        }
+    };
     css = remap_colors(css, light_map);
     css += QStringLiteral("\nQTabBar::tab:selected { color: #18181b; }");
     css += QLatin1String(kLightThemeWhiteText);
@@ -287,7 +292,9 @@ QFont reader_font_cn(const AppearanceSettings &settings) {
 QFont reader_font_sv(const AppearanceSettings &settings) {
     QFont font;
     if (settings.font == FontChoice::Serif) {
-        font.setFamilies({QStringLiteral("Georgia"), QStringLiteral("Times New Roman"), QStringLiteral("Noto Sans SC")});
+        font.setFamilies({
+            QStringLiteral("Georgia"), QStringLiteral("Times New Roman"), QStringLiteral("Noto Sans SC")
+        });
         font.setStyleHint(QFont::Serif);
     } else {
         font.setFamilies({QStringLiteral("Noto Sans"), QStringLiteral("Noto Sans SC")});
@@ -300,7 +307,9 @@ QFont reader_font_sv(const AppearanceSettings &settings) {
 QFont reader_font_vn(const AppearanceSettings &settings) {
     QFont font;
     if (settings.font == FontChoice::Serif) {
-        font.setFamilies({QStringLiteral("Georgia"), QStringLiteral("Times New Roman"), QStringLiteral("Noto Sans SC")});
+        font.setFamilies({
+            QStringLiteral("Georgia"), QStringLiteral("Times New Roman"), QStringLiteral("Noto Sans SC")
+        });
         font.setStyleHint(QFont::Serif);
     } else {
         font.setFamilies({QStringLiteral("Noto Sans"), QStringLiteral("Noto Sans SC")});

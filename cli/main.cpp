@@ -22,7 +22,7 @@ namespace {
         QString cleaned;
         cleaned.reserve(name.size());
         static constexpr QStringView invalid_chars = uR"(<>:"/\|?*)";
-        for (const QChar ch : name) {
+        for (const QChar ch: name) {
             if (ch.unicode() < 0x20 || ch.unicode() == 0x7F || invalid_chars.contains(ch)) {
                 cleaned.append(u' ');
             } else {
@@ -193,7 +193,7 @@ int main(int argc, char *argv[]) {
     bool has_batch_duplicates = false;
     bool has_existing_conflicts = false;
 
-    for (const QFileInfo &file_info : files) {
+    for (const QFileInfo &file_info: files) {
         const QString stem = convert_filename_stem(file_info.completeBaseName());
         const QString out_name = stem + QStringLiteral(".txt");
         const QString key = filename_key(out_name);
@@ -218,7 +218,7 @@ int main(int argc, char *argv[]) {
         constexpr size_t max_listed = 25;
         size_t listed = 0;
         size_t total_conflicts = 0;
-        for (const auto &job : conversion_jobs) {
+        for (const auto &job: conversion_jobs) {
             if (!job.batch_duplicate && !job.exists_on_disk) continue;
             total_conflicts++;
             if (listed >= max_listed) continue;
@@ -238,9 +238,12 @@ int main(int argc, char *argv[]) {
         }
 
         if (!has_batch_duplicates) {
-            std::print(stderr, "Choose action: [o]verwrite existing, [r]ename (add suffix), [s]kip existing, [a]bort (default: a): ");
+            std::print(
+                stderr,
+                "Choose action: [o]verwrite existing, [r]ename (add suffix), [s]kip existing, [a]bort (default: a): ");
         } else {
-            std::print(stderr, "Choose action: [r]ename duplicates (add suffix), [s]kip duplicates, [a]bort (default: a): ");
+            std::print(
+                stderr, "Choose action: [r]ename duplicates (add suffix), [s]kip duplicates, [a]bort (default: a): ");
         }
         std::fflush(stdout);
         std::fflush(stderr);
@@ -248,7 +251,7 @@ int main(int argc, char *argv[]) {
         std::string line;
         std::getline(std::cin, line);
         char choice = 'a';
-        for (const unsigned char ch : line) {
+        for (const unsigned char ch: line) {
             if (!std::isspace(ch)) {
                 choice = static_cast<char>(std::tolower(ch));
                 break;
@@ -259,7 +262,7 @@ int main(int argc, char *argv[]) {
             // Proceed and overwrite existing files.
         } else if (choice == 'r') {
             QSet<QString> used_keys;
-            for (auto &job : conversion_jobs) {
+            for (auto &job: conversion_jobs) {
                 QString candidate = job.stem + QStringLiteral(".txt");
                 if (used_keys.contains(filename_key(candidate)) ||
                     QFileInfo::exists(out_dir.filePath(candidate))) {

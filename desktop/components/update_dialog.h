@@ -6,7 +6,10 @@
 #include <memory>
 #include <optional>
 
-namespace Ui { class UpdateDialog; }
+namespace Ui {
+    class UpdateDialog;
+}
+
 class QTemporaryDir;
 
 class UpdateDialog : public QDialog {
@@ -14,7 +17,9 @@ class UpdateDialog : public QDialog {
 
 public:
     explicit UpdateDialog(QWidget *parent);
+
     ~UpdateDialog() override;
+
     void check(bool interactive = false);
 
 signals:
@@ -26,6 +31,7 @@ private:
         QByteArray sha256;
         qint64 size;
     };
+
     struct Update {
         qint64 build;
         QString commit;
@@ -34,13 +40,21 @@ private:
     };
 
     static std::optional<Update> read_manifest(const QByteArray &bytes);
+
     QNetworkReply *get(const QUrl &url, int timeout);
+
     void set_busy(bool busy);
+
     void download();
+
     void install();
+
     void prepare_archive(const std::shared_ptr<QTemporaryDir> &stage, const QString &archive, qint64 build);
+
     void unpack(const std::shared_ptr<QTemporaryDir> &stage, const QString &archive, qint64 build);
+
     void start_installer(const std::shared_ptr<QTemporaryDir> &stage, qint64 build);
+
     void save_archive(const Asset &asset, qint64 build, const QString &path, std::function<void()> verified = {});
 
     Ui::UpdateDialog *ui_;

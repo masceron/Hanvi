@@ -331,8 +331,8 @@ void DictPopup::edit_sv_reading() {
     const auto current = to_qstring(hanvi::sv_character_reading(hanvi::utf16_code_point_at(key, 0)));
     bool ok = false;
     const QString reading = QInputDialog::getText(this, tr("Sino-Vietnamese Reading"),
-                                                 tr("Dictionary reading for %1").arg(original),
-                                                 QLineEdit::Normal, current, &ok).trimmed();
+                                                  tr("Dictionary reading for %1").arg(original),
+                                                  QLineEdit::Normal, current, &ok).trimmed();
     if (!ok || reading.isEmpty() || reading == current) return;
     if (q_to_u16(reading).find_first_of(u" \t\r\n") != std::u16string_view::npos) {
         QMessageBox::warning(this, tr("Sino-Vietnamese Reading"), tr("Enter one syllable without spaces."));

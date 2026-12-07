@@ -380,7 +380,6 @@ namespace hanvi {
         root = pool.allocate();
     }
 
-    // Nodes need no destructor: the pool frees them with everything they point to.
     Dictionary::~Dictionary() = default;
 
     Dictionary::Dictionary(Dictionary &&other) noexcept
@@ -430,8 +429,7 @@ namespace hanvi {
                 node->set_phrase_ptr(text_arena.allocate(combined), pool);
             }
         }
-        // A new entry weighs as its parts would. Entries whose weights it was composed from keep
-        // theirs until the next load.
+
         if (weighted && node->weight == UNWEIGHTED) node->weight = composed_weight(key);
     }
 
@@ -460,7 +458,6 @@ namespace hanvi {
     DictionaryLoader::DictionaryLoader(Dictionary &dictionary) : dict(dictionary) {
         path.push_back(dict.root);
         pending.emplace_back();
-        // Only an empty dictionary can be built a node at a time.
         in_order = dict.root->child_count == 0;
     }
 
@@ -494,9 +491,7 @@ namespace hanvi {
         return path[key.size()];
     }
 
-    // A key before the previous one (SQLite sorts unpaired surrogates apart from UTF-16) goes in
-    // beside the nodes still being built, which stay open. Its own nodes below path[common] are
-    // finished ones, or new, so it is inserted into them one child at a time.
+
     TrieNode *DictionaryLoader::add_out_of_order(const std::u16string_view key, const size_t common) {
         TrieNode *node = path[common];
         size_t d = common;
@@ -738,7 +733,7 @@ namespace hanvi {
     void Dictionary::insert_rule(const std::u16string_view start, const std::u16string_view end,
                                  const std::u16string_view t_start, const std::u16string_view t_end) {
         if (!start.empty()) {
-            if (!rule_initials) rule_initials = std::make_unique<std::bitset<0x10000>>();
+            if (!rule_initials) rule_initials = std::make_unique<std::bitset<0x10000> >();
             rule_initials->set(start.front());
         }
         TrieNode *node = make_path(root, start);

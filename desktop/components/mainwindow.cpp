@@ -55,13 +55,14 @@ void MainWindow::setup_reader_panes() {
         bar->hide();
         const bool chinese = canvas == ui->cn_input;
         bar->enable_all_pages(chinese);
-        connect(bar, &findbar::search_requested, this, [this, canvas = canvas, bar = bar, chinese](const QString &query) {
-            if (bar->all_pages()) refresh_source_search();
-            else {
-                if (chinese) clear_source_search();
-                canvas->search(query);
-            }
-        });
+        connect(bar, &findbar::search_requested, this,
+                [this, canvas = canvas, bar = bar, chinese](const QString &query) {
+                    if (bar->all_pages()) refresh_source_search();
+                    else {
+                        if (chinese) clear_source_search();
+                        canvas->search(query);
+                    }
+                });
         connect(bar, &findbar::next_requested, this, [this, canvas = canvas, bar = bar] {
             if (bar->all_pages()) step_source_search(1);
             else canvas->find_next();
@@ -159,7 +160,7 @@ void MainWindow::apply_appearance(const AppearanceSettings &settings, const bool
 void MainWindow::dragEnterEvent(QDragEnterEvent *event) {
     const QMimeData *mime = event->mimeData();
     if (mime->hasUrls()) {
-        for (const QUrl &url : mime->urls()) {
+        for (const QUrl &url: mime->urls()) {
             if (url.isLocalFile()) {
                 event->acceptProposedAction();
                 return;
@@ -177,13 +178,13 @@ void MainWindow::dropEvent(QDropEvent *event) {
     const QMimeData *mime = event->mimeData();
     if (mime->hasUrls()) {
         QStringList paths;
-        for (const QUrl &url : mime->urls()) {
+        for (const QUrl &url: mime->urls()) {
             if (url.isLocalFile()) paths.append(url.toLocalFile());
         }
         if (!paths.isEmpty()) {
             event->acceptProposedAction();
             QTimer::singleShot(0, this, [this, paths] {
-                for (const QString &path : paths) open_file_path(path);
+                for (const QString &path: paths) open_file_path(path);
             });
             return;
         }
@@ -200,7 +201,8 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
     if (obj == ui->left_right && (event->type() == QEvent::Move || event->type() == QEvent::Resize))
         position_contents();
 
-    if (event->type() == QEvent::FocusIn || event->type() == QEvent::Wheel || event->type() == QEvent::MouseButtonPress) {
+    if (event->type() == QEvent::FocusIn || event->type() == QEvent::Wheel || event->type() ==
+        QEvent::MouseButtonPress) {
         if (auto *cur = current_tab(); cur) {
             if (const auto *widget = qobject_cast<QWidget *>(obj)) {
                 for (const auto &pane: find_panes) {

@@ -240,7 +240,8 @@ namespace hanvi {
             if (next->kind == SourceTokenKind::Rule) {
                 const Rule &rule = *next->rule;
                 const size_t opening_length = rule.original_start.size();
-                const auto body = source.substr(opening_length, source.size() - opening_length - rule.original_end.size());
+                const auto body = source.substr(opening_length,
+                                                source.size() - opening_length - rule.original_end.size());
 
                 progress.update(static_cast<int>(opening_length));
 
@@ -425,7 +426,8 @@ namespace hanvi {
             if (next->kind == SourceTokenKind::Rule) {
                 const Rule &rule = *next->rule;
                 const size_t opening_length = rule.original_start.size();
-                const auto body = source.substr(opening_length, source.size() - opening_length - rule.original_end.size());
+                const auto body = source.substr(opening_length,
+                                                source.size() - opening_length - rule.original_end.size());
 
                 progress.update(static_cast<int>(opening_length));
 

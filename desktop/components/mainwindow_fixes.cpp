@@ -25,13 +25,14 @@ void MainWindow::show_novel_fixes() {
         order.clear();
         for (size_t i = 0; i < tab->overrides.size(); ++i) order.push_back(i);
         std::ranges::stable_sort(order, {}, [tab](size_t index) { return tab->overrides[index].offset; });
-        for (const size_t index : order) {
+        for (const size_t index: order) {
             const auto &fix = tab->overrides[index];
             const QString translation = fix.vn.empty() ? tr("Omitted") : to_qstring(fix.vn);
             const auto label = QStringLiteral("%1 → %2").arg(to_qstring(fix.cn), translation);
             view.fixes->addItem(can_jump(fix)
-                ? tr("Page %1").arg(tab->page_at_offset(fix.offset) + 1) + QStringLiteral(" · ") + label
-                : label);
+                                    ? tr("Page %1").arg(tab->page_at_offset(fix.offset) + 1) + QStringLiteral(" · ") +
+                                      label
+                                    : label);
         }
         view.empty_notice->setVisible(order.empty());
         view.fixes->setVisible(!order.empty());

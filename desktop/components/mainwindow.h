@@ -74,9 +74,11 @@ struct NovelTab {
     void set_text(const QString &text);
 
     void repaginate();
+
     [[nodiscard]] int page_at_offset(size_t offset) const;
 
     [[nodiscard]] size_t current_page_start() const noexcept;
+
     [[nodiscard]] size_t current_page_chinese_char_count() const noexcept;
 };
 
@@ -87,6 +89,7 @@ public:
     explicit MainWindow(const QString &dictionary_path, DictionaryAccess &dictionary_access, QWidget *parent = nullptr);
 
     void load_data();
+
     void start_background_services();
 
     ~MainWindow() override;
@@ -99,6 +102,7 @@ public:
 
 protected:
     void closeEvent(QCloseEvent *event) override;
+
     void changeEvent(QEvent *event) override;
 
     void dragEnterEvent(QDragEnterEvent *event) override;
@@ -124,14 +128,17 @@ private:
     DriveSyncDialog *drive_sync_ = nullptr;
     UpdateDialog *updates_ = nullptr;
     QVariantAnimation *contents_slide = nullptr;
+
     struct PageConversion {
         std::shared_ptr<AlignedDocument> document;
         std::vector<TokenOverride> stale_fixes;
     };
+
     struct TextExport {
         bool append;
         bool saved;
     };
+
     QFutureWatcher<PageConversion> watcher;
     QFutureWatcher<TextExport> plain_watcher;
     QFutureWatcher<void> dictionary_watcher;
@@ -149,14 +156,21 @@ private:
     [[nodiscard]] const NovelTab *current_tab() const noexcept;
 
     void save_current_tab_state();
+
     void schedule_reading_save();
 
     void convert_and_display(bool scroll_back, SavedScroll initial_scroll = {});
+
     void invalidate_aligned_documents();
+
     void refresh_after_dictionary_reload();
+
     void go_to_page(int page);
+
     void go_to_source(size_t offset, bool refresh = false);
+
     void change_page_length(int length);
+
     void restore_reading_scroll(NovelTab &tab);
 
     void update_pagination_controls() const;
@@ -166,15 +180,23 @@ private:
     void convert_to_file(const QString &path, bool append);
 
     void setup_tab_close_button(int index);
+
     void setup_reader_panes();
+
     void setup_reader_controls();
+
     void setup_reader_shortcuts();
+
     void setup_file_actions();
+
     void setup_nameset_controls();
+
     void setup_hamburger_menu(const QString &dictionary_path, DictionaryAccess &dictionary_access);
 
     void setup_window_chrome();
+
     bool handle_window_chrome_event(QObject *object, QEvent *event);
+
     void update_max_restore_button() const;
 
     void apply_appearance(const AppearanceSettings &settings, bool apply_stylesheet = true);
@@ -184,17 +206,29 @@ private:
     bool open_file_path(const QString &name, const QString &previous_path = {});
 
     void open_dropped_text(const QString &text);
+
     void paste_from_clipboard(bool append);
+
     int add_novel_tab(std::unique_ptr<NovelTab> tab, bool reuse_empty_tab);
+
     void setup_recent_novels_menu();
+
     void rebuild_recent_novels();
+
     void open_recent_novel(const QString &path);
+
     void show_novel_fixes();
+
     void setup_contents();
+
     void position_contents();
+
     void refresh_contents(std::optional<size_t> selected = std::nullopt) const;
+
     void update_contents_actions() const;
+
     void edit_chapter_title(size_t offset, const QString &suggestion = {});
+
     void apply_chapter_edit(size_t offset, const QString &title);
 
 #ifdef Q_OS_WIN
@@ -221,11 +255,16 @@ private:
     int source_match_index = -1;
 
     void show_findbar();
+
     void refresh_source_search();
+
     void step_source_search(int direction);
+
     void clear_source_search();
 
     [[nodiscard]] const FindPane &focused_find_pane() const;
+
     [[nodiscard]] const FindPane *open_find_pane() const;
+
     static void reposition_findbar(const FindPane &pane);
 };

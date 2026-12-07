@@ -25,12 +25,14 @@ namespace hanvi::detail {
     class TokenConsumer {
     public:
         TokenConsumer(std::u16string_view input, bool by_frequency)
-            : input_(input), by_frequency_(by_frequency) {}
+            : input_(input), by_frequency_(by_frequency) {
+        }
 
         [[nodiscard]] std::optional<SourceToken> consume_next_token();
 
     private:
         [[nodiscard]] Match planned_match();
+
         void plan_line();
 
         std::u16string_view input_;

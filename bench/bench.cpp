@@ -219,7 +219,7 @@ namespace {
 
     int usage() {
         std::println(stderr, "Usage: HanviBench [--segmentation greedy|frequency|both] [--rounds N] "
-                            "[--dict dict.db] [--opencc t2s.json] <file or folder>...");
+                     "[--dict dict.db] [--opencc t2s.json] <file or folder>...");
         return 2;
     }
 } // namespace
@@ -282,7 +282,8 @@ int main(int argc, char *argv[]) {
         return 1;
     }
     const auto primary_mode = comparing || segmentation_option == SegmentationOption::Greedy || !has_frequency
-        ? Segmentation::Greedy : Segmentation::Frequency;
+                                  ? Segmentation::Greedy
+                                  : Segmentation::Frequency;
 
     std::vector<std::u16string> normalized(texts.size());
     std::vector<double> normalize_ms;

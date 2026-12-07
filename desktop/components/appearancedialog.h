@@ -26,6 +26,7 @@ signals:
 
 private:
     void update_controls();
+
     void apply_change();
 
     Ui::AppearanceDialog *ui;

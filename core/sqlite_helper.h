@@ -46,7 +46,7 @@ namespace hanvi {
                                        SQLITE_TRANSIENT) == SQLITE_OK;
         }
 
-        bool bind_text(const int index, const std::string_view val) const {
+         bool bind_text(const int index, const std::string_view val) const {
             return sqlite3_bind_text(stmt_, index, val.data(),
                                      static_cast<int>(val.size()),
                                      SQLITE_TRANSIENT) == SQLITE_OK;

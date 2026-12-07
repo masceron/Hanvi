@@ -37,7 +37,6 @@ namespace hanvi {
         return id == -1 && priority == PHRASE ? HistoryKind::Phrase : HistoryKind::Name;
     }
 
-    // A known frequency takes precedence over the weight that insertion composes from the word's parts.
     static void insert_global_in_memory(const std::u16string_view key, const std::u16string_view value,
                                         const Priority priority) {
         dictionary.insert(key, value, priority);
@@ -130,7 +129,8 @@ namespace hanvi {
 
     bool io_set_sv_reading(const std::u16string_view key, const std::u16string_view value) {
         if (!is_single_chinese_character(key) || value.empty() ||
-            value.find_first_of(u" \t\r\n", 0) != std::u16string_view::npos) return false;
+            value.find_first_of(u" \t\r\n", 0) != std::u16string_view::npos)
+            return false;
         return edit_entry(HistoryKind::SvReading, -1, key, [&] { return db_set_sv_reading(key, value); });
     }
 
@@ -167,7 +167,6 @@ namespace hanvi {
         return UndoState::Undoable;
     }
 
-    // These single-statement edits must commit before the name set list changes.
     static bool name_set_autocommit() {
         const auto db = get_db_handle();
         return db && sqlite3_get_autocommit(db);

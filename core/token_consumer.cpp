@@ -23,8 +23,8 @@ namespace hanvi::detail {
         constexpr std::u16string_view number_signs = u"+-−";
         constexpr NumericPattern numeric_patterns[] = {
             {u":", {{1, 2}, {2, 2}, {2, 2}}}, // H:MM:SS or HH:MM:SS
-            {u":", {{1, 2}, {2, 2}}},         // H:MM or HH:MM
-            {u":", {{1, 1}, {1, 1}}},         // Short ratio or score
+            {u":", {{1, 2}, {2, 2}}}, // H:MM or HH:MM
+            {u":", {{1, 1}, {1, 1}}}, // Short ratio or score
             {u"/", {{1, unlimited_digits}, {1, unlimited_digits}}}, // Fraction or part number
             {u"/", {{4, 4}, {1, 2}, {1, 2}}}, // Slash date, year first
             {u"/", {{1, 2}, {1, 2}, {4, 4}}}, // Slash date, year last
@@ -146,7 +146,8 @@ namespace hanvi::detail {
         size_t match_url(const std::u16string_view text, const size_t start) {
             constexpr std::u16string_view scheme = u"HTTP";
             if ((start > 0 && is_identifier_char(text[start - 1])) ||
-                !std::ranges::equal(text.substr(start, scheme.size()), scheme, {}, to_upper_char16)) return 0;
+                !std::ranges::equal(text.substr(start, scheme.size()), scheme, {}, to_upper_char16))
+                return 0;
 
             size_t host = start + scheme.size();
             if (host < text.size() && to_upper_char16(text[host]) == u'S') ++host;
@@ -220,7 +221,9 @@ namespace hanvi::detail {
                 }
                 const auto result = dictionary.find_exact(key);
                 if (!result.name.isNull()) return {.length = length, .priority = NAME, .translation = result.name};
-                if (!result.phrase.isNull()) return {.length = length, .priority = PHRASE, .translation = result.phrase};
+                if (!result.phrase.isNull()) return {
+                    .length = length, .priority = PHRASE, .translation = result.phrase
+                };
             }
             return {};
         }
@@ -416,7 +419,9 @@ namespace hanvi::detail {
         const auto consume = [&](const SourceTokenKind kind, const size_t length, const ArenaText translation = {},
                                  const Rule *rule = nullptr) {
             cursor_ += length;
-            return SourceToken{.start = start, .length = length, .kind = kind, .translation = translation, .rule = rule};
+            return SourceToken{
+                .start = start, .length = length, .kind = kind, .translation = translation, .rule = rule
+            };
         };
 
         if (ch == u'\n') return consume(SourceTokenKind::Newline, 1);

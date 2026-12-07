@@ -151,7 +151,8 @@ QWidget *NamesetsManager::create_action_widget(int id, const QString &current_ti
 void NamesetsManager::add_new_name_set() {
     bool ok;
 
-    if (const QString text = QInputDialog::getText(this, tr("New Nameset"), tr("Name:"), QLineEdit::Normal, "", &ok); ok && !
+    if (const QString text = QInputDialog::getText(this, tr("New Nameset"), tr("Name:"), QLineEdit::Normal, "", &ok);
+        ok && !
         text.isEmpty()) {
         if (io_create_name_set(q_to_u16(text))) {
             load_data();
@@ -217,6 +218,7 @@ void NamesetsManager::import_set() {
         load_data();
         QMessageBox::information(this, tr("Success"), tr("Nameset imported successfully."));
     } else {
-        QMessageBox::critical(this, tr("Import Failed"), tr("%1\n\nNo changes were made to the database.").arg(error_message));
+        QMessageBox::critical(this, tr("Import Failed"),
+                              tr("%1\n\nNo changes were made to the database.").arg(error_message));
     }
 }

@@ -184,7 +184,7 @@ void HistoryDialog::undo_selected() {
 void HistoryDialog::clear_history() {
     if (QMessageBox::question(this, tr("Clear History"),
                               tr("Forget every recorded change? The dictionary stays as it is, but none "
-                                 "of these changes can be undone afterwards."),
+                                  "of these changes can be undone afterwards."),
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
         return;
     }

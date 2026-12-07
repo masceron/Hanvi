@@ -44,7 +44,8 @@ namespace {
             crypto_ed25519_check(reinterpret_cast<const uint8_t *>(signature.decoded.constData()),
                                  reinterpret_cast<const uint8_t *>(key.constData()),
                                  reinterpret_cast<const uint8_t *>(manifest.decoded.constData()),
-                                 static_cast<size_t>(manifest.decoded.size())) == 0) return manifest.decoded;
+                                 static_cast<size_t>(manifest.decoded.size())) == 0)
+            return manifest.decoded;
 #else
         Q_UNUSED(bytes);
 #endif
@@ -78,7 +79,8 @@ namespace {
     }
 
     struct ArchiveDownload {
-        explicit ArchiveDownload(const QString &path) : file(path) {}
+        explicit ArchiveDownload(const QString &path) : file(path) {
+        }
 
         QSaveFile file;
         QCryptographicHash hash{QCryptographicHash::Sha256};
@@ -90,8 +92,9 @@ namespace {
 UpdateDialog::UpdateDialog(QWidget *parent) : QDialog(parent), ui_(new Ui::UpdateDialog) {
     ui_->setupUi(this);
     const QString commit = QString::fromLatin1(HANVI_BUILD_COMMIT).left(7);
-    ui_->installed->setText(installed_build > 0 ? tr("Installed build %1 (%2)").arg(installed_build).arg(commit)
-                                               : tr("Installed build: local build"));
+    ui_->installed->setText(installed_build > 0
+                                ? tr("Installed build %1 (%2)").arg(installed_build).arg(commit)
+                                : tr("Installed build: local build"));
     connect(ui_->download, &QPushButton::clicked, this, &UpdateDialog::download);
     connect(ui_->install, &QPushButton::clicked, this, &UpdateDialog::install);
     connect(ui_->buttons, &QDialogButtonBox::rejected, this, &QDialog::hide);
@@ -113,7 +116,8 @@ std::optional<UpdateDialog::Update> UpdateDialog::read_manifest(const QByteArray
         const auto size = data.value("size").toInteger();
         const auto sha256 = data.value("sha256").toString().toLatin1();
         if (!is_https_download_url(url) || size <= 0 || sha256.size() != 64 ||
-            QByteArray::fromHex(sha256).toHex() != sha256) return std::nullopt;
+            QByteArray::fromHex(sha256).toHex() != sha256)
+            return std::nullopt;
         return Asset{url, sha256, size};
     };
     const auto filename = platform_archive();
@@ -198,13 +202,17 @@ void UpdateDialog::check(bool interactive) {
 void UpdateDialog::download() {
     if (busy_ || !update_) return;
     const auto update = *update_;
-    const auto name = QFileInfo(platform_archive()).completeBaseName() + QStringLiteral("-build-%1.7z").arg(update.build);
+    const auto name = QFileInfo(platform_archive()).completeBaseName() + QStringLiteral("-build-%1.7z").
+                      arg(update.build);
     const auto downloads = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
     set_busy(true);
     QFileDialog picker(this, tr("Save Hanvi Update"), QDir(downloads).filePath(name), tr("7-Zip archives (*.7z)"));
     picker.setAcceptMode(QFileDialog::AcceptSave);
     picker.setDefaultSuffix("7z");
-    if (!picker.exec()) { set_busy(false); return; }
+    if (!picker.exec()) {
+        set_busy(false);
+        return;
+    }
     const auto path = picker.selectedFiles().value(0);
     if (!path.endsWith(".7z", Qt::CaseInsensitive) || QFileInfo(path).isSymLink()) {
         ui_->status->setText(tr("Choose a regular .7z file for the update archive."));
@@ -217,12 +225,14 @@ void UpdateDialog::download() {
 void UpdateDialog::install() {
     if (busy_ || !update_ || !update_->installer) return;
     if (!QFileInfo(archive_tool()).isExecutable()) {
-        ui_->status->setText(tr("Hanvi needs the system tar tool to unpack the update. You can save the archive instead."));
+        ui_->status->setText(
+            tr("Hanvi needs the system tar tool to unpack the update. You can save the archive instead."));
         return;
     }
     const auto install_dir = QDir(QCoreApplication::applicationDirPath()).canonicalPath();
     if (install_dir.isEmpty() || !QFileInfo(QDir(install_dir).filePath(portable_executable())).isExecutable() ||
-        QFileInfo(QCoreApplication::applicationFilePath()).fileName().compare(portable_executable(), Qt::CaseInsensitive) != 0) {
+        QFileInfo(QCoreApplication::applicationFilePath()).fileName().compare(
+            portable_executable(), Qt::CaseInsensitive) != 0) {
         ui_->status->setText(tr("Could not locate the portable Hanvi executable for installation."));
         return;
     }
@@ -234,7 +244,9 @@ void UpdateDialog::install() {
     set_busy(true);
     const auto build = update_->build;
     const auto archive = stage->filePath("update.tar.zst");
-    save_archive(*update_->installer, build, archive, [this, stage, archive, build] { prepare_archive(stage, archive, build); });
+    save_archive(*update_->installer, build, archive, [this, stage, archive, build] {
+        prepare_archive(stage, archive, build);
+    });
 }
 
 void UpdateDialog::prepare_archive(const std::shared_ptr<QTemporaryDir> &stage, const QString &archive, qint64 build) {
@@ -280,7 +292,8 @@ void UpdateDialog::unpack(const std::shared_ptr<QTemporaryDir> &stage, const QSt
 void UpdateDialog::start_installer(const std::shared_ptr<QTemporaryDir> &stage, qint64 build) {
     const QDir staging(stage->path());
     const QFileInfo executable(staging.filePath(QStringLiteral("Hanvi/") + portable_executable()));
-    if (!executable.isExecutable() || executable.isSymLink() || executable.dir().canonicalPath() != staging.filePath("Hanvi")) {
+    if (!executable.isExecutable() || executable.isSymLink() || executable.dir().canonicalPath() != staging.
+        filePath("Hanvi")) {
         ui_->status->setText(tr("The update package has no Hanvi executable."));
         set_busy(false);
         return;
@@ -314,7 +327,8 @@ void UpdateDialog::start_installer(const std::shared_ptr<QTemporaryDir> &stage, 
     }
 
     const auto parent_pid = QString::number(QCoreApplication::applicationPid());
-    if (!QProcess::startDetached(executable.absoluteFilePath(), {"--apply-update", parent_pid, QDir::currentPath()}, stage->path())) {
+    if (!QProcess::startDetached(executable.absoluteFilePath(), {"--apply-update", parent_pid, QDir::currentPath()},
+                                 stage->path())) {
         ui_->status->setText(tr("Could not start the Hanvi installer."));
         set_busy(false);
         window->show();
@@ -341,7 +355,8 @@ void UpdateDialog::save_archive(const Asset &asset, qint64 build, const QString 
     const auto receive = [this, reply, archive, size = asset.size] {
         const auto bytes = reply->readAll();
         if (bytes.isEmpty() || !archive->error.isEmpty() ||
-            reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200) return;
+            reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200)
+            return;
         if (bytes.size() > size - archive->received) {
             archive->error = tr("The update download did not match its published size. Check again.");
         } else if (archive->file.write(bytes) != bytes.size()) {
@@ -354,26 +369,27 @@ void UpdateDialog::save_archive(const Asset &asset, qint64 build, const QString 
         if (!archive->error.isEmpty() && !reply->isFinished()) reply->abort();
     };
     connect(reply, &QIODevice::readyRead, this, receive);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, receive, archive, asset, path, verified = std::move(verified)] {
-        receive();
-        reply->deleteLater();
-        QString message;
-        if (!archive->error.isEmpty()) {
-            message = archive->error;
-        } else if (reply->error() != QNetworkReply::NoError ||
-                   reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200) {
-            message = tr("Could not download the update. Check again and retry.");
-        } else if (archive->received != asset.size || archive->hash.result().toHex() != asset.sha256) {
-            message = tr("The update download did not match its published checksum. Check again.");
-        } else if (!archive->file.commit()) {
-            message = tr("Could not save the verified update archive.");
-        } else if (verified) {
-            verified();
-            return;
-        } else {
-            message = tr("Verified update archive saved to %1.").arg(QDir::toNativeSeparators(path));
-        }
-        ui_->status->setText(message);
-        set_busy(false);
-    });
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply, receive, archive, asset, path, verified = std::move(verified)] {
+                receive();
+                reply->deleteLater();
+                QString message;
+                if (!archive->error.isEmpty()) {
+                    message = archive->error;
+                } else if (reply->error() != QNetworkReply::NoError ||
+                           reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200) {
+                    message = tr("Could not download the update. Check again and retry.");
+                } else if (archive->received != asset.size || archive->hash.result().toHex() != asset.sha256) {
+                    message = tr("The update download did not match its published checksum. Check again.");
+                } else if (!archive->file.commit()) {
+                    message = tr("Could not save the verified update archive.");
+                } else if (verified) {
+                    verified();
+                    return;
+                } else {
+                    message = tr("Verified update archive saved to %1.").arg(QDir::toNativeSeparators(path));
+                }
+                ui_->status->setText(message);
+                set_busy(false);
+            });
 }

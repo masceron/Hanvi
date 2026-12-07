@@ -25,7 +25,7 @@ namespace hanvi {
     enum class UndoState {
         Undoable,
         Undone,
-        ChangedLater,   // a later action changed the key again: undo it first
+        ChangedLater, // a later action changed the key again: undo it first
         ChangedOutside, // the key no longer holds that value, and no action here explains it
         NameSetDeleted,
         WriteFailed,
@@ -76,8 +76,11 @@ namespace hanvi {
         HistoryRecord(HistoryKind kind, int set_id, std::u16string_view original);
 
         ~HistoryRecord();
+
         [[nodiscard]] bool active() const { return db_ != nullptr; }
+
         bool commit();
+
         [[nodiscard]] const std::optional<std::u16string> &committed_value() const { return after_; }
 
         HistoryRecord(const HistoryRecord &) = delete;

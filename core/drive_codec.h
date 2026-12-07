@@ -8,6 +8,7 @@ namespace hanvi {
 
     // Returns an empty string if the snapshot cannot be compressed.
     std::string compress_drive_snapshot(std::string_view sqlite);
+
     // Accepts one zstd frame with a known content size. Empty means an invalid snapshot.
     std::string decompress_drive_snapshot(std::string_view compressed);
 }

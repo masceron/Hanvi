@@ -52,7 +52,7 @@ namespace {
             if (page_font.pointSizeF() > 2) page_font.setPointSizeF(page_font.pointSizeF() - 1);
             painter->setFont(page_font);
             auto muted = text_color;
-            muted.setAlphaF(0.68);
+            muted.setAlphaF(0.68f);
             painter->setPen(muted);
             painter->drawText(text.left(), baseline + 4 + QFontMetrics(page_font).height(),
                               index.data(Qt::AccessibleDescriptionRole).toString());
@@ -175,7 +175,8 @@ void MainWindow::edit_chapter_title(const size_t offset, const QString &suggesti
     const bool exists = it != tab->chapters.end() && it->offset == offset;
     bool accepted = false;
     const auto title = QInputDialog::getText(this, exists ? tr("Rename chapter") : tr("Mark chapter"),
-        tr("Chapter title"), QLineEdit::Normal, exists ? it->title : suggestion, &accepted).trimmed();
+                                             tr("Chapter title"), QLineEdit::Normal, exists ? it->title : suggestion,
+                                             &accepted).trimmed();
     if (accepted && !title.isEmpty()) apply_chapter_edit(offset, title);
 }
 

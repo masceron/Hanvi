@@ -50,7 +50,8 @@ namespace {
             const auto vn = fix.value("vn");
             if (offset >= 0 && !cn.isEmpty() && vn.isString()) {
                 overrides.push_back({
-                    .offset = static_cast<size_t>(offset), .cn = cn.toStdU16String(), .vn = vn.toString().toStdU16String()
+                    .offset = static_cast<size_t>(offset), .cn = cn.toStdU16String(),
+                    .vn = vn.toString().toStdU16String()
                 });
             }
         }
@@ -73,7 +74,9 @@ namespace {
         for (const auto &entry: settings.value("recentNovels").toArray()) {
             const auto saved = entry.toObject();
             const auto path = entry.isString() ? entry.toString() : saved.value("path").toString();
-            if (path.isEmpty() || std::ranges::any_of(novels, [&](const RecentNovel &n) { return same_novel_path(n.path, path); }))
+            if (path.isEmpty() || std::ranges::any_of(novels, [&](const RecentNovel &n) {
+                return same_novel_path(n.path, path);
+            }))
                 continue;
             RecentNovel novel;
             novel.path = path;
@@ -108,7 +111,8 @@ namespace {
         QJsonArray entries;
         for (const auto &novel: novels) {
             QJsonObject saved{
-                {"path", novel.path}, {"page", novel.page}, {"pageLength", novel.page_length}, {"nameSet", novel.name_set_id},
+                {"path", novel.path}, {"page", novel.page}, {"pageLength", novel.page_length},
+                {"nameSet", novel.name_set_id},
                 {"scroll", QJsonObject{{"cn", novel.scroll.cn}, {"sv", novel.scroll.sv}, {"vn", novel.scroll.vn}}}
             };
             if (!novel.text_signature.isEmpty())
@@ -265,7 +269,9 @@ bool remember_recent_novel(const RecentNovel &novel, const QString &previous_pat
 bool update_recent_novel(const RecentNovel &novel) {
     auto settings = read_settings();
     auto novels = recent_novels_of(settings);
-    const auto found = std::ranges::find_if(novels, [&](const RecentNovel &n) { return same_novel_path(n.path, novel.path); });
+    const auto found = std::ranges::find_if(novels, [&](const RecentNovel &n) {
+        return same_novel_path(n.path, novel.path);
+    });
     // Saving progress must neither reorder history nor add back removed or evicted entries.
     if (found == novels.end()) return true;
     auto updated = novel;
@@ -285,10 +291,12 @@ void init_style(QApplication &app) {
     QApplication::setWindowIcon(QIcon(":/resources/icon.ico"));
     QApplication::setStyle(QStyleFactory::create("Fusion"));
 
-    for (const auto *font_file : {"NotoSansSC.ttf", "NotoSans-Regular.ttf", "NotoSans-Bold.ttf"}) {
-        if (const QString font_path = QCoreApplication::applicationDirPath() + "/" + font_file; QFile::exists(font_path)) {
+    for (const auto *font_file: {"NotoSansSC.ttf", "NotoSans-Regular.ttf", "NotoSans-Bold.ttf"}) {
+        if (const QString font_path = QCoreApplication::applicationDirPath() + "/" + font_file;
+            QFile::exists(font_path)) {
             QFontDatabase::addApplicationFont(font_path);
-        } else if (const QString desktop_res = QStringLiteral("desktop/resources/") + font_file; QFile::exists(desktop_res)) {
+        } else if (const QString desktop_res = QStringLiteral("desktop/resources/") + font_file;
+            QFile::exists(desktop_res)) {
             QFontDatabase::addApplicationFont(desktop_res);
         } else if (const QString res = QStringLiteral("resources/") + font_file; QFile::exists(res)) {
             QFontDatabase::addApplicationFont(res);

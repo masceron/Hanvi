@@ -166,7 +166,7 @@ namespace hanvi {
         q.bind_int(1, limit);
         while (q.step()) actions.push_back(read_action(q));
 
-        std::map<std::tuple<HistoryKind, int, std::u16string>, std::vector<const HistoryAction *>> edits_by_key;
+        std::map<std::tuple<HistoryKind, int, std::u16string>, std::vector<const HistoryAction *> > edits_by_key;
         for (auto &action: actions) {
             auto &later = edits_by_key[{action.kind, action.set_id, action.original}];
             set_undo_state(db, action, later);
@@ -186,7 +186,8 @@ namespace hanvi {
         auto &action = undo.action;
 
         const SqliteStmt later(db, (std::string(SELECT_ACTIONS) +
-            "WHERE id > ? AND kind = ? AND set_id = ? AND original = ? AND NOT undone ORDER BY id DESC").c_str());
+                                    "WHERE id > ? AND kind = ? AND set_id = ? AND original = ? AND NOT undone ORDER BY id DESC")
+                               .c_str());
         later.bind_int(1, id);
         later.bind_int(2, static_cast<int>(action.kind));
         later.bind_int(3, action.set_id);
@@ -198,8 +199,6 @@ namespace hanvi {
         set_undo_state(db, action, related);
         if (action.state != UndoState::Undoable || !meaning_edit(action) || newer.empty()) return undo;
 
-        // Replay later independent edits on the value before this action. This preserves the
-        // meaning order and gives subsequent undos snapshots that include the restored value.
         auto list = meanings(*action.before);
         std::ranges::reverse(newer);
         for (auto &edit: newer) {
@@ -229,7 +228,8 @@ namespace hanvi {
         for (const auto &edit: rebased) {
             if ((edit.before && !write.bind_text16(1, *edit.before)) ||
                 (edit.after && !write.bind_text16(2, *edit.after)) ||
-                !write.bind_int(3, edit.id) || write.exec() != SQLITE_DONE) return false;
+                !write.bind_int(3, edit.id) || write.exec() != SQLITE_DONE)
+                return false;
             write.reset();
         }
         const SqliteStmt mark(db, "UPDATE history SET undone = 1 WHERE id = ?");
@@ -288,7 +288,7 @@ namespace hanvi {
         bool recorded = true;
         if (after != before_) {
             const SqliteStmt insert(db, "INSERT INTO history (time, kind, set_id, original, before, after) "
-                              "VALUES (unixepoch(), ?, ?, ?, ?, ?)");
+                                    "VALUES (unixepoch(), ?, ?, ?, ?, ?)");
             recorded = insert.bind_int(1, static_cast<int>(kind_)) && insert.bind_int(2, set_id_) &&
                        insert.bind_text16(3, original_) && (!before_ || insert.bind_text16(4, *before_)) &&
                        (!after || insert.bind_text16(5, *after)) && insert.exec() == SQLITE_DONE;

@@ -82,8 +82,6 @@ namespace hanvi {
         sqlite3 *db = get_db_handle();
         if (!db) return false;
 
-        // VACUUM INTO writes a compact copy, without the free pages that may still hold old rows;
-        // secure_delete then zeroes the history's pages rather than just freeing them.
         std::error_code error;
         std::filesystem::remove(path, error);
         const SqliteStmt vacuum(db, "VACUUM INTO ?");
@@ -92,15 +90,13 @@ namespace hanvi {
 
         sqlite3 *copy = nullptr;
         const bool ok = sqlite3_open_v2(path.c_str(), &copy, SQLITE_OPEN_READWRITE, nullptr) == SQLITE_OK &&
-                  sqlite3_exec(copy, "PRAGMA secure_delete = ON; DELETE FROM history;", nullptr, nullptr,
-                               nullptr) == SQLITE_OK;
+                        sqlite3_exec(copy, "PRAGMA secure_delete = ON; DELETE FROM history;", nullptr, nullptr,
+                                     nullptr) == SQLITE_OK;
         sqlite3_close(copy);
         return ok;
     }
 
     bool is_dictionary_db(const std::string &path) {
-        // Opening succeeds for any file; preparing a statement is what reads the schema. Every
-        // table loading reads must exist with its columns (variants is created on open if missing).
         constexpr std::array queries = {
             "SELECT original, translated FROM sv_readings",
             "SELECT original, normalized FROM punctuations",
@@ -191,7 +187,8 @@ namespace hanvi {
             if (idx == text.size()) break;
             const char32_t next_cp = utf16_code_point_at(text, idx);
             // Keep runs of unknown supplementary characters (such as emoji) together.
-            if (length == 2 && sv.empty() && next_cp > 0xFFFF && detail::find_sv_reading(next_cp).text.empty()) continue;
+            if (length == 2 && sv.empty() && next_cp > 0xFFFF && detail::find_sv_reading(next_cp).text.empty()) continue
+                    ;
             reading += u' ';
         }
         return reading;
@@ -212,8 +209,6 @@ namespace hanvi {
 
     static void load_trie(sqlite3 *db) {
         {
-            // Both tables are keyed by original, so they come sorted without a sort. Merged by their
-            // UTF-8 bytes, which is how SQLite orders them, the dictionary gets every key in order.
             SqliteStmt names(db, "SELECT original, translated FROM names ORDER BY original");
             SqliteStmt phrases(db, "SELECT original, translated FROM phrases ORDER BY original");
             DictionaryLoader loader(dictionary);
@@ -227,14 +222,11 @@ namespace hanvi {
             }
         }
         {
-            // Optional: a dictionary from before segment_weights converts with greedy segmentation.
-            // segment_settings says what the weights were computed with; without it, jieba's.
             if (const SqliteStmt setting(db, "SELECT value FROM segment_settings WHERE name = 'unseen_weight'");
                 setting.is_valid() && setting.step()) {
                 dictionary.set_unseen_weight(static_cast<int16_t>(setting.column_int(0)));
             }
-            const SqliteStmt stmt(db, "SELECT original, weight FROM segment_weights");
-            if (stmt.is_valid()) {
+            if (const SqliteStmt stmt(db, "SELECT original, weight FROM segment_weights"); stmt.is_valid()) {
                 while (stmt.step()) {
                     dictionary.set_weight(stmt.column_text16(0), static_cast<int16_t>(stmt.column_int(1)));
                 }
@@ -273,8 +265,6 @@ namespace hanvi {
 
     static void load_global_data(const std::function<void()> &on_finished) {
         auto do_load = [path = g_db_path, on_finished]() {
-            // Each part loads through its own connection; in parallel where threads are
-            // available, otherwise deferred to get() and run one after another.
             constexpr std::array loaders = {load_sv_readings, load_punctuations, load_trie, load_variants};
             std::vector<std::future<void> > loading;
             loading.reserve(loaders.size());
@@ -304,7 +294,7 @@ namespace hanvi {
         try {
             std::thread(do_load).detach();
         } catch (const std::system_error &) {
-            do_load(); // no threads on this target
+            do_load();
         }
     }
 

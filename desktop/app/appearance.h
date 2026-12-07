@@ -6,7 +6,9 @@
 #include <QString>
 
 enum class ThemeId { Dark, Sepia, Light };
+
 enum class FontChoice { Default, Sans, Serif };
+
 enum class InterfaceLanguage { English, Vietnamese };
 
 struct AppearanceSettings {
@@ -39,15 +41,19 @@ struct ThemeColors {
 };
 
 [[nodiscard]] AppearanceSettings load_appearance();
+
 bool save_appearance(const AppearanceSettings &settings);
 
 [[nodiscard]] ThemeColors theme_colors_for(ThemeId theme);
+
 [[nodiscard]] QString build_stylesheet(ThemeId theme);
 
 [[nodiscard]] QFont reader_font_cn(const AppearanceSettings &settings);
+
 [[nodiscard]] QFont reader_font_sv(const AppearanceSettings &settings);
+
 [[nodiscard]] QFont reader_font_vn(const AppearanceSettings &settings);
 
 [[nodiscard]] QIcon themed_svg_icon(const QString &resource_path, const QString &color,
-                                      const QString &hover_resource_path = {},
-                                      const QString &hover_color = {});
+                                    const QString &hover_resource_path = {},
+                                    const QString &hover_color = {});

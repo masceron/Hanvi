@@ -149,8 +149,8 @@ void MainWindow::update_chrome_icons() const {
     update_max_restore_button();
     if (ui->window_close_btn) {
         ui->window_close_btn->setIcon(themed_svg_icon(QStringLiteral(":/resources/window_close.svg"), color,
-                                               QStringLiteral(":/resources/window_close_hover.svg"),
-                                               QStringLiteral("#ffffff")));
+                                                      QStringLiteral(":/resources/window_close_hover.svg"),
+                                                      QStringLiteral("#ffffff")));
     }
 
     if (ui->tab_bar) {

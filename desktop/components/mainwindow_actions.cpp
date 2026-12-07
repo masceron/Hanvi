@@ -36,7 +36,7 @@ namespace {
         QString cleaned;
         cleaned.reserve(name.size());
         static constexpr QStringView invalid_chars = uR"(<>:"/\|?*)";
-        for (const QChar ch : name) {
+        for (const QChar ch: name) {
             if (ch.unicode() < 0x20 || ch.unicode() == 0x7F || invalid_chars.contains(ch)) {
                 cleaned.append(u' ');
             } else {
@@ -129,7 +129,8 @@ void MainWindow::setup_file_actions() {
         const QString save_path = std::exchange(export_path, {});
         const auto [append, saved] = plain_watcher.result();
         if (saved) {
-            ui->statusbar->showMessage((append ? tr("Translation appended to %1") : tr("File saved to %1")).arg(save_path));
+            ui->statusbar->showMessage(
+                (append ? tr("Translation appended to %1") : tr("File saved to %1")).arg(save_path));
             ui->progress_bar->setValue(100);
             if (!append) QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(save_path).absolutePath()));
         } else if (append) {
@@ -143,9 +144,10 @@ void MainWindow::setup_file_actions() {
 
         const bool repeat_export = cur->is_saved_file && !same_novel_path(cur->file_name, cur->source_path);
         const QString initial_path = cur->file_name.isEmpty()
-            ? QStringLiteral("/")
-            : (repeat_export ? cur->file_name : suggested_save_path(cur->file_name));
-        const QString name = QFileDialog::getSaveFileName(this, tr("Save to..."), initial_path, tr("Text files (*.txt)"));
+                                         ? QStringLiteral("/")
+                                         : (repeat_export ? cur->file_name : suggested_save_path(cur->file_name));
+        const QString name = QFileDialog::getSaveFileName(this, tr("Save to..."), initial_path,
+                                                          tr("Text files (*.txt)"));
         if (name.isEmpty()) return;
         cur->file_name = name;
         cur->is_saved_file = true;
@@ -155,7 +157,9 @@ void MainWindow::setup_file_actions() {
     connect(ui->append_to_file, &QAction::triggered, this, [this] {
         const auto *cur = current_tab();
         if (!cur || cur->input_text.isEmpty() || !export_path.isEmpty()) return;
-        const auto initial_path = cur->file_name.isEmpty() ? load_novel_open_directory() : QFileInfo(cur->file_name).absolutePath();
+        const auto initial_path = cur->file_name.isEmpty()
+                                      ? load_novel_open_directory()
+                                      : QFileInfo(cur->file_name).absolutePath();
         const auto name = QFileDialog::getOpenFileName(this, tr("Append to File..."), initial_path,
                                                        tr("Text files (*.txt)"));
         if (!name.isEmpty()) convert_to_file(name, true);
@@ -253,7 +257,8 @@ void MainWindow::setup_hamburger_menu(const QString &dictionary_path, Dictionary
         auto *cur = current_tab();
         const int set_id = cur ? cur->name_set_id : current_name_set_id;
         if (set_id == -1) {
-            QMessageBox::information(this, tr("Active Nameset"), tr("No nameset is currently active. Select a nameset first."));
+            QMessageBox::information(this, tr("Active Nameset"),
+                                     tr("No nameset is currently active. Select a nameset first."));
             return;
         }
         QString title;
@@ -338,7 +343,7 @@ void MainWindow::setup_hamburger_menu(const QString &dictionary_path, Dictionary
     auto *vietnamese = language_menu->addAction(QStringLiteral("Tiếng Việt"));
     vietnamese->setObjectName(QStringLiteral("language_vietnamese"));
     auto *languages = new QActionGroup(language_menu);
-    for (auto *choice : {english, vietnamese}) {
+    for (auto *choice: {english, vietnamese}) {
         choice->setCheckable(true);
         languages->addAction(choice);
     }
@@ -346,48 +351,50 @@ void MainWindow::setup_hamburger_menu(const QString &dictionary_path, Dictionary
         (appearance_.language == InterfaceLanguage::English ? english : vietnamese)->setChecked(true);
     };
     check_saved_language();
-    connect(languages, &QActionGroup::triggered, this, [this, english, running_language, check_saved_language](QAction *action) {
-        const auto language = action == english ? InterfaceLanguage::English : InterfaceLanguage::Vietnamese;
-        if (language == appearance_.language && language == running_language) return;
+    connect(languages, &QActionGroup::triggered, this,
+            [this, english, running_language, check_saved_language](QAction *action) {
+                const auto language = action == english ? InterfaceLanguage::English : InterfaceLanguage::Vietnamese;
+                if (language == appearance_.language && language == running_language) return;
 
-        if (language != appearance_.language) {
-            auto settings = appearance_;
-            settings.language = language;
-            if (!save_appearance(settings)) {
-                check_saved_language();
-                QMessageBox::warning(this, tr("Language"), tr("Could not save the language preference."));
-                return;
-            }
-            appearance_.language = language;
-        }
-        if (language == running_language) {
-            ui->statusbar->showMessage(tr("The current language will be kept."), 10'000);
-            return;
-        }
+                if (language != appearance_.language) {
+                    auto settings = appearance_;
+                    settings.language = language;
+                    if (!save_appearance(settings)) {
+                        check_saved_language();
+                        QMessageBox::warning(this, tr("Language"), tr("Could not save the language preference."));
+                        return;
+                    }
+                    appearance_.language = language;
+                }
+                if (language == running_language) {
+                    ui->statusbar->showMessage(tr("The current language will be kept."), 10'000);
+                    return;
+                }
 
-        QMessageBox prompt(QMessageBox::Question, tr("Restart Hanvi"),
-                           tr("Restart Hanvi now to apply the language change?"),
-                           QMessageBox::NoButton, this);
-        prompt.setInformativeText(tr("Restarting closes all open tabs. Save any unsaved text first."));
-        auto *restart = prompt.addButton(tr("Restart now"), QMessageBox::AcceptRole);
-        auto *later = prompt.addButton(tr("Later"), QMessageBox::RejectRole);
-        prompt.setDefaultButton(later);
-        prompt.setEscapeButton(later);
-        prompt.exec();
-        if (prompt.clickedButton() != restart) {
-            ui->statusbar->showMessage(tr("Restart Hanvi to apply the language change."), 10'000);
-            return;
-        }
+                QMessageBox prompt(QMessageBox::Question, tr("Restart Hanvi"),
+                                   tr("Restart Hanvi now to apply the language change?"),
+                                   QMessageBox::NoButton, this);
+                prompt.setInformativeText(tr("Restarting closes all open tabs. Save any unsaved text first."));
+                auto *restart = prompt.addButton(tr("Restart now"), QMessageBox::AcceptRole);
+                auto *later = prompt.addButton(tr("Later"), QMessageBox::RejectRole);
+                prompt.setDefaultButton(later);
+                prompt.setEscapeButton(later);
+                prompt.exec();
+                if (prompt.clickedButton() != restart) {
+                    ui->statusbar->showMessage(tr("Restart Hanvi to apply the language change."), 10'000);
+                    return;
+                }
 
-        const QEventLoopLocker keep_running;
-        if (!close()) return;
-        if (!QProcess::startDetached(QCoreApplication::applicationFilePath(), {}, QDir::currentPath())) {
-            show();
-            QMessageBox::warning(this, tr("Restart Hanvi"), tr("Could not restart Hanvi. You can close and reopen it manually."));
-            return;
-        }
-        QCoreApplication::quit();
-    });
+                const QEventLoopLocker keep_running;
+                if (!close()) return;
+                if (!QProcess::startDetached(QCoreApplication::applicationFilePath(), {}, QDir::currentPath())) {
+                    show();
+                    QMessageBox::warning(this, tr("Restart Hanvi"),
+                                         tr("Could not restart Hanvi. You can close and reopen it manually."));
+                    return;
+                }
+                QCoreApplication::quit();
+            });
 
     connect(ui->reconvert, &QAction::triggered, this, [this] {
         if (auto *cur = current_tab(); cur && !cur->input_text.isEmpty()) {
@@ -468,11 +475,13 @@ void MainWindow::convert_to_file(const QString &path, bool append) {
         const auto is_source = [&](const auto &tab) {
             const auto &source = tab->source_path.isEmpty() ? tab->detached_source_path : tab->source_path;
             return !source.isEmpty() && (same_novel_path(absolute, source) ||
-                (!canonical.isEmpty() && same_novel_path(canonical, QFileInfo(source).canonicalFilePath())));
+                                         (!canonical.isEmpty() && same_novel_path(
+                                              canonical, QFileInfo(source).canonicalFilePath())));
         };
         if (std::ranges::any_of(tabs, is_source)) {
             QMessageBox::warning(this, tr("Append to File..."),
-                tr("This file is open as a source novel. Choose a different file to append the translation."));
+                                 tr(
+                                     "This file is open as a source novel. Choose a different file to append the translation."));
             return;
         }
     }

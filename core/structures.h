@@ -297,7 +297,7 @@ namespace hanvi {
         // The root's children by char, for dictionaries big enough that every lookup would otherwise
         // start with a binary search over thousands of them; null for small ones.
         std::unique_ptr<TrieNode *[]> root_index;
-        std::unique_ptr<std::bitset<0x10000>> rule_initials;
+        std::unique_ptr<std::bitset<0x10000> > rule_initials;
         NodePool pool;
         TextArena text_arena;
         bool weighted = false;
@@ -342,6 +342,7 @@ namespace hanvi {
         friend class Dictionary;
 
         [[nodiscard]] TrieNode *add_key(std::u16string_view key);
+
         [[nodiscard]] TrieNode *add_out_of_order(std::u16string_view key, size_t common);
 
         // Gives the nodes deeper than depth on the previous key's path their children.

@@ -34,6 +34,7 @@ namespace hanvi {
 
     // For display in the dictionary popup. Unknown characters keep their source text.
     std::u16string sv_reading_text(std::u16string_view text);
+
     std::u16string sv_character_reading(char32_t cp);
 
     // Whether the file is an intact SQLite database with the tables a dictionary needs.

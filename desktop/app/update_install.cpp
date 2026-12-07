@@ -92,16 +92,16 @@ namespace {
     bool safe_relative(const QString &path) {
         const auto first = path.section('/', 0, 0).toLower();
         return !path.isEmpty() && !QDir::isAbsolutePath(path) && !path.contains(u'\\') &&
-            !path.contains(u':') && !path.contains(QChar::Null) && path == QDir::cleanPath(path) &&
-            !first.startsWith(".hanvi-update") && !protected_database(path) &&
-            std::ranges::none_of(path.split(u'/'), [](const auto &part) {
-                return part.isEmpty() || part.endsWith(u'.') || part.endsWith(u' ');
-            });
+               !path.contains(u':') && !path.contains(QChar::Null) && path == QDir::cleanPath(path) &&
+               !first.startsWith(".hanvi-update") && !protected_database(path) &&
+               std::ranges::none_of(path.split(u'/'), [](const auto &part) {
+                   return part.isEmpty() || part.endsWith(u'.') || part.endsWith(u' ');
+               });
     }
 
     bool regular_parent(const QDir &root, const QString &relative) {
         auto parent = root;
-        for (const auto &part : relative.split(u'/').sliced(0, relative.count(u'/'))) {
+        for (const auto &part: relative.split(u'/').sliced(0, relative.count(u'/'))) {
             const QFileInfo next(parent.filePath(part));
             if (!regular_directory(next) || !parent.cd(part)) return false;
         }
@@ -112,7 +112,8 @@ namespace {
     public:
         Installation(QDir payload, QDir destination, QDir staging)
             : payload_(std::move(payload)), destination_(std::move(destination)),
-              staging_(std::move(staging)), backup_(staging_.filePath("backup")) {}
+              staging_(std::move(staging)), backup_(staging_.filePath("backup")) {
+        }
 
         bool prepare() {
             if (!staging_.mkdir("backup") || !plan_files()) return false;
@@ -124,15 +125,18 @@ namespace {
             };
             std::ranges::stable_sort(changes_, {}, order);
             QJsonArray files;
-            for (const auto &change : changes_) {
+            for (const auto &change: changes_) {
                 files.append(QJsonObject{{"path", change.relative}, {"existed", change.existed}});
                 if (change.existed) {
                     const auto previous = backup_.filePath(change.relative);
                     if (!QDir().mkpath(QFileInfo(previous).absolutePath()) ||
-                        !copy_entry(destination_.filePath(change.relative), previous)) return false;
+                        !copy_entry(destination_.filePath(change.relative), previous))
+                        return false;
                 }
             }
-            const QJsonObject journal{{"files", files}, {"directories", QJsonArray::fromStringList(created_directories_)}};
+            const QJsonObject journal{
+                {"files", files}, {"directories", QJsonArray::fromStringList(created_directories_)}
+            };
             const auto record = QJsonDocument(journal).toJson(QJsonDocument::Compact);
             return record.size() <= 1024 * 1024 && write_record(staging_.filePath(journal_name), record);
         }
@@ -140,16 +144,17 @@ namespace {
         bool read_journal() {
             QFile journal(staging_.filePath(journal_name));
             if (QFileInfo(journal).isSymLink() || !regular_directory(QFileInfo(backup_.absolutePath())) ||
-                !journal.open(QIODevice::ReadOnly) || journal.size() > 1024 * 1024) return false;
+                !journal.open(QIODevice::ReadOnly) || journal.size() > 1024 * 1024)
+                return false;
             const auto record = QJsonDocument::fromJson(journal.readAll()).object();
             if (!record.value("files").isArray() || !record.value("directories").isArray()) return false;
-            for (const auto &value : record.value("files").toArray()) {
+            for (const auto &value: record.value("files").toArray()) {
                 const auto entry = value.toObject();
                 const auto relative = entry.value("path").toString();
                 if (!safe_relative(relative) || !entry.value("existed").isBool()) return false;
                 changes_.push_back({relative, entry.value("existed").toBool()});
             }
-            for (const auto &value : record.value("directories").toArray()) {
+            for (const auto &value: record.value("directories").toArray()) {
                 const auto relative = value.toString();
                 if (!safe_relative(relative)) return false;
                 created_directories_.append(relative);
@@ -160,12 +165,13 @@ namespace {
         bool replace_files() const {
             QTemporaryDir scratch(staging_.filePath("replace-XXXXXX"));
             if (!scratch.isValid()) return false;
-            for (const auto &relative : created_directories_) {
+            for (const auto &relative: created_directories_) {
                 if (!regular_parent(destination_, relative) || !destination_.mkdir(relative)) return false;
             }
-            for (const auto &change : changes_) {
+            for (const auto &change: changes_) {
                 if (!regular_parent(destination_, change.relative) ||
-                    !atomic_copy(payload_.filePath(change.relative), destination_.filePath(change.relative), scratch)) return false;
+                    !atomic_copy(payload_.filePath(change.relative), destination_.filePath(change.relative), scratch))
+                    return false;
             }
             return true;
         }
@@ -183,16 +189,19 @@ namespace {
                     restored = false;
                 } else if (change->existed) {
                     if (!regular_parent(backup_, change->relative) ||
-                        !atomic_copy(backup_.filePath(change->relative), target, scratch)) restored = false;
+                        !atomic_copy(backup_.filePath(change->relative), target, scratch))
+                        restored = false;
                 } else if (!QFile::remove(target)) {
                     restored = false;
                 }
             }
-            for (auto directory = created_directories_.crbegin(); directory != created_directories_.crend(); ++directory) {
+            for (auto directory = created_directories_.crbegin(); directory != created_directories_.crend(); ++
+                 directory) {
                 const QFileInfo current(destination_.filePath(*directory));
                 if (!current.exists() && !current.isSymLink()) continue;
                 if (!regular_parent(destination_, *directory) || !regular_directory(current) ||
-                    !destination_.rmdir(*directory)) restored = false;
+                    !destination_.rmdir(*directory))
+                    restored = false;
             }
             return restored;
         }
@@ -200,7 +209,8 @@ namespace {
     private:
         bool plan_files(const QString &subdirectory = {}) {
             const auto directory = QDir(payload_.filePath(subdirectory));
-            for (const auto &entry : directory.entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System)) {
+            for (const auto &entry: directory.entryInfoList(
+                     QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System)) {
                 const auto relative = subdirectory.isEmpty() ? entry.fileName() : subdirectory + '/' + entry.fileName();
                 if (protected_database(relative)) continue;
                 if (!safe_relative(relative)) return false;
@@ -219,7 +229,8 @@ namespace {
                 if (entry.isSymLink()) {
                     std::error_code error;
                     const auto link = fs::read_symlink(native_path(entry.absoluteFilePath()), error);
-                    if (error || link.is_absolute() || !entry.canonicalFilePath().startsWith(payload_.absolutePath() + '/')) {
+                    if (error || link.is_absolute() || !entry.canonicalFilePath().startsWith(
+                            payload_.absolutePath() + '/')) {
                         return false;
                     }
                 }
@@ -240,7 +251,11 @@ namespace {
             return copy_entry(source, temporary) && relocate(temporary, target);
         }
 
-        struct Change { QString relative; bool existed; };
+        struct Change {
+            QString relative;
+            bool existed;
+        };
+
         QDir payload_;
         QDir destination_;
         QDir staging_;
@@ -254,18 +269,20 @@ namespace {
         timer->setInterval(300);
         QObject::connect(timer, &QTimer::timeout, context, [timer, path, install_dir, pid, remaining = 50]() mutable {
             if (--remaining == 0 || !is_staging_directory(path, install_dir) ||
-                (exited(pid) && QDir(path).removeRecursively())) timer->deleteLater();
+                (exited(pid) && QDir(path).removeRecursively()))
+                timer->deleteLater();
         });
         timer->start();
     }
 
     QStringList pending_updates(const QDir &installation) {
         QStringList stages;
-        for (const auto &entry : installation.entryInfoList({".hanvi-update-*"}, QDir::Dirs | QDir::Hidden)) {
+        for (const auto &entry: installation.entryInfoList({".hanvi-update-*"}, QDir::Dirs | QDir::Hidden)) {
             const auto path = entry.absoluteFilePath();
             const QDir stage(path);
             if (is_staging_directory(path, installation.absolutePath()) && stage.exists("install-approved") &&
-                stage.exists(journal_name) && !stage.exists(complete_name)) stages.append(path);
+                stage.exists(journal_name) && !stage.exists(complete_name))
+                stages.append(path);
         }
         return stages;
     }
@@ -330,8 +347,10 @@ int apply_staged_update() {
     if (!lock.tryLock(30'000)) return 1;
     const auto restart = [&](const QString &status, bool clean_up) {
         return QProcess::startDetached(executable,
-                {"--update-result", clean_up ? staging.absolutePath() : QString(),
-                 QString::number(QCoreApplication::applicationPid()), status}, args.value(3, install_dir));
+                                       {
+                                           "--update-result", clean_up ? staging.absolutePath() : QString(),
+                                           QString::number(QCoreApplication::applicationPid()), status
+                                       }, args.value(3, install_dir));
     };
 
     Installation installation(payload, destination, staging);
@@ -340,8 +359,9 @@ int apply_staged_update() {
         write_record(staging.filePath(error_name), message.toUtf8());
     };
     const auto fail = [&](bool restored) {
-        const auto message = restored ? QObject::tr("Hanvi could not install the update. The previous files were restored.")
-            : restore_failure_message(QDir::toNativeSeparators(staging.filePath("backup")));
+        const auto message = restored
+                                 ? QObject::tr("Hanvi could not install the update. The previous files were restored.")
+                                 : restore_failure_message(QDir::toNativeSeparators(staging.filePath("backup")));
         if (!restored || !restart(message, true)) write_error(message);
         return restored;
     };
@@ -349,7 +369,8 @@ int apply_staged_update() {
     if (recovery || pending.contains(staging.absolutePath())) {
         if (!pending.contains(staging.absolutePath()) || pending.size() != 1) return 1;
         return fail(installation.read_journal() && installation.restore_files() && write_record(complete, "restored"))
-            ? 0 : 1;
+                   ? 0
+                   : 1;
     }
     if (!pending.isEmpty() || !QFileInfo(executable).isFile()) return 1;
     const auto incoming = portable_build_number(payload);
@@ -400,14 +421,17 @@ QString recover_update_startup(bool &restarting) {
         const QFileInfo helper(stage.filePath("Hanvi/" + name));
         if (helper.isExecutable() && !helper.isSymLink() && regular_directory(QFileInfo(helper.dir().absolutePath())) &&
             QProcess::startDetached(helper.absoluteFilePath(),
-                {"--recover-update", QString::number(QCoreApplication::applicationPid()), QDir::currentPath()},
-                stage.absolutePath())) {
+                                    {
+                                        "--recover-update", QString::number(QCoreApplication::applicationPid()),
+                                        QDir::currentPath()
+                                    },
+                                    stage.absolutePath())) {
             restarting = true;
             return {};
         }
     }
     return QObject::tr("Could not start recovery for the interrupted update. Previous files are in %1.")
-        .arg(QDir::toNativeSeparators(pending.front()));
+            .arg(QDir::toNativeSeparators(pending.front()));
 }
 
 QString finish_update_startup(QObject *context) {

@@ -488,12 +488,12 @@ void MainWindow::convert_and_display(const bool scroll_back, const SavedScroll i
 void MainWindow::invalidate_aligned_documents() {
     save_current_tab_state();
     converting_tab_index = -1;
-    for (auto &tab : tabs) tab->current_doc.reset();
+    for (auto &tab: tabs) tab->current_doc.reset();
     session->set_document(nullptr);
 }
 
 void MainWindow::refresh_after_dictionary_reload() {
-    for (auto &tab : tabs) {
+    for (auto &tab: tabs) {
         if (std::ranges::none_of(name_sets, [&](const auto &set) { return set.index == tab->name_set_id; })) {
             tab->name_set_id = -1;
         }
@@ -533,8 +533,8 @@ void MainWindow::update_display() {
             }
             if (newly_stale > 0) {
                 message += newly_stale == 1
-                    ? tr(" One saved occurrence fix did not match this page.")
-                    : tr(" %1 saved occurrence fixes did not match this page.").arg(newly_stale);
+                               ? tr(" One saved occurrence fix did not match this page.")
+                               : tr(" %1 saved occurrence fixes did not match this page.").arg(newly_stale);
             }
             if (std::exchange(cur->skipped_saved_fixes, false))
                 message += tr(" The source text changed. Saved occurrence fixes were kept for the matching version.");

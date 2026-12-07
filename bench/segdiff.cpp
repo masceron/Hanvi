@@ -45,9 +45,9 @@ namespace {
     };
 
     constexpr auto usage =
-        "Usage: HanviSegDiff [--dict dict.db] [--opencc t2s.json] [--out dir]\n"
-        "       [--dump | --trace-line <line-number>] <file.txt>\n"
-        "       --check <corpus.tsv>";
+            "Usage: HanviSegDiff [--dict dict.db] [--opencc t2s.json] [--out dir]\n"
+            "       [--dump | --trace-line <line-number>] <file.txt>\n"
+            "       --check <corpus.tsv>";
 
     struct Word {
         size_t offset;
@@ -190,8 +190,10 @@ namespace {
                     std::println(stderr, "{} ({}): invalid aligned source spans", fields[0], name);
                     passed = false;
                 }
-                for (const auto &[format, output]: {std::pair{"aligned", aligned_text(*doc)},
-                                                   std::pair{"plain", hanvi::convert_plain(text)}}) {
+                for (const auto &[format, output]: {
+                         std::pair{"aligned", aligned_text(*doc)},
+                         std::pair{"plain", hanvi::convert_plain(text)}
+                     }) {
                     const auto actual = hanvi::to_utf8(output);
                     if (const auto want = fields[expected++]; actual != want) {
                         std::println(stderr, "{} ({} {}): expected {:?}, got {:?}",
@@ -352,7 +354,7 @@ int main(int argc, char *argv[]) {
             std::ofstream out(out_dir / std::format("{}_words.tsv", name), std::ios::binary);
             for (const Word &w: *words) {
                 out << w.offset << '\t' << hanvi::to_utf8(w.token->cn) << '\t'
-                    << tsv_field(hanvi::to_utf8(w.token->vn)) << '\n';
+                        << tsv_field(hanvi::to_utf8(w.token->vn)) << '\n';
             }
         }
     }
@@ -364,7 +366,7 @@ int main(int argc, char *argv[]) {
     pattern_file << "count\tgreedy\tfrequency\texample\n";
     for (const auto *entry: sorted) {
         pattern_file << entry->second.count << '\t' << tsv_field(entry->second.greedy_vn) << '\t'
-                     << tsv_field(entry->second.frequency_vn) << '\t' << tsv_field(entry->second.example) << '\n';
+                << tsv_field(entry->second.frequency_vn) << '\t' << tsv_field(entry->second.example) << '\n';
     }
 
     size_t han_chars = 0;

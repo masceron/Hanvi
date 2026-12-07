@@ -55,7 +55,8 @@ int main(int argc, char *argv[]) {
     DictionaryAccess access(path);
     if (!access.open()) {
         QMessageBox::warning(nullptr, QObject::tr("Hanvi"),
-            QObject::tr("Could not lock the dictionary. Check its folder or wait for the other Hanvi instance to finish syncing."));
+                             QObject::tr(
+                                 "Could not lock the dictionary. Check its folder or wait for the other Hanvi instance to finish syncing."));
         return 1;
     }
 

@@ -9,7 +9,8 @@
 // Keep the lock on a separate inode because Drive replaces the database by rename.
 class DictionaryAccess {
 public:
-    explicit DictionaryAccess(const QString &path) : lock_file_(path + ".access.lock") {}
+    explicit DictionaryAccess(const QString &path) : lock_file_(path + ".access.lock") {
+    }
 
     bool open() {
 #ifdef Q_OS_UNIX
