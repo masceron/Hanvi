@@ -24,7 +24,12 @@
 namespace {
     constexpr qint64 installed_build = HANVI_BUILD_NUMBER;
     constexpr qsizetype manifest_limit = 16 * 1024;
-    const QString release_url = QStringLiteral("https://github.com/masceron/Hanvi/releases/download/nightly/");
+    const QUrl manifest_url{QStringLiteral("https://github.com/masceron/Hanvi/releases/download/nightly/update.json")};
+
+    bool is_https_download_url(const QUrl &url) {
+        return url.isValid() && url.scheme() == "https" && !url.host().isEmpty() &&
+               !url.authority(QUrl::FullyEncoded).contains(u'@');
+    }
 
     QByteArray authenticated_manifest(const QByteArray &bytes) {
 #ifdef HANVI_VERIFY_UPDATES
@@ -104,11 +109,11 @@ std::optional<UpdateDialog::Update> UpdateDialog::read_manifest(const QByteArray
     const auto assets = manifest.value("assets").toObject();
     const auto asset = [&assets](const QString &filename) -> std::optional<Asset> {
         const auto data = assets.value(filename).toObject();
-        const QUrl url(data.value("url").toString());
+        const QUrl url(data.value("url").toString(), QUrl::StrictMode);
         const auto size = data.value("size").toInteger();
         const auto sha256 = data.value("sha256").toString().toLatin1();
-        if (size <= 0 || sha256.size() != 64 || QByteArray::fromHex(sha256).toHex() != sha256 ||
-            url != QUrl(release_url + filename)) return std::nullopt;
+        if (!is_https_download_url(url) || size <= 0 || sha256.size() != 64 ||
+            QByteArray::fromHex(sha256).toHex() != sha256) return std::nullopt;
         return Asset{url, sha256, size};
     };
     const auto filename = platform_archive();
@@ -126,8 +131,7 @@ QNetworkReply *UpdateDialog::get(const QUrl &url, int timeout) {
     request.setTransferTimeout(timeout);
     auto *reply = network_.get(request);
     connect(reply, &QNetworkReply::redirected, this, [reply](const QUrl &target) {
-        const auto host = target.host();
-        if (target.scheme() == "https" && (host == "github.com" || host.endsWith(".githubusercontent.com"))) {
+        if (is_https_download_url(reply->url().resolved(target))) {
             emit reply->redirectAllowed();
         } else {
             reply->abort();
@@ -163,7 +167,7 @@ void UpdateDialog::check(bool interactive) {
 
     set_busy(true);
     ui_->status->setText(tr("Checking for updates…"));
-    auto *reply = get(QUrl(release_url + "update.json"), 15'000);
+    auto *reply = get(manifest_url, 15'000);
     connect(reply, &QIODevice::readyRead, this, [reply] {
         if (reply->bytesAvailable() > manifest_limit) reply->abort();
     });
