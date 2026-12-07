@@ -25,6 +25,7 @@ using hanvi::AlignedDocument;
 using hanvi::Rule;
 using hanvi::TokenOverride;
 class DocumentSession;
+class DictionaryAccess;
 class DriveSyncDialog;
 class UpdateDialog;
 class QCloseEvent;
@@ -83,7 +84,7 @@ class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
-    explicit MainWindow(QWidget *parent = nullptr);
+    explicit MainWindow(const QString &dictionary_path, DictionaryAccess &dictionary_access, QWidget *parent = nullptr);
 
     void load_data();
     void start_background_services();
@@ -170,7 +171,7 @@ private:
     void setup_reader_shortcuts();
     void setup_file_actions();
     void setup_nameset_controls();
-    void setup_hamburger_menu();
+    void setup_hamburger_menu(const QString &dictionary_path, DictionaryAccess &dictionary_access);
 
     void setup_window_chrome();
     bool handle_window_chrome_event(QObject *object, QEvent *event);

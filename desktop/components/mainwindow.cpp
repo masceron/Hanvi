@@ -15,8 +15,8 @@
 #include <QShortcut>
 #include <algorithm>
 
-MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWindow{}),
-                                          session(new DocumentSession(this)) {
+MainWindow::MainWindow(const QString &dictionary_path, DictionaryAccess &dictionary_access, QWidget *parent)
+    : QMainWindow(parent), ui(new Ui::MainWindow{}), session(new DocumentSession(this)) {
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
     ui->setupUi(this);
 
@@ -25,7 +25,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     setup_reader_controls();
     setup_file_actions();
     setup_nameset_controls();
-    setup_hamburger_menu();
+    setup_hamburger_menu(dictionary_path, dictionary_access);
     setup_reader_shortcuts();
     create_new_tab(tr("Untitled"));
 }

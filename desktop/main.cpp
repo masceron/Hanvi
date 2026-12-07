@@ -1,5 +1,6 @@
 #include "app/app.h"
 #include "app/appearance.h"
+#include "app/dictionary_access.h"
 #include "app/update_install.h"
 #include "components/loader.h"
 #include "components/mainwindow.h"
@@ -7,6 +8,7 @@
 #include "core/dict.h"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QMessageBox>
 #include <QTranslator>
 #include <string_view>
@@ -38,6 +40,16 @@ int main(int argc, char *argv[]) {
     InterfaceTranslations translations;
     init_style(a);
 
+    const QFileInfo dictionary(dict_db_path());
+    const auto canonical = dictionary.canonicalFilePath();
+    const auto path = canonical.isEmpty() ? dictionary.absoluteFilePath() : canonical;
+    DictionaryAccess access(path);
+    if (!access.open()) {
+        QMessageBox::warning(nullptr, QObject::tr("Hanvi"),
+            QObject::tr("Could not lock the dictionary. Check its folder or wait for the other Hanvi instance to finish syncing."));
+        return 1;
+    }
+
     if (const QString opencc = QCoreApplication::applicationDirPath() + "/opencc/t2s.json"; QFile::exists(opencc)) {
         init_opencc(opencc.toLocal8Bit().toStdString());
     }
@@ -47,9 +59,9 @@ int main(int argc, char *argv[]) {
 
     // Before the window is built: its segmentation toggle shows the setting.
     hanvi::segmentation = load_frequency_segmentation() ? Segmentation::Frequency : Segmentation::Greedy;
-    MainWindow w;
+    MainWindow w(path, access);
 
-    load_dict(dict_db_path().toStdString(), [&] {
+    load_dict(path.toStdString(), [&] {
         QMetaObject::invokeMethod(&w, [&]() {
             loading_screen.close();
             w.load_data();
@@ -61,5 +73,7 @@ int main(int argc, char *argv[]) {
         }, Qt::QueuedConnection);
     });
 
-    return QApplication::exec();
+    const int result = QApplication::exec();
+    hanvi::close_db();
+    return result;
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDialog>
+#include <QList>
 #include <QNetworkAccessManager>
 #include <QOAuth2AuthorizationCodeFlow>
 #include <QOAuthHttpServerReplyHandler>
@@ -9,12 +10,13 @@
 #include <optional>
 
 namespace Ui { class DriveSyncDialog; }
+class DictionaryAccess;
 
 class DriveSyncDialog : public QDialog {
     Q_OBJECT
 
 public:
-    DriveSyncDialog(QString dictionary_path, std::function<bool()> can_apply, QWidget *parent);
+    DriveSyncDialog(QString dictionary_path, DictionaryAccess &access, std::function<bool()> can_apply, QWidget *parent);
     ~DriveSyncDialog() override;
     void start();
 
@@ -40,9 +42,14 @@ private:
         QByteArray hash;
         QByteArray sqlite_hash;
         qint64 size = 0;
+        QString name;
+        QString created;
+        QString lineage;
+        QString parent_id;
 
         bool operator==(const RemoteFile &other) const {
-            return id == other.id && hash == other.hash && sqlite_hash == other.sqlite_hash;
+            return id == other.id && hash == other.hash && sqlite_hash == other.sqlite_hash &&
+                name == other.name && lineage == other.lineage && parent_id == other.parent_id;
         }
     };
     struct UploadSnapshot {
@@ -50,7 +57,7 @@ private:
         QByteArray hash;
         QByteArray sqlite_hash;
     };
-    using RemoteHandler = std::function<void(const std::optional<RemoteFile> &)>;
+    using RemoteHandler = std::function<void(const QList<RemoteFile> &)>;
     using ReplyHandler = std::function<void(QNetworkReply &)>;
 
     void connect_google();
@@ -62,8 +69,13 @@ private:
     void sync(Operation operation);
     void reconcile(Operation operation, const std::optional<RemoteFile> &remote);
     static std::optional<RemoteFile> remote_file(const QJsonObject &file);
-    void find_remote(RemoteHandler handler, const QString &page = {}, std::optional<RemoteFile> found = {});
-    QNetworkReply *request(QNetworkRequest request, const QByteArray &method, const QByteArray &body, ReplyHandler handler);
+    void find_remote(RemoteHandler handler, const QString &page = {}, QList<RemoteFile> found = {});
+    bool show_copies(const QList<RemoteFile> &files);
+    void review_copies(const QList<RemoteFile> &files);
+    void keep_copy(const RemoteFile &chosen, const QList<RemoteFile> &expected);
+    void retire_copies(QList<RemoteFile> files, bool archive, std::function<void()> done);
+    QNetworkReply *request(QNetworkRequest request, const QByteArray &method, const QByteArray &body,
+                           ReplyHandler handler, bool allow_missing = false);
     void download(const RemoteFile &remote, std::function<void(const QByteArray &)> handler);
     void export_replaced_copy(Operation operation, const RemoteFile &remote, const QByteArray &local_hash);
     void publish(const QByteArray &local_hash, const std::optional<RemoteFile> &expected);
@@ -74,6 +86,7 @@ private:
 
     Ui::DriveSyncDialog *ui_;
     QString path_;
+    DictionaryAccess &access_;
     std::function<bool()> can_apply_;
     QNetworkAccessManager network_;
     QOAuth2AuthorizationCodeFlow oauth_;
@@ -84,4 +97,5 @@ private:
     bool busy_ = false;
     bool authorizing_ = false;
     bool started_ = false;
+    bool has_competing_copies_ = false;
 };

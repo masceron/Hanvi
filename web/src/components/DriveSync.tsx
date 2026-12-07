@@ -15,6 +15,7 @@ const clientIdKey = 'hanvi-drive-web-client-id'
 const transferLock = 'hanvi-drive-transfer'
 type Operation = 'check' | 'publish' | 'download'
 type Conflict = { operation: 'publish' | 'download'; file: DriveFile; local: string }
+type Recovery = { file: DriveFile; copies: DriveFile[] }
 
 function TransferProgress({ percent, label }: { percent: number | null; label: string }) {
   return (
@@ -60,6 +61,10 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
   const [status, setStatus] = useState<Message>(authorization
     ? 'Connected to Google Drive.' : 'Connect your Google account to sync the dictionary.')
   const [conflict, setConflict] = useState<Conflict | null>(null)
+  const [copies, setCopies] = useState<DriveFile[]>([])
+  const [selectedId, setSelectedId] = useState('')
+  const [recovery, setRecovery] = useState<Recovery | null>(null)
+  const selectedCopy = copies.find((file) => file.id === selectedId) ?? copies[0]
   const [exportMessage, setExportMessage] = useState<Message | null>(null)
   const [progress, setProgress] = useState<number | null>()
   const [exportProgress, setExportProgress] = useState<number | null>()
@@ -76,7 +81,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
     void loadDriveAuthorization().then(() => setScriptReady(true), (error: Error) => setStatus(errorMessage(error)))
   }, [open, configured, scriptReady])
 
-  async function run(operation: Operation, confirm?: Conflict) {
+  async function transfer(task: (drive: GoogleDrive) => Promise<void>, quiet = false) {
     if (!authorization || working.current || !allowed.current) return
     working.current = true
     setBusy(true)
@@ -84,11 +89,11 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
       const drive = new GoogleDrive(authorization.token)
       if (navigator.locks) {
         await navigator.locks.request(transferLock, { ifAvailable: true }, async (lock) => {
-          if (lock) await reconcile(drive, operation, confirm)
-          else if (operation !== 'check') setStatus('Another tab is syncing. Try again in a moment.')
+          if (lock) await task(drive)
+          else if (!quiet) setStatus('Another tab is syncing. Try again in a moment.')
         })
       } else {
-        await reconcile(drive, operation, confirm)
+        await task(drive)
       }
     } catch (error) {
       if (error instanceof DriveRequestError && error.status === 401) setAuthorization(null)
@@ -100,12 +105,38 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
     }
   }
 
+  function showCopies(files: DriveFile[]) {
+    setCopies(files.length > 1 ? files : [])
+    if (files.length <= 1) return false
+    const notice = 'Multiple Hanvi dictionaries were found in Drive.'
+    setStatus(notice)
+    if (status !== notice) onUpdateAvailable(notice)
+    return true
+  }
+
+  function run(operation: Operation, confirm?: Conflict) {
+    return transfer((drive) => reconcile(drive, operation, confirm), operation === 'check')
+  }
+
+  async function exportDriveCopy(drive: GoogleDrive, file: DriveFile, reportProgress: (percent: number | null) => void) {
+    const bytes = await drive.download(file, reportProgress)
+    const sqlite = await core.decodeDriveSnapshot(Comlink.transfer(bytes, [bytes.buffer]), file.sqliteSha256)
+    download('dict.drive.db', sqlite)
+  }
+
   async function reconcile(drive: GoogleDrive, operation: Operation, confirm?: Conflict) {
     if (!allowed.current) return
     const baseline = readBaseline()
-    const remote = await drive.find()
+    const files = await drive.find()
+    if (showCopies(files)) {
+      setConflict(null)
+      return
+    }
+    const remote = files[0] ?? null
+    const baselineLineage = baseline?.file?.lineage ?? baseline?.file?.id
+    const sameLineage = remote !== null && remote.lineage === baselineLineage
     const baselineHash = baseline?.file?.sqliteSha256 ?? baseline?.file?.sha256Checksum
-    const remoteChanged = remote?.id !== baseline?.file?.id || remote?.sqliteSha256 !== baselineHash
+    const remoteChanged = !sameLineage || remote?.sqliteSha256 !== baselineHash
     if (operation !== 'publish' && !remote) {
       setStatus('Drive has no dictionary yet. Publish this dictionary to start.')
       return
@@ -116,7 +147,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
     }
 
     const local = await core.driveFingerprint()
-    const localChanged = baseline?.file?.id !== remote?.id || local !== baseline?.local
+    const localChanged = !sameLineage || local !== baseline?.local
     const remember = (file: DriveFile, fingerprint: string) =>
       localStorage.setItem(baselineKey, JSON.stringify({ file, local: fingerprint } satisfies DriveBaseline))
 
@@ -132,7 +163,9 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
       setStatus('Both copies are up to date.')
       return
     }
-    const needsConfirmation = remote && (operation === 'publish' ? remoteChanged : localChanged)
+    const followsBaseline = remote?.id === baseline?.file?.id || remote?.parentId === baseline?.file?.id
+    const needsConfirmation = remote && (operation === 'publish' ? remoteChanged : localChanged ||
+      (operation === 'check' && !followsBaseline))
     if (needsConfirmation && !confirm) {
       if (operation !== 'check') {
         setExportMessage(null)
@@ -153,11 +186,14 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
         setProgress(percent)
       })
       remember(file, local)
-      setStatus('Published the local dictionary to Drive.')
+      if (!showCopies(await drive.find())) setStatus('Published the local dictionary to Drive.')
     } else if (remote) {
       setStatus('Downloading the Drive dictionary…')
       const bytes = await drive.download(remote, setProgress)
       setProgress(undefined)
+      const latest = await drive.find()
+      if (showCopies(latest)) return
+      if (!sameDriveFile(latest[0] ?? null, remote)) throw new Error('The Drive copy changed. Check again.')
       if (!allowed.current) {
         setStatus('A Drive dictionary is available. Finish the current edit, then check again.')
         return
@@ -179,11 +215,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
     try {
       if (publishing && !authorization) throw new Error('Reconnect Google Drive to export its dictionary.')
       if (publishing && authorization) {
-        const bytes = await new GoogleDrive(authorization.token).download(conflict.file, setExportProgress)
-        setExportProgress(undefined)
-        setExportMessage('Preparing the export…')
-        const sqlite = await core.decodeDriveSnapshot(Comlink.transfer(bytes, [bytes.buffer]), conflict.file.sqliteSha256)
-        download('dict.drive.db', sqlite)
+        await exportDriveCopy(new GoogleDrive(authorization.token), conflict.file, setExportProgress)
       } else {
         const bytes = await core.exportDriveLocalCopy(conflict.local)
         download('dict.local.db', bytes)
@@ -200,7 +232,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
   }
 
   const check = useEffectEvent(() => {
-    if (!conflict && document.visibilityState === 'visible') void run('check')
+    if (!conflict && !recovery && document.visibilityState === 'visible') void run('check')
   })
   useEffect(() => {
     saveDriveSession(clientId, authorization)
@@ -249,6 +281,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
       .then((access) => {
         saveDriveAccountHint(clientId, null)
         setConflict(null)
+        setCopies([])
         setAuthorization(access)
         setStatus('Connected to Google Drive.')
       }, (error: Error) => setStatus(errorMessage(error)))
@@ -298,12 +331,36 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
               />
             </label>
           )}
+          {authorization && copies.length > 1 && selectedCopy && (
+            <>
+              <label>
+                {t("Drive copies")}
+                <select className="dict-input" value={selectedCopy.id} disabled={busy}
+                  onChange={(event) => setSelectedId(event.target.value)}>
+                  {copies.map((file, index) => (
+                    <option key={file.id} value={file.id}>
+                      {t("Copy {0} · {1}", index + 1, new Date(file.createdTime).toLocaleString())}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="drive-sync-actions">
+                <button className="btn" disabled={busy} onClick={() => void transfer(async (drive) => {
+                  setStatus('Downloading the Drive dictionary…')
+                  await exportDriveCopy(drive, selectedCopy, setProgress)
+                  setStatus('Check your downloads before replacing the dictionary.')
+                })}>{t("Export Drive copy…")}</button>
+                <button className="btn btn-primary" disabled={busy}
+                  onClick={() => setRecovery({ file: selectedCopy, copies })}>{t("Keep selected copy…")}</button>
+              </div>
+            </>
+          )}
           <div className="drive-sync-actions">
             {authorization ? (
               <>
                 <button className="btn" disabled={busy} onClick={() => void run('check')}>{t("Check now")}</button>
-                <button className="btn btn-primary" disabled={busy} onClick={() => void run('publish')}>{t("Publish to Drive")}</button>
-                <button className="btn" disabled={busy} onClick={() => void run('download')}>{t("Use Drive copy")}</button>
+                <button className="btn btn-primary" disabled={busy || copies.length > 1} onClick={() => void run('publish')}>{t("Publish to Drive")}</button>
+                <button className="btn" disabled={busy || copies.length > 1} onClick={() => void run('download')}>{t("Use Drive copy")}</button>
               </>
             ) : (
               <button className="btn btn-primary" disabled={!canConnect} onClick={() => connect()}>{t("Connect Google Drive")}</button>
@@ -311,6 +368,18 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
           </div>
         </div>
       </Modal>
+      {open && recovery && (
+        <ConfirmDialog title={t("Keep the selected Drive copy?")} confirmLabel={t("Keep Drive copy")} busy={busy}
+          onClose={() => setRecovery(null)} onConfirm={() => {
+            setRecovery(null)
+            void transfer(async (drive) => {
+              const remaining = await drive.resolveCopies(recovery.file, recovery.copies)
+              if (!showCopies(remaining)) setStatus('Resolved the competing Drive copies.')
+            })
+          }}>
+          <p>{t("The other copies will be archived in Drive. Your local dictionary will be kept.")}</p>
+        </ConfirmDialog>
+      )}
       {conflict && (
         <ConfirmDialog
           title={conflict.operation === 'publish' ? t("Replace the Drive dictionary?") : t("Replace the local dictionary?")}

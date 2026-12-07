@@ -321,6 +321,38 @@
         <translation>Tìm thấy nhiều từ điển Hanvi trên Drive.</translation>
     </message>
     <message>
+        <source>Drive copies</source>
+        <translation>Các bản trên Drive</translation>
+    </message>
+    <message>
+        <source>Copy %1 · %2</source>
+        <translation>Bản %1 · %2</translation>
+    </message>
+    <message>
+        <source>Review Drive copies…</source>
+        <translation>Xem các bản trên Drive…</translation>
+    </message>
+    <message>
+        <source>Keep the selected Drive copy?</source>
+        <translation>Giữ bản Drive đã chọn?</translation>
+    </message>
+    <message>
+        <source>Keep Drive copy</source>
+        <translation>Giữ bản Drive</translation>
+    </message>
+    <message>
+        <source>The other copies will be archived in Drive. Your local dictionary will be kept.</source>
+        <translation>Các bản còn lại sẽ được lưu trữ riêng trên Drive. Từ điển trên thiết bị sẽ được giữ lại.</translation>
+    </message>
+    <message>
+        <source>Resolved the competing Drive copies.</source>
+        <translation>Đã xử lý các bản từ điển trùng trên Drive.</translation>
+    </message>
+    <message>
+        <source>Close the other Hanvi instance before replacing the local dictionary.</source>
+        <translation>Hãy đóng phiên Hanvi khác trước khi thay thế từ điển trên máy.</translation>
+    </message>
+    <message>
         <source>The Drive dictionary is missing valid zstd checksums.</source>
         <translation>Từ điển trên Drive thiếu mã kiểm tra zstd hợp lệ.</translation>
     </message>
@@ -1255,6 +1287,10 @@ Cơ sở dữ liệu chưa bị thay đổi.</translation>
 </context>
 <context>
     <name>QObject</name>
+    <message>
+        <source>Could not lock the dictionary. Check its folder or wait for the other Hanvi instance to finish syncing.</source>
+        <translation>Không khóa được từ điển. Hãy kiểm tra thư mục hoặc đợi phiên Hanvi khác đồng bộ xong.</translation>
+    </message>
     <message>
         <source>Hanvi could not prepare the update for installation.</source>
         <translation>Hanvi không chuẩn bị được bản cập nhật để cài đặt.</translation>

@@ -236,7 +236,7 @@ void MainWindow::setup_nameset_controls() {
     });
 }
 
-void MainWindow::setup_hamburger_menu() {
+void MainWindow::setup_hamburger_menu(const QString &dictionary_path, DictionaryAccess &dictionary_access) {
     ui->read_from_file->setShortcut(QKeySequence::Open);
     ui->read_from_clipboard->setShortcut(QKeySequence::Paste);
     ui->save_to_file->setShortcut(QKeySequence::Save);
@@ -404,7 +404,7 @@ void MainWindow::setup_hamburger_menu() {
     });
 
     auto *reload_dict_action = ui->reload_dictionary;
-    drive_sync_ = new DriveSyncDialog(QFileInfo(dict_db_path()).absoluteFilePath(), [this] {
+    drive_sync_ = new DriveSyncDialog(dictionary_path, dictionary_access, [this] {
         return isVisible() && ui->reload_dictionary->isEnabled() && !QApplication::activeModalWidget();
     }, this);
     connect(ui->drive_sync, &QAction::triggered, drive_sync_, [dialog = drive_sync_] {

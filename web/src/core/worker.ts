@@ -165,12 +165,15 @@ async function withDriveDictionary<T>(task: () => Promise<T>): Promise<T> {
 }
 
 function dictionaryHash(): Promise<string> {
-  return sha256(hanvi.FS.readFile(DB_PATH))
+  // Use the same SQLite backup format as OPFS and Drive. The open file has its own
+  // change counter and schema cookie, even when its contents match the backup.
+  return sha256(snapshot())
 }
 
 async function snapshotForDrive(expectedLocal: string): Promise<Uint8Array<ArrayBuffer>> {
-  if (await dictionaryHash() !== expectedLocal) throw new Error('The local dictionary changed. Check again.')
-  return snapshot()
+  const bytes = snapshot()
+  if (await sha256(bytes) !== expectedLocal) throw new Error('The local dictionary changed. Check again.')
+  return bytes
 }
 
 async function unpackDriveSnapshot(bytes: Uint8Array<ArrayBuffer>, sqliteSha256: string) {
@@ -288,8 +291,7 @@ const api = {
     const sqlite = await snapshotForDrive(expectedLocal)
     const bytes: Uint8Array<ArrayBuffer> = hanvi.compressDriveSnapshot(sqlite)
     if (!bytes.byteLength) throw new Error('Could not compress the local dictionary.')
-    const sqliteSha256 = await sha256(sqlite)
-    return Comlink.transfer({ bytes, sqliteSha256 }, [bytes.buffer])
+    return Comlink.transfer({ bytes, sqliteSha256: expectedLocal }, [bytes.buffer])
   }),
   exportDriveLocalCopy: (expectedLocal: string) => withDriveDictionary(async () => {
     const bytes = await snapshotForDrive(expectedLocal)
