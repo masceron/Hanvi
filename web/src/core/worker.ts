@@ -298,7 +298,7 @@ const api = {
     return Comlink.transfer(bytes, [bytes.buffer])
   }),
   decodeDriveSnapshot: async (bytes: Uint8Array<ArrayBuffer>, sqliteSha256: string) => {
-    const sqlite = await unpackDriveSnapshot(bytes, sqliteSha256)
+    const sqlite = !sqliteSha256 && isSqlite(bytes) ? bytes : await unpackDriveSnapshot(bytes, sqliteSha256)
     return Comlink.transfer(sqlite, [sqlite.buffer])
   },
   applyDriveSnapshot: (bytes: Uint8Array<ArrayBuffer>, expectedLocal: string, sqliteSha256: string) => withDriveDictionary(async () => {

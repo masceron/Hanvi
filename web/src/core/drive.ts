@@ -6,6 +6,8 @@ const uploadApi = 'https://www.googleapis.com/upload/drive/v3/files'
 const fields = 'id,name,createdTime,sha256Checksum,appProperties,size'
 const fileName = 'dict.snapshot.db'
 const legacyName = 'dict.db'
+const archivePrefix = 'dict.archived.'
+const archiveName = (id: string) => `${archivePrefix}${id}.db`
 const timeout = 120_000
 const sessionKey = 'hanvi-drive-web-session'
 const accountKey = (clientId: string) => `hanvi-drive-web-account:${clientId}`
@@ -169,6 +171,19 @@ function checkedFile(value: DriveMetadata): DriveFile {
   if (hanviZstdSha256 !== sha256Checksum || !sqliteSha256 || !/^[0-9a-f]{64}$/.test(sqliteSha256)) {
     throw new Error('The Drive dictionary is missing valid zstd checksums.')
   }
+  return driveFile(value, sha256Checksum, sqliteSha256)
+}
+
+function archivedFile(value: DriveMetadata): DriveFile | undefined {
+  if (!value?.id || value.name !== archiveName(value.id)) return undefined
+  const checksum = /^[0-9a-f]{64}$/i.test(value.sha256Checksum) ? value.sha256Checksum.toLowerCase() : ''
+  const { hanviZstdSha256, hanviSqliteSha256 } = value.appProperties ?? {}
+  const sqlite = checksum && hanviZstdSha256 === checksum && hanviSqliteSha256 && /^[0-9a-f]{64}$/.test(hanviSqliteSha256)
+    ? hanviSqliteSha256 : ''
+  return driveFile(value, checksum, sqlite)
+}
+
+function driveFile(value: DriveMetadata, sha256Checksum: string, sqliteSha256: string): DriveFile {
   const size = Number(value.size)
   return { id: value.id, name: value.name, createdTime: value.createdTime || '',
     lineage: value.appProperties?.hanviLineage || value.id, parentId: value.appProperties?.hanviParent,
@@ -203,9 +218,17 @@ export class GoogleDrive {
   }
 
   async find(): Promise<DriveFile[]> {
+    return this.listFiles(`(name = '${fileName}' or name = '${legacyName}')`, checkedFile)
+  }
+
+  async archives(): Promise<DriveFile[]> {
+    return this.listFiles(`name contains '${archivePrefix}'`, archivedFile)
+  }
+
+  private async listFiles(filter: string, parse: (file: DriveMetadata) => DriveFile | undefined): Promise<DriveFile[]> {
     const query = new URLSearchParams({
       spaces: 'appDataFolder',
-      q: `(name = '${fileName}' or name = '${legacyName}') and trashed = false`,
+      q: `${filter} and trashed = false`,
       fields: `nextPageToken,files(${fields})`,
       pageSize: '100',
     })
@@ -215,7 +238,10 @@ export class GoogleDrive {
       const response = await this.request(`${api}?${query}`)
       const page = await response.json() as { files?: DriveMetadata[]; nextPageToken?: string }
       if (!Array.isArray(page.files)) throw new Error('Google Drive returned an invalid file list.')
-      found.push(...page.files.map(checkedFile))
+      for (const value of page.files) {
+        const file = parse(value)
+        if (file) found.push(file)
+      }
       pageToken = page.nextPageToken
       if (pageToken) query.set('pageToken', pageToken)
     } while (pageToken)
@@ -225,12 +251,25 @@ export class GoogleDrive {
   private async retire(file: DriveFile, archive: boolean) {
     const url = `${api}/${encodeURIComponent(file.id)}`
     try {
-      if (archive || file.name === legacyName) {
+      if (archive) {
         await this.request(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: `dict.archived.${file.id}.db` }) })
+          body: JSON.stringify({ name: archiveName(file.id) }) })
       } else {
         await this.request(url, { method: 'DELETE' })
       }
+    } catch (error) {
+      if (!(error instanceof DriveRequestError) || error.status !== 404) throw error
+    }
+  }
+
+  async deleteArchive(file: DriveFile) {
+    const url = `${api}/${encodeURIComponent(file.id)}?fields=id,name`
+    try {
+      const current = await (await this.request(url)).json() as Pick<DriveMetadata, 'id' | 'name'>
+      if (current.id !== file.id || current.name !== archiveName(file.id)) {
+        throw new Error('The Drive copy changed. Check again.')
+      }
+      await this.retire(file, false)
     } catch (error) {
       if (!(error instanceof DriveRequestError) || error.status !== 404) throw error
     }
@@ -258,7 +297,7 @@ export class GoogleDrive {
         copied.parentId !== chosen.id || expected.some((file) => file.id === copied.id)) {
       throw new Error('The Drive copy changed. Check again.')
     }
-    for (const file of expected) await this.retire(file, true)
+    for (const file of expected) await this.retire(file, file.sha256Checksum !== copied.sha256Checksum)
     return this.find()
   }
 
@@ -341,7 +380,7 @@ export class GoogleDrive {
     if (expected) {
       const latest = await this.find()
       if (latest.some((entry) => sameDriveFile(entry, file)) &&
-          latest.some((entry) => sameDriveFile(entry, expected))) await this.retire(expected, false)
+          latest.some((entry) => sameDriveFile(entry, expected))) await this.retire(expected, expected.name === legacyName)
     }
     return file
   }

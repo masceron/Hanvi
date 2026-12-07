@@ -36,7 +36,7 @@ private:
         QString error_message;
     };
 
-    enum class Operation { Check, Publish, Download };
+    enum class Operation { Check, Publish, Download, Archives };
     struct RemoteFile {
         QString id;
         QByteArray hash;
@@ -68,12 +68,14 @@ private:
     void finish(const QString &message = {}, bool notify = false);
     void sync(Operation operation);
     void reconcile(Operation operation, const std::optional<RemoteFile> &remote);
-    static std::optional<RemoteFile> remote_file(const QJsonObject &file);
-    void find_remote(RemoteHandler handler, const QString &page = {}, QList<RemoteFile> found = {});
+    static std::optional<RemoteFile> remote_file(const QJsonObject &file, bool archived = false);
+    void find_remote(RemoteHandler handler, bool archived = false, const QString &page = {}, QList<RemoteFile> found = {});
+    void show_archives(const QList<RemoteFile> &files);
+    void delete_archive(RemoteFile file);
     bool show_copies(const QList<RemoteFile> &files);
     void review_copies(const QList<RemoteFile> &files);
     void keep_copy(const RemoteFile &chosen, const QList<RemoteFile> &expected);
-    void retire_copies(QList<RemoteFile> files, bool archive, std::function<void()> done);
+    void retire_copies(QList<RemoteFile> files, const QByteArray &kept_hash, std::function<void()> done);
     QNetworkReply *request(QNetworkRequest request, const QByteArray &method, const QByteArray &body,
                            ReplyHandler handler, bool allow_missing = false);
     void download(const RemoteFile &remote, std::function<void(const QByteArray &)> handler);
@@ -93,9 +95,11 @@ private:
     OAuthReplyHandler callback_;
     QTimer poll_;
     QTimer auth_timeout_;
+    QList<RemoteFile> archives_;
     Operation after_authorization_ = Operation::Check;
     bool busy_ = false;
     bool authorizing_ = false;
     bool started_ = false;
     bool has_competing_copies_ = false;
+    bool archives_open_ = false;
 };

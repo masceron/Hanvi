@@ -36,8 +36,13 @@ namespace {
     const QString fields = QStringLiteral("id,name,createdTime,sha256Checksum,appProperties,size");
     const QString legacy_name = QStringLiteral("dict.db");
     const QString file_name = QStringLiteral("dict.snapshot.db");
+    const QString archive_prefix = QStringLiteral("dict.archived.");
     const QByteArray scope = "https://www.googleapis.com/auth/drive.appdata";
     const QString keyring_service = QStringLiteral("Hanvi Google Drive");
+
+    QString archive_name(const QString &id) {
+        return archive_prefix + id + ".db";
+    }
 
     QByteArray hash(const QByteArray &bytes) {
         return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
@@ -204,9 +209,33 @@ DriveSyncDialog::DriveSyncDialog(QString dictionary_path, DictionaryAccess &acce
     });
     connect(ui_->client_id, &QLineEdit::textChanged, this, &DriveSyncDialog::refresh_controls);
     connect(ui_->client_secret, &QLineEdit::textChanged, this, &DriveSyncDialog::refresh_controls);
-    connect(ui_->check_now, &QPushButton::clicked, this, [this] { sync(Operation::Check); });
+    connect(ui_->check_now, &QPushButton::clicked, this, [this] {
+        sync(archives_open_ ? Operation::Archives : Operation::Check);
+    });
     connect(ui_->publish, &QPushButton::clicked, this, [this] { sync(Operation::Publish); });
     connect(ui_->use_drive, &QPushButton::clicked, this, [this] { sync(Operation::Download); });
+    connect(ui_->open_archives, &QPushButton::clicked, this, [this] {
+        archives_open_ = !archives_open_;
+        if (archives_open_) sync(Operation::Archives);
+        else {
+            show_archives({});
+            finish(tr("Connected to Google Drive."));
+            adjustSize();
+        }
+    });
+    connect(ui_->archive_list, &QListWidget::currentRowChanged, this, &DriveSyncDialog::refresh_controls);
+    connect(ui_->export_archive, &QPushButton::clicked, this, [this] {
+        const auto row = ui_->archive_list->currentRow();
+        if (busy_ || row < 0 || row >= archives_.size()) return;
+        const auto archive = archives_.at(row);
+        busy_ = true;
+        refresh_controls();
+        export_replaced_copy(Operation::Archives, archive, {});
+    });
+    connect(ui_->delete_archive, &QPushButton::clicked, this, [this] {
+        const auto row = ui_->archive_list->currentRow();
+        if (!busy_ && row >= 0 && row < archives_.size()) delete_archive(archives_.at(row));
+    });
     connect(ui_->buttons, &QDialogButtonBox::rejected, this, &QDialog::hide);
     refresh_controls();
 }
@@ -264,6 +293,8 @@ void DriveSyncDialog::forget_sign_in(const QString &message) {
     oauth_.setRefreshToken({});
     ui_->session_only->hide();
     has_competing_copies_ = false;
+    archives_open_ = false;
+    show_archives({});
     busy_ = true;
     refresh_controls();
     store_refresh_token({}, [this, message](bool removed) {
@@ -299,16 +330,27 @@ void DriveSyncDialog::connect_google() {
 void DriveSyncDialog::refresh_controls() {
     const bool connected = !oauth_.token().isEmpty() || !oauth_.refreshToken().isEmpty();
     const bool configured = !ui_->client_id->text().trimmed().isEmpty() && !ui_->client_secret->text().trimmed().isEmpty();
+    const auto row = ui_->archive_list->currentRow();
+    const bool archive_selected = row >= 0 && row < archives_.size();
+    setWindowTitle(connected && archives_open_ ? tr("Archived dictionaries") : tr("Google Drive Sync"));
     ui_->credentials->setVisible(!connected);
     ui_->credentials->setEnabled(!busy_);
     ui_->connect_google->setVisible(!connected);
     ui_->connect_google->setEnabled(!busy_ && configured);
     ui_->check_now->setVisible(connected);
     ui_->check_now->setEnabled(!busy_ && connected);
-    ui_->copy_controls->setVisible(connected);
+    ui_->check_now->setText(archives_open_ ? tr("Refresh") : tr("Check now"));
+    ui_->copy_controls->setVisible(connected && !archives_open_);
     ui_->copy_controls->setEnabled(!busy_);
     ui_->publish->setEnabled(!has_competing_copies_);
     ui_->use_drive->setText(has_competing_copies_ ? tr("Review Drive copies…") : tr("Use Drive copy"));
+    ui_->open_archives->setVisible(connected);
+    ui_->open_archives->setEnabled(!busy_);
+    ui_->open_archives->setText(archives_open_ ? tr("Back to Drive Sync") : tr("Archived dictionaries"));
+    ui_->archives->setVisible(connected && archives_open_);
+    ui_->archive_list->setEnabled(!busy_);
+    ui_->export_archive->setEnabled(!busy_ && archive_selected && !archives_.at(row).hash.isEmpty());
+    ui_->delete_archive->setEnabled(!busy_ && archive_selected);
     ui_->disconnect->setVisible(connected);
     ui_->disconnect->setEnabled(!busy_);
 }
@@ -332,7 +374,8 @@ void DriveSyncDialog::update_transfer_progress(qint64 transferred, qint64 total)
 }
 
 void DriveSyncDialog::sync(Operation operation) {
-    if (!started_ || busy_ || !can_apply_()) return;
+    if (!started_ || busy_) return;
+    if (operation != Operation::Archives && ((archives_open_ && isVisible()) || !can_apply_())) return;
     if (oauth_.token().isEmpty() || (oauth_.expirationAt().isValid() &&
         oauth_.expirationAt() <= QDateTime::currentDateTime().addSecs(30))) {
         if (oauth_.refreshToken().isEmpty()) return;
@@ -347,6 +390,18 @@ void DriveSyncDialog::sync(Operation operation) {
     }
     busy_ = true;
     refresh_controls();
+    if (operation == Operation::Archives) {
+        ui_->status->setText(tr("Loading archived dictionaries…"));
+        find_remote([this](const auto &files) {
+            show_archives(files);
+            if (files.isEmpty()) finish(tr("No archived dictionaries in Drive."));
+            else {
+                ui_->status->clear();
+                finish();
+            }
+        }, true);
+        return;
+    }
     find_remote([this, operation](const auto &files) {
         if (show_copies(files)) {
             if (operation == Operation::Download && isVisible()) review_copies(files);
@@ -378,38 +433,43 @@ QNetworkReply *DriveSyncDialog::request(QNetworkRequest request, const QByteArra
     return reply;
 }
 
-std::optional<DriveSyncDialog::RemoteFile> DriveSyncDialog::remote_file(const QJsonObject &file) {
+std::optional<DriveSyncDialog::RemoteFile> DriveSyncDialog::remote_file(const QJsonObject &file, bool archived) {
     const auto id = file.value("id").toString();
     const auto stored_hash = fingerprint(file.value("sha256Checksum"));
     const auto properties = file.value("appProperties").toObject();
-    const auto sqlite_hash = fingerprint(properties.value("hanviSqliteSha256"));
+    const auto sqlite_hash = fingerprint(properties.value("hanviZstdSha256")) == stored_hash
+        ? fingerprint(properties.value("hanviSqliteSha256")) : QByteArray{};
     const auto name = file.value("name").toString();
-    if (id.isEmpty() || (name != legacy_name && name != file_name) || stored_hash.isEmpty() || sqlite_hash.isEmpty() ||
-        fingerprint(properties.value("hanviZstdSha256")) != stored_hash) return std::nullopt;
+    if (id.isEmpty()) return std::nullopt;
+    if (archived) {
+        if (name != archive_name(id)) return std::nullopt;
+    } else if ((name != legacy_name && name != file_name) || stored_hash.isEmpty() || sqlite_hash.isEmpty()) return std::nullopt;
     const auto lineage = properties.value("hanviLineage").toString();
     return RemoteFile{id, stored_hash, sqlite_hash, file.value("size").toString().toLongLong(),
                       name, file.value("createdTime").toString(), lineage.isEmpty() ? id : lineage,
                       properties.value("hanviParent").toString()};
 }
 
-void DriveSyncDialog::find_remote(RemoteHandler handler, const QString &page, QList<RemoteFile> found) {
+void DriveSyncDialog::find_remote(RemoteHandler handler, bool archived, const QString &page, QList<RemoteFile> found) {
     QUrl url(api);
     QUrlQuery query;
     query.addQueryItem("spaces", "appDataFolder");
-    query.addQueryItem("q", QStringLiteral("(name = '%1' or name = '%2') and trashed = false").arg(file_name, legacy_name));
+    query.addQueryItem("q", archived ? QStringLiteral("name contains '%1' and trashed = false").arg(archive_prefix)
+        : QStringLiteral("(name = '%1' or name = '%2') and trashed = false").arg(file_name, legacy_name));
     query.addQueryItem("fields", QStringLiteral("nextPageToken,files(%1)").arg(fields));
     query.addQueryItem("pageSize", "100");
     if (!page.isEmpty()) query.addQueryItem("pageToken", page);
     url.setQuery(query);
-    request(QNetworkRequest(url), "GET", {}, [this, handler = std::move(handler), found = std::move(found)](QNetworkReply &reply) mutable {
+    request(QNetworkRequest(url), "GET", {}, [this, archived, handler = std::move(handler), found = std::move(found)](QNetworkReply &reply) mutable {
         const auto result = QJsonDocument::fromJson(reply.readAll()).object();
         if (!result.value("files").isArray()) {
             finish(tr("Google Drive returned an invalid file list."));
             return;
         }
         for (const auto &value: result.value("files").toArray()) {
-            const auto file = remote_file(value.toObject());
+            const auto file = remote_file(value.toObject(), archived);
             if (!file) {
+                if (archived) continue;
                 finish(tr("The Drive dictionary is missing valid zstd checksums."));
                 return;
             }
@@ -421,8 +481,47 @@ void DriveSyncDialog::find_remote(RemoteHandler handler, const QString &page, QL
                 return a.created != b.created ? a.created > b.created : a.id < b.id;
             });
             handler(found);
-        } else find_remote(std::move(handler), next, std::move(found));
+        } else find_remote(std::move(handler), archived, next, std::move(found));
     });
+}
+
+void DriveSyncDialog::show_archives(const QList<RemoteFile> &files) {
+    archives_ = files;
+    ui_->archive_list->clear();
+    const QLocale locale;
+    for (const auto &archive : archives_) {
+        const auto created = QDateTime::fromString(archive.created, Qt::ISODate).toLocalTime();
+        auto title = created.isValid() ? locale.toString(created, QLocale::ShortFormat) : tr("Unknown date");
+        if (archive.size > 0) title += QStringLiteral(" · ") + locale.formattedDataSize(archive.size, 1, QLocale::DataSizeSIFormat);
+        ui_->archive_list->addItem(title);
+    }
+    if (!archives_.isEmpty()) ui_->archive_list->setCurrentRow(0);
+}
+
+void DriveSyncDialog::delete_archive(RemoteFile file) {
+    if (QMessageBox::question(this, tr("Delete archived dictionary?"),
+        tr("This permanently deletes the selected archived dictionary from Google Drive."),
+        QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return;
+
+    busy_ = true;
+    refresh_controls();
+    const QUrl url(api + u'/' + QString::fromLatin1(QUrl::toPercentEncoding(file.id)));
+    const auto refresh = [this] {
+        find_remote([this](const auto &files) {
+            show_archives(files);
+            finish(tr("Archived dictionary deleted."));
+        }, true);
+    };
+    const QUrl metadata_url(url.toString() + "?fields=id,name");
+    request(QNetworkRequest(metadata_url), "GET", {}, [this, file, url, refresh](QNetworkReply &reply) {
+        if (reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 404) { refresh(); return; }
+        const auto current = QJsonDocument::fromJson(reply.readAll()).object();
+        if (current.value("id").toString() != file.id || current.value("name").toString() != archive_name(file.id)) {
+            finish(tr("The Drive copy changed. Check again."));
+            return;
+        }
+        request(QNetworkRequest(url), "DELETE", {}, [refresh](QNetworkReply &) { refresh(); }, true);
+    }, true);
 }
 
 bool DriveSyncDialog::show_copies(const QList<RemoteFile> &files) {
@@ -443,7 +542,7 @@ void DriveSyncDialog::review_copies(const QList<RemoteFile> &files) {
     if (!accepted) { finish(); return; }
     const auto &chosen = files[entries.indexOf(choice)];
     QMessageBox prompt(QMessageBox::Question, tr("Keep the selected Drive copy?"),
-                       tr("The other copies will be archived in Drive. Your local dictionary will be kept."),
+                       tr("Copies with different contents will be archived in Drive. Your local dictionary will be kept."),
                        QMessageBox::Cancel, this);
     auto *export_button = prompt.addButton(tr("Export Drive copy…"), QMessageBox::ActionRole);
     auto *keep = prompt.addButton(tr("Keep Drive copy"), QMessageBox::AcceptRole);
@@ -478,7 +577,7 @@ void DriveSyncDialog::keep_copy(const RemoteFile &chosen, const QList<RemoteFile
                 finish(tr("The Drive copy changed. Check again."));
                 return;
             }
-            retire_copies(expected, true, [this] {
+            retire_copies(expected, copied->hash, [this] {
                 find_remote([this](const auto &remaining) {
                     finish(show_copies(remaining) ? tr("Multiple Hanvi dictionaries were found in Drive.")
                                                    : tr("Resolved the competing Drive copies."));
@@ -488,21 +587,21 @@ void DriveSyncDialog::keep_copy(const RemoteFile &chosen, const QList<RemoteFile
     });
 }
 
-void DriveSyncDialog::retire_copies(QList<RemoteFile> files, const bool archive, std::function<void()> done) {
+void DriveSyncDialog::retire_copies(QList<RemoteFile> files, const QByteArray &kept_hash, std::function<void()> done) {
     if (files.isEmpty()) { done(); return; }
     const auto file = files.takeFirst();
     const QUrl url(api + u'/' + QString::fromLatin1(QUrl::toPercentEncoding(file.id)));
     QNetworkRequest retire(url);
-    const bool keep = archive || file.name == legacy_name;
+    const bool keep = kept_hash.isEmpty() ? file.name == legacy_name : file.hash != kept_hash;
     QByteArray body;
     if (keep) {
         retire.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-        body = QJsonDocument(QJsonObject{{"name", QStringLiteral("dict.archived.%1.db").arg(file.id)}})
+        body = QJsonDocument(QJsonObject{{"name", archive_name(file.id)}})
             .toJson(QJsonDocument::Compact);
     }
     request(retire, keep ? "PATCH" : "DELETE", body,
-            [this, files = std::move(files), archive, done = std::move(done)](QNetworkReply &) {
-        retire_copies(files, archive, done);
+            [this, files = std::move(files), kept_hash, done = std::move(done)](QNetworkReply &) {
+        retire_copies(files, kept_hash, done);
     }, true);
 }
 
@@ -579,8 +678,9 @@ void DriveSyncDialog::reconcile(Operation operation, const std::optional<RemoteF
 }
 
 void DriveSyncDialog::export_replaced_copy(Operation operation, const RemoteFile &remote, const QByteArray &local_hash) {
-    const bool publishing = operation == Operation::Publish;
-    const auto name = publishing ? QStringLiteral("dict.drive.db") : QStringLiteral("dict.local.db");
+    const bool local = operation == Operation::Download;
+    const auto name = operation == Operation::Archives ? QStringLiteral("dict.archived.db")
+        : local ? QStringLiteral("dict.local.db") : QStringLiteral("dict.drive.db");
     const auto destination = QFileDialog::getSaveFileName(this, tr("Export Dictionary"), QDir::home().filePath(name),
                                                          tr("SQLite dictionaries (*.db)"));
     if (destination.isEmpty()) { finish(); return; }
@@ -602,7 +702,7 @@ void DriveSyncDialog::export_replaced_copy(Operation operation, const RemoteFile
         }
         finish(tr("Dictionary exported to %1.").arg(QDir::toNativeSeparators(destination)));
     };
-    if (publishing) {
+    if (!local) {
         ui_->status->setText(tr("Downloading the Drive dictionary for export…"));
         download(remote, save);
     } else if (hash_file(path_) == local_hash) {
@@ -624,6 +724,7 @@ void DriveSyncDialog::download(const RemoteFile &remote, std::function<void(cons
             return;
         }
         QtConcurrent::run([bytes, sqlite_hash = remote.sqlite_hash] {
+            if (sqlite_hash.isEmpty() && is_sqlite(bytes)) return bytes;
             const auto sqlite = QByteArray::fromStdString(hanvi::decompress_drive_snapshot(bytes));
             if (!is_sqlite(sqlite) || hash(sqlite) != sqlite_hash) return QByteArray{};
             return sqlite;
@@ -721,7 +822,7 @@ void DriveSyncDialog::upload_snapshot(const QByteArray &local_hash, const std::o
                 find_remote([this, completed, published, expected](const auto &latest) {
                     // Only the reviewed predecessor is eligible for retirement.
                     if (latest.contains(*published) && latest.contains(*expected))
-                        retire_copies({*expected}, false, completed);
+                        retire_copies({*expected}, {}, completed);
                     else completed();
                 });
             });

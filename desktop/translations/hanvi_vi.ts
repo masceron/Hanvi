@@ -237,6 +237,50 @@
         <translation>Dùng bản trên Drive</translation>
     </message>
     <message>
+        <source>Archived dictionaries</source>
+        <translation>Từ điển lưu trữ</translation>
+    </message>
+    <message>
+        <source>Back to Drive Sync</source>
+        <translation>Quay lại đồng bộ Drive</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Làm mới</translation>
+    </message>
+    <message>
+        <source>Export…</source>
+        <translation>Xuất…</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Xóa</translation>
+    </message>
+    <message>
+        <source>Loading archived dictionaries…</source>
+        <translation>Đang tải danh sách từ điển lưu trữ…</translation>
+    </message>
+    <message>
+        <source>No archived dictionaries in Drive.</source>
+        <translation>Không có từ điển lưu trữ trên Drive.</translation>
+    </message>
+    <message>
+        <source>Unknown date</source>
+        <translation>Không rõ ngày</translation>
+    </message>
+    <message>
+        <source>Delete archived dictionary?</source>
+        <translation>Xóa từ điển lưu trữ?</translation>
+    </message>
+    <message>
+        <source>This permanently deletes the selected archived dictionary from Google Drive.</source>
+        <translation>Từ điển lưu trữ đã chọn sẽ bị xóa vĩnh viễn khỏi Google Drive.</translation>
+    </message>
+    <message>
+        <source>Archived dictionary deleted.</source>
+        <translation>Đã xóa từ điển lưu trữ.</translation>
+    </message>
+    <message>
         <source>Replace this computer&apos;s dictionary with the Google Drive copy.</source>
         <translation>Thay từ điển trên máy tính này bằng bản trên Google Drive.</translation>
     </message>
@@ -341,8 +385,8 @@
         <translation>Giữ bản Drive</translation>
     </message>
     <message>
-        <source>The other copies will be archived in Drive. Your local dictionary will be kept.</source>
-        <translation>Các bản còn lại sẽ được lưu trữ riêng trên Drive. Từ điển trên thiết bị sẽ được giữ lại.</translation>
+        <source>Copies with different contents will be archived in Drive. Your local dictionary will be kept.</source>
+        <translation>Các bản có nội dung khác sẽ được lưu trữ riêng trên Drive. Từ điển trên thiết bị sẽ được giữ lại.</translation>
     </message>
     <message>
         <source>Resolved the competing Drive copies.</source>
