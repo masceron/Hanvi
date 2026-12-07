@@ -24,6 +24,17 @@ For profile-guided optimization (PGO), put UTF-8 `.txt` files in `train/` and co
 
 Nightly builds check for updates on startup. Use **Check for updates** in the app menu to install and restart on Windows or Linux, or to save an archive. Installation preserves your working dictionary and its Drive sync state.
 
+Hanvi verifies nightly updates with an Ed25519 key built into the app. Install the first signed nightly manually to get that key. If an installation is interrupted, Hanvi restores the previous files the next time it starts. If Hanvi cannot start, run the executable inside `.hanvi-update-*/Hanvi/` with `--recover-update`.
+
+To publish nightlies, generate a signing key on a trusted machine and print its public key as hex.
+
+```sh
+openssl genpkey -algorithm Ed25519 -out hanvi-update-private.pem
+openssl pkey -in hanvi-update-private.pem -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d '[:space:]'
+```
+
+Set the repository variable `HANVI_UPDATE_PUBLIC_KEY` to the hex output. Create a `desktop-release` GitHub Actions environment restricted to the default branch and add the PEM as its `HANVI_UPDATE_SIGNING_KEY` secret. Keep the private key outside the repository.
+
 ## Google Drive dictionary sync
 
 Enable the Drive API in Google Cloud and add `https://www.googleapis.com/auth/drive.appdata` to OAuth consent. Create both OAuth clients in the same project to share a dictionary across desktop and web.

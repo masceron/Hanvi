@@ -28,11 +28,11 @@ on:
           - web
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   QT_VERSION: '6.12.1'
-  AQT_SOURCE: 'git+https://github.com/miurahr/aqtinstall.git'
+  AQT_SOURCE: 'git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4'
 
 jobs:
   changes:
@@ -43,12 +43,13 @@ jobs:
       web: ${{ steps.filter.outputs.web }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 2
+          persist-credentials: false
 
       - name: Filter Changed Paths
-        uses: dorny/paths-filter@v4
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         id: filter
         with:
           predicate-quantifier: 'some-with-excludes'
@@ -114,12 +115,13 @@ jobs:
           fi
 
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           lfs: true
+          persist-credentials: false
 
       - name: Install Qt
-        uses: jurplel/install-qt-action@v4
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4
         with:
           version: ${{ env.QT_VERSION }}
           host: ${{ matrix.qt_host }}
@@ -131,9 +133,17 @@ jobs:
       - name: Install LLVM-MinGW
         if: runner.os == 'Windows'
         run: |
-          curl -L -o llvm-mingw.zip https://github.com/mstorsjo/llvm-mingw/releases/download/nightly/llvm-mingw-nightly-ucrt-x86_64.zip
-          7z x llvm-mingw.zip -o"C:\" -y
-          echo "C:\llvm-mingw-nightly-ucrt-x86_64\bin" >> $env:GITHUB_PATH
+          $version = '20261202'
+          $name = "llvm-mingw-$version-ucrt-x86_64"
+          $archive = Join-Path $env:RUNNER_TEMP "$name.zip"
+          curl.exe -fsSL --retry 3 --output $archive "https://github.com/mstorsjo/llvm-mingw/releases/download/$version/$name.zip"
+          if ($LASTEXITCODE -ne 0) { throw "LLVM-MinGW download failed." }
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne '89853ceeae5863c9e69b13576d0da910b586aff5b250a3a4c2951cd71b497158') {
+            throw "LLVM-MinGW SHA-256 did not match the pinned archive."
+          }
+          7z x $archive "-o$env:RUNNER_TEMP" -y
+          if ($LASTEXITCODE -ne 0) { throw "LLVM-MinGW extraction failed." }
+          Join-Path $env:RUNNER_TEMP "$name\bin" >> $env:GITHUB_PATH
 
       - name: Install LLVM
         if: runner.os == 'Linux'
@@ -142,16 +152,21 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build 7zip libgl-dev libegl-dev libxkbcommon-dev pkg-config libsecret-1-dev
-          curl -fsSL --retry 3 --retry-all-errors -o llvm.sh https://apt.llvm.org/llvm.sh
-          sudo bash llvm.sh "$LLVM_VERSION"
-          sudo apt-get install -y "llvm-${LLVM_VERSION}" "libclang-rt-${LLVM_VERSION}-dev"
+          key="$RUNNER_TEMP/llvm-snapshot.asc"
+          curl -fsSL --retry 3 --retry-all-errors -o "$key" https://apt.llvm.org/llvm-snapshot.gpg.key
+          printf '%s  %s\n' 8b2a587ffd672c4687e7581dad4b2f6c1bb2ad6b480cd9771ba2ff48e0b8c75d "$key" | sha256sum --check
+          sudo install -m 0644 "$key" /usr/share/keyrings/hanvi-llvm.asc
+          echo "deb [signed-by=/usr/share/keyrings/hanvi-llvm.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-$LLVM_VERSION main" |
+            sudo tee /etc/apt/sources.list.d/hanvi-llvm.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y "clang-${LLVM_VERSION}" "clang-tools-${LLVM_VERSION}" "lld-${LLVM_VERSION}" "llvm-${LLVM_VERSION}" "libclang-rt-${LLVM_VERSION}-dev"
           echo "/usr/lib/llvm-${LLVM_VERSION}/bin" >> "$GITHUB_PATH"
 
       - &checkout_pgo_corpus
         name: Check Out PGO Training Corpus
         id: pgo_corpus
         if: steps.pgo_config.outputs.enabled == 'true'
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: ${{ vars.HANVI_PGO_CORPUS_REPO }}
           token: ${{ secrets.HANVI_PGO_CORPUS_TOKEN }}
@@ -159,6 +174,8 @@ jobs:
           persist-credentials: false
 
       - name: Configure CMake
+        env:
+          HANVI_UPDATE_PUBLIC_KEY: ${{ vars.HANVI_UPDATE_PUBLIC_KEY }}
         run: >-
           cmake -B build -S . -G "Ninja" -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=Release
           -DHANVI_BUILD_NUMBER=${{ github.run_number }} -DHANVI_BUILD_COMMIT=${{ github.sha }}
@@ -180,7 +197,7 @@ jobs:
         run: cmake --build build --target MakePortableZip --config Release -j 16
 
       - name: Upload Archive
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ matrix.artifact }}
           path: |
@@ -191,8 +208,11 @@ jobs:
   release-desktop:
     name: Release Desktop
     needs: [changes, build-desktop]
-    if: ${{ needs.changes.outputs.desktop == 'true' || (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'desktop')) }}
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (needs.changes.outputs.desktop == 'true' || (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'desktop'))) }}
     runs-on: ubuntu-latest
+    environment: desktop-release
+    env:
+      GH_REPO: ${{ github.repository }}
     concurrency:
       group: desktop-nightly
       queue: max
@@ -200,11 +220,8 @@ jobs:
       contents: write
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
       - name: Download Archives
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: dist
 
@@ -230,6 +247,7 @@ jobs:
           fi
 
           python3 - "$previous" <<'PY'
+          import base64
           import hashlib
           import json
           import os
@@ -239,7 +257,10 @@ jobs:
           env = os.environ
           build = int(env['GITHUB_RUN_NUMBER'])
           if sys.argv[1]:
-              published = json.loads(Path(sys.argv[1]).read_text())['build']
+              previous = json.loads(Path(sys.argv[1]).read_text())
+              if 'manifest' in previous:
+                  previous = json.loads(base64.b64decode(previous['manifest'], validate=True))
+              published = previous['build']
               if published > build:
                   print(f'Nightly already has newer build {published}.')
                   sys.exit(0)
@@ -252,40 +273,59 @@ jobs:
                   with path.open('rb') as archive:
                       checksum = hashlib.file_digest(archive, 'sha256').hexdigest()
                   assets[path.name] = {'url': f'{base}/{path.name}', 'sha256': checksum, 'size': path.stat().st_size}
-          Path('dist/update.json').write_text(json.dumps({'build': build, 'commit': env['GITHUB_SHA'], 'assets': assets}))
+          Path('dist/update-manifest.json').write_text(json.dumps({'build': build, 'commit': env['GITHUB_SHA'], 'assets': assets}))
           with open(env['GITHUB_OUTPUT'], 'a') as output:
               output.write('publish=true\n')
           PY
 
-      - name: Update Nightly Tag
+      - name: Sign Update Manifest
         if: steps.update.outputs.publish == 'true'
+        shell: bash
+        env:
+          HANVI_UPDATE_SIGNING_KEY: ${{ secrets.HANVI_UPDATE_SIGNING_KEY }}
+          HANVI_UPDATE_PUBLIC_KEY: ${{ vars.HANVI_UPDATE_PUBLIC_KEY }}
         run: |
-          git config user.name "GitHub Actions"
-          git config user.email "actions@github.com"
-          # Force create/update the tag locally
-          git tag -fa nightly -m "Hanvi"
-          git push -f origin nightly
+          if [[ ! "$HANVI_UPDATE_PUBLIC_KEY" =~ ^[0-9a-f]{64}$ || -z "$HANVI_UPDATE_SIGNING_KEY" ]]; then
+            echo "::error::Configure HANVI_UPDATE_PUBLIC_KEY and the desktop-release environment's HANVI_UPDATE_SIGNING_KEY before publishing."
+            exit 1
+          fi
+          umask 077
+          signing_key="$(mktemp)"
+          trap 'rm -f "$signing_key"' EXIT
+          printf '%s\n' "$HANVI_UPDATE_SIGNING_KEY" > "$signing_key"
+          unset HANVI_UPDATE_SIGNING_KEY
+          public_der="$(openssl pkey -in "$signing_key" -pubout -outform DER | od -An -v -tx1 | tr -d '[:space:]')"
+          if [[ "$public_der" != "302a300506032b6570032100$HANVI_UPDATE_PUBLIC_KEY" ]]; then
+            echo "::error::The Ed25519 signing key does not match HANVI_UPDATE_PUBLIC_KEY."
+            exit 1
+          fi
+          openssl pkeyutl -sign -rawin -inkey "$signing_key" -in dist/update-manifest.json -out dist/update.sig
+          python3 - <<'PY'
+          import base64
+          import json
+          from pathlib import Path
+
+          payload = Path('dist/update-manifest.json').read_bytes()
+          signature = base64.b64encode(Path('dist/update.sig').read_bytes()).decode('ascii')
+          envelope = {'manifest': base64.b64encode(payload).decode('ascii'), 'signature': signature}
+          Path('dist/update.json').write_text(json.dumps(envelope))
+          PY
 
       - name: Update Nightly Release
         if: steps.update.outputs.publish == 'true'
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: nightly
-          name: Hanvi
-          body: "Latest automatic build of Hanvi."
-          files: |
-            dist/Hanvi-windows-x64.7z
-            dist/Hanvi-linux-x64.7z
-            dist/Hanvi-windows-x64-update.tar.zst
-            dist/Hanvi-linux-x64-update.tar.zst
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish Update Manifest
-        if: steps.update.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload nightly dist/update.json --clobber
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/nightly" --silent; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/nightly" -f sha="$GITHUB_SHA" -F force=true --silent
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/tags/nightly -f sha="$GITHUB_SHA" --silent
+          fi
+          if ! gh release view nightly --json id --jq .id >/dev/null; then
+            gh release create nightly --verify-tag --title Hanvi --notes "Latest automatic build of Hanvi."
+          fi
+          gh release upload nightly dist/Hanvi-*.7z dist/Hanvi-*-update.tar.zst --clobber
+          gh release upload nightly dist/update.json --clobber
 
   deploy-web:
     name: Deploy Web to Cloudflare Pages
@@ -300,22 +340,23 @@ jobs:
       - *check_pgo_config
 
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           lfs: true
+          persist-credentials: false
 
       - name: Install Build Tools
         run: sudo apt-get update && sudo apt-get install -y ninja-build
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26
           cache: 'npm'
           cache-dependency-path: 'web/package-lock.json'
 
       - name: Setup Emscripten
-        uses: emscripten-core/setup-emsdk@v16
+        uses: emscripten-core/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984 # v16
         with:
           version: '7.0.1'
 
@@ -355,7 +396,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v4
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

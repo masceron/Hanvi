@@ -1304,6 +1304,18 @@ Cơ sở dữ liệu chưa bị thay đổi.</translation>
         <translation>Hanvi không khôi phục được tất cả các tệp. Các tệp cũ nằm ở %1.</translation>
     </message>
     <message>
+        <source>The update finished, but Hanvi could not restart.</source>
+        <translation>Đã cập nhật xong nhưng Hanvi không khởi động lại được.</translation>
+    </message>
+    <message>
+        <source>Hanvi is finishing an update. Try starting it again in a moment.</source>
+        <translation>Hanvi đang hoàn tất cập nhật. Hãy thử mở lại sau giây lát.</translation>
+    </message>
+    <message>
+        <source>Could not start recovery for the interrupted update. Previous files are in %1.</source>
+        <translation>Không bắt đầu được quá trình khôi phục bản cập nhật bị gián đoạn. Các tệp cũ nằm ở %1.</translation>
+    </message>
+    <message>
         <source>Hanvi Update</source>
         <translation>Cập nhật Hanvi</translation>
     </message>
@@ -1378,8 +1390,12 @@ Cơ sở dữ liệu chưa bị thay đổi.</translation>
         <translation>Không kiểm tra được bản cập nhật. Hãy thử lại sau.</translation>
     </message>
     <message>
-        <source>GitHub returned invalid update information.</source>
-        <translation>GitHub trả về thông tin cập nhật không hợp lệ.</translation>
+        <source>This build has no trusted update signing key.</source>
+        <translation>Bản này chưa có khóa tin cậy để xác minh chữ ký bản cập nhật.</translation>
+    </message>
+    <message>
+        <source>The update manifest could not be authenticated.</source>
+        <translation>Không xác thực được thông tin bản cập nhật.</translation>
     </message>
     <message>
         <source>Hanvi is up to date.</source>

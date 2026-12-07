@@ -17,11 +17,34 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtConcurrentRun>
+#ifdef HANVI_VERIFY_UPDATES
+#include <monocypher-ed25519.h>
+#endif
 
 namespace {
     constexpr qint64 installed_build = HANVI_BUILD_NUMBER;
     constexpr qsizetype manifest_limit = 16 * 1024;
     const QString release_url = QStringLiteral("https://github.com/masceron/Hanvi/releases/download/nightly/");
+
+    QByteArray authenticated_manifest(const QByteArray &bytes) {
+#ifdef HANVI_VERIFY_UPDATES
+        const auto envelope = QJsonDocument::fromJson(bytes).object();
+        const auto decode = [](const QString &value) {
+            return QByteArray::fromBase64Encoding(value.toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
+        };
+        const auto manifest = decode(envelope.value("manifest").toString());
+        const auto signature = decode(envelope.value("signature").toString());
+        const auto key = QByteArray::fromHex(HANVI_UPDATE_PUBLIC_KEY);
+        if (manifest && signature && signature.decoded.size() == 64 && key.size() == 32 &&
+            crypto_ed25519_check(reinterpret_cast<const uint8_t *>(signature.decoded.constData()),
+                                 reinterpret_cast<const uint8_t *>(key.constData()),
+                                 reinterpret_cast<const uint8_t *>(manifest.decoded.constData()),
+                                 static_cast<size_t>(manifest.decoded.size())) == 0) return manifest.decoded;
+#else
+        Q_UNUSED(bytes);
+#endif
+        return {};
+    }
 
     QString platform_archive() {
 #if defined(Q_PROCESSOR_X86_64) && defined(Q_OS_WIN)
@@ -74,7 +97,8 @@ UpdateDialog::~UpdateDialog() {
 }
 
 std::optional<UpdateDialog::Update> UpdateDialog::read_manifest(const QByteArray &bytes) {
-    const auto manifest = QJsonDocument::fromJson(bytes).object();
+    if (bytes.size() > manifest_limit) return std::nullopt;
+    const auto manifest = QJsonDocument::fromJson(authenticated_manifest(bytes)).object();
     const auto build = manifest.value("build").toInteger();
     const auto commit = manifest.value("commit").toString();
     const auto assets = manifest.value("assets").toObject();
@@ -127,6 +151,10 @@ void UpdateDialog::check(bool interactive) {
     } else if (installed_build == 0) {
         return;
     }
+#ifndef HANVI_VERIFY_UPDATES
+    if (interactive) ui_->status->setText(tr("This build has no trusted update signing key."));
+    return;
+#endif
     if (busy_) return;
     if (platform_archive().isEmpty()) {
         ui_->status->setText(tr("The nightly release has no archive for this platform."));
@@ -150,7 +178,7 @@ void UpdateDialog::check(bool interactive) {
         } else if (status != 200 || reply->error() != QNetworkReply::NoError) {
             message = tr("Could not check for updates. Try again later.");
         } else if (const auto latest = read_manifest(reply->readAll()); !latest) {
-            message = tr("GitHub returned invalid update information.");
+            message = tr("The update manifest could not be authenticated.");
         } else if (latest->build <= installed_build) {
             message = tr("Hanvi is up to date.");
         } else {

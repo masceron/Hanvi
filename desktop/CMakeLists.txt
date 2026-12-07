@@ -18,11 +18,31 @@ set(HANVI_QTKEYCHAIN_LICENSE "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.qtkeychain" PA
 
 set(HANVI_BUILD_NUMBER "0" CACHE STRING "Rolling desktop release build number")
 set(HANVI_BUILD_COMMIT "" CACHE STRING "Commit SHA of the desktop build")
+set(HANVI_UPDATE_PUBLIC_KEY "$ENV{HANVI_UPDATE_PUBLIC_KEY}" CACHE STRING "Trusted Ed25519 update public key in hex")
 if (NOT HANVI_BUILD_NUMBER MATCHES "^(0|[1-9][0-9]*)$" OR NOT HANVI_BUILD_COMMIT MATCHES "^[0-9a-fA-F]*$")
     message(FATAL_ERROR "Invalid Hanvi build number or commit SHA")
 endif ()
 set_source_files_properties(components/update_dialog.cpp PROPERTIES COMPILE_DEFINITIONS
-        "HANVI_BUILD_NUMBER=${HANVI_BUILD_NUMBER};HANVI_BUILD_COMMIT=\"${HANVI_BUILD_COMMIT}\"")
+        "HANVI_BUILD_NUMBER=${HANVI_BUILD_NUMBER};HANVI_BUILD_COMMIT=\"${HANVI_BUILD_COMMIT}\";HANVI_UPDATE_PUBLIC_KEY=\"${HANVI_UPDATE_PUBLIC_KEY}\"")
+if (NOT HANVI_UPDATE_PUBLIC_KEY STREQUAL "")
+    string(LENGTH "${HANVI_UPDATE_PUBLIC_KEY}" _key_length)
+    if (NOT _key_length EQUAL 64 OR NOT HANVI_UPDATE_PUBLIC_KEY MATCHES "^[0-9a-f]+$")
+        message(FATAL_ERROR "HANVI_UPDATE_PUBLIC_KEY must be a 64-digit lowercase hex Ed25519 public key")
+    endif ()
+    FetchContent_Declare(HanviMonocypher
+            URL https://monocypher.org/download/monocypher-4.0.3.tar.gz
+            URL_HASH SHA512=40904ada5c7ee4f7741733e38b69a30a4b0561cbffba5ffe7c2dce16136d540251ec0d9056ff606510d3b5b708fb8a40db7e0870d4a0b2dc17ba2bfb880f8965
+            SOURCE_SUBDIR hanvi-no-build)
+    FetchContent_MakeAvailable(HanviMonocypher)
+    add_library(hanvi_update_crypto STATIC
+            "${hanvimonocypher_SOURCE_DIR}/src/monocypher.c"
+            "${hanvimonocypher_SOURCE_DIR}/src/optional/monocypher-ed25519.c")
+    set_target_properties(hanvi_update_crypto PROPERTIES AUTOMOC OFF AUTORCC OFF AUTOUIC OFF)
+    target_include_directories(hanvi_update_crypto SYSTEM PUBLIC
+            "${hanvimonocypher_SOURCE_DIR}/src" "${hanvimonocypher_SOURCE_DIR}/src/optional")
+    configure_file("${hanvimonocypher_SOURCE_DIR}/LICENCE.md" "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.monocypher" COPYONLY)
+    set(HANVI_MONOCYPHER_LICENSE "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.monocypher" PARENT_SCOPE)
+endif ()
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/hanvi-build.txt" CONTENT "${HANVI_BUILD_NUMBER}\n")
 set(HANVI_BUILD_MARKER "${CMAKE_CURRENT_BINARY_DIR}/hanvi-build.txt" PARENT_SCOPE)
 
@@ -91,6 +111,10 @@ target_include_directories(Hanvi PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
         "${CMAKE_CURRENT_SOURCE_DIR}/components"
 )
+if (TARGET hanvi_update_crypto)
+    target_link_libraries(Hanvi PRIVATE hanvi_update_crypto)
+    set_property(SOURCE components/update_dialog.cpp APPEND PROPERTY COMPILE_DEFINITIONS HANVI_VERIFY_UPDATES)
+endif ()
 
 qt_add_translations(Hanvi
         TS_FILES translations/hanvi_vi.ts

@@ -31,13 +31,20 @@ namespace {
 }
 
 int main(int argc, char *argv[]) {
-    if (argc > 1 && std::string_view(argv[1]) == "--apply-update") {
+    if (argc > 1 && (std::string_view(argv[1]) == "--apply-update" ||
+                     std::string_view(argv[1]) == "--recover-update")) {
         QCoreApplication app(argc, argv);
         InterfaceTranslations translations;
         return apply_staged_update();
     }
     QApplication a(argc, argv);
     InterfaceTranslations translations;
+    bool recovering = false;
+    if (const auto error = recover_update_startup(recovering); !error.isEmpty()) {
+        QMessageBox::warning(nullptr, QObject::tr("Hanvi Update"), error);
+        return 1;
+    }
+    if (recovering) return 0;
     init_style(a);
 
     const QFileInfo dictionary(dict_db_path());
