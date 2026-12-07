@@ -69,6 +69,10 @@ namespace {
 }
 
 void MainWindow::setup_contents() {
+    auto *toggle = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_L), ui->contents);
+    toggle->setAutoRepeat(false);
+    connect(toggle, &QShortcut::activated, ui->contents, &QPushButton::click);
+
     ui->chapter_list->setItemDelegate(new ChapterDelegate(ui->chapter_list));
     contents_slide = new QVariantAnimation(ui->contents_panel);
     contents_slide->setStartValue(0.0);

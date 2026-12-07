@@ -722,6 +722,10 @@
         <translation>Mục lục</translation>
     </message>
     <message>
+        <source>Contents (Ctrl+L)</source>
+        <translation>Mục lục (Ctrl+L)</translation>
+    </message>
+    <message>
         <source>Mark chapter</source>
         <translation>Đánh dấu chương</translation>
     </message>

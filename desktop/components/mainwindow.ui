@@ -177,6 +177,9 @@
          <property name="text">
           <string>Contents</string>
          </property>
+         <property name="toolTip">
+          <string>Contents (Ctrl+L)</string>
+         </property>
          <property name="checkable">
           <bool>true</bool>
          </property>

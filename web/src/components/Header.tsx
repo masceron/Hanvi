@@ -129,7 +129,8 @@ export function Header({
         <span className="status-label">{statusText}</span>
       </div>
       <button className="btn-sm contents-toggle" type="button" disabled={!canOpenContents && !contentsOpen}
-        aria-expanded={contentsOpen} aria-controls="chapter-contents"
+        aria-expanded={contentsOpen} aria-controls="chapter-contents" aria-keyshortcuts="Control+L Alt+Shift+L"
+        title={t('Contents (Alt+Shift+L)')}
         onMouseDown={(e) => e.preventDefault()} onClick={onToggleContents}>
         {t('Contents')}
       </button>

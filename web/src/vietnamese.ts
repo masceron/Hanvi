@@ -193,6 +193,7 @@ export const vietnamese = {
   "Go to passage": "Đến đoạn văn",
   "Remove fix": "Bỏ bản dịch riêng",
   "Contents": "Mục lục",
+  "Contents (Alt+Shift+L)": "Mục lục (Alt+Shift+L)",
   "Mark chapter": "Đánh dấu chương",
   "Chapter title": "Tên chương",
   "Chapter actions": "Tùy chọn chương",

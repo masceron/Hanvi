@@ -864,6 +864,7 @@ export default function App() {
   }
 
   function toggleContents() {
+    if (!contentsOpen && doc.pages.length === 0) return
     const fingerprint = activeReading.current?.fingerprint
     if (!contentsOpen && fingerprint) {
       const chapters = loadChapterMarkers(fingerprint)
@@ -947,6 +948,7 @@ export default function App() {
     handlePageChange,
     handleDictionaryChanged,
     handleEditRequest,
+    toggleContents,
     doc,
     activeTokenId,
     tokensById,
@@ -966,6 +968,7 @@ export default function App() {
       handlePageChange,
       handleDictionaryChanged,
       handleEditRequest,
+      toggleContents,
       doc,
       activeTokenId,
       tokensById,
@@ -1005,6 +1008,7 @@ export default function App() {
         handleReconvert: reconvert,
         handlePageChange: pageChange,
         handleEditRequest: editRequest,
+        toggleContents: contents,
         doc: curDoc,
         activeTokenId: activeId,
         tokensById: byId,
@@ -1012,6 +1016,13 @@ export default function App() {
         flatTokens: flat,
         editSelection: editSelected,
       } = actionsRef.current
+
+      const contentsModifiers = (e.ctrlKey && !e.altKey && !e.shiftKey) || (e.altKey && e.shiftKey && !e.ctrlKey)
+      if (contentsModifiers && !e.metaKey && e.key.toLowerCase() === 'l') {
+        e.preventDefault()
+        if (!e.repeat) contents()
+        return
+      }
 
       // Ctrl + O: Open File
       if (e.ctrlKey && e.key.toLowerCase() === 'o') {
