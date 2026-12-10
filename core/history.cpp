@@ -195,6 +195,7 @@ namespace hanvi {
         std::vector<HistoryAction> newer;
         while (later.step()) newer.push_back(read_action(later));
         std::vector<const HistoryAction *> related;
+        related.reserve(newer.size());
         for (const auto &edit: newer) related.push_back(&edit);
         set_undo_state(db, action, related);
         if (action.state != UndoState::Undoable || !meaning_edit(action) || newer.empty()) return undo;
