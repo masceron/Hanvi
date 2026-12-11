@@ -14,8 +14,7 @@ const baselineKey = 'hanvi-drive-baseline'
 const clientIdKey = 'hanvi-drive-web-client-id'
 const transferLock = 'hanvi-drive-transfer'
 type Operation = 'check' | 'publish' | 'download'
-type Conflict = { operation: 'publish' | 'download'; file: DriveFile; local: string }
-type Recovery = { file: DriveFile; copies: DriveFile[] }
+type Conflict = { file: DriveFile; local: string; selected?: DriveFile }
 
 function TransferProgress({ percent, label }: { percent: number | null; label: string }) {
   return (
@@ -61,19 +60,14 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
   const [status, setStatus] = useState<Message | null>(authorization
     ? 'Connected to Google Drive.' : 'Connect your Google account to sync the dictionary.')
   const [conflict, setConflict] = useState<Conflict | null>(null)
-  const [copies, setCopies] = useState<DriveFile[]>([])
-  const [selectedId, setSelectedId] = useState('')
-  const [recovery, setRecovery] = useState<Recovery | null>(null)
-  const selectedCopy = copies.find((file) => file.id === selectedId) ?? copies[0]
-  const [archivesOpen, setArchivesOpen] = useState(false)
-  const [archives, setArchives] = useState<DriveFile[]>([])
-  const [archiveId, setArchiveId] = useState('')
-  const [archiveToDelete, setArchiveToDelete] = useState<DriveFile | null>(null)
-  const selectedArchive = archives.find((file) => file.id === archiveId) ?? archives[0]
-  const showingArchives = Boolean(authorization) && archivesOpen
+  const [versionsOpen, setVersionsOpen] = useState(false)
+  const [versions, setVersions] = useState<DriveFile[]>([])
+  const [versionId, setVersionId] = useState('')
+  const [versionToDelete, setVersionToDelete] = useState<DriveFile | null>(null)
+  const selectedVersion = versions.find((file) => file.id === versionId) ?? versions[0]
+  const showingVersions = Boolean(authorization) && versionsOpen
   const [exportMessage, setExportMessage] = useState<Message | null>(null)
   const [progress, setProgress] = useState<number | null>()
-  const [exportProgress, setExportProgress] = useState<number | null>()
   const working = useRef(false)
   const allowed = useRef(canApply)
   const refreshReader = useRef(onApplied)
@@ -111,53 +105,43 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
     }
   }
 
-  function showCopies(files: DriveFile[]) {
-    setCopies(files.length > 1 ? files : [])
-    if (files.length <= 1) return false
-    const notice = 'Multiple Hanvi dictionaries were found in Drive.'
-    setStatus(notice)
-    if (status !== notice) onUpdateAvailable(notice)
-    return true
+  function run(operation: Operation, selected?: DriveFile, confirm?: Conflict) {
+    return transfer((drive) => reconcile(drive, operation, selected, confirm), { quiet: operation === 'check' })
   }
 
-  function run(operation: Operation, confirm?: Conflict) {
-    return transfer((drive) => reconcile(drive, operation, confirm), { quiet: operation === 'check' })
-  }
-
-  async function exportDriveCopy(drive: GoogleDrive, file: DriveFile, reportProgress: (percent: number | null) => void,
-                                 name = 'dict.drive.db') {
+  async function exportDriveCopy(drive: GoogleDrive, file: DriveFile, reportProgress: (percent: number | null) => void) {
     const bytes = await drive.download(file, reportProgress)
     const sqlite = await core.decodeDriveSnapshot(Comlink.transfer(bytes, [bytes.buffer]), file.sqliteSha256)
-    download(name, sqlite)
+    download('dict.drive.db', sqlite)
   }
 
-  function refreshArchives() {
+  function refreshVersions() {
     return transfer(async (drive) => {
-      setStatus('Loading archived dictionaries…')
-      const files = await drive.archives()
-      setArchives(files)
-      setStatus(files.length ? null : 'No archived dictionaries in Drive.')
+      setStatus('Loading Drive versions…')
+      const files = await drive.find()
+      setVersions(files)
+      setStatus(files.length ? null : 'Drive has no dictionary yet. Publish this dictionary to start.')
     }, { needsLocalDictionary: false })
   }
 
-  function closeArchives() {
-    setArchivesOpen(false)
+  function closeVersions() {
+    setVersionsOpen(false)
     setStatus('Connected to Google Drive.')
   }
 
-  async function reconcile(drive: GoogleDrive, operation: Operation, confirm?: Conflict) {
+  async function reconcile(drive: GoogleDrive, operation: Operation, selected?: DriveFile, confirm?: Conflict) {
     if (!allowed.current) return
     const baseline = readBaseline()
     const files = await drive.find()
-    if (showCopies(files)) {
-      setConflict(null)
-      return
-    }
-    const remote = files[0] ?? null
+    const newest = files[0] ?? null
+    const remote = selected ? files.find((file) => sameDriveFile(file, selected)) ?? null : newest
+    if (selected && !remote) throw new Error('The Drive copy changed. Check again.')
+    const olderVersion = !!selected && remote?.id !== newest?.id
+    const remoteHash = remote && (remote.sqliteSha256 || remote.sha256Checksum)
     const baselineLineage = baseline?.file?.lineage ?? baseline?.file?.id
     const sameLineage = remote !== null && remote.lineage === baselineLineage
-    const baselineHash = baseline?.file?.sqliteSha256 ?? baseline?.file?.sha256Checksum
-    const remoteChanged = !sameLineage || remote?.sqliteSha256 !== baselineHash
+    const baselineHash = baseline?.file?.sqliteSha256 || baseline?.file?.sha256Checksum
+    const remoteChanged = !sameLineage || remoteHash !== baselineHash
     if (operation !== 'publish' && !remote) {
       setStatus('Drive has no dictionary yet. Publish this dictionary to start.')
       return
@@ -166,31 +150,32 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
       setStatus('The Drive dictionary is unchanged.')
       return
     }
+    if (operation !== 'publish' && !remoteHash) {
+      setStatus('Google Drive did not return the dictionary checksum. Check again.')
+      return
+    }
 
     const local = await core.driveFingerprint()
     const localChanged = !sameLineage || local !== baseline?.local
-    const remember = (file: DriveFile, fingerprint: string) =>
-      localStorage.setItem(baselineKey, JSON.stringify({ file, local: fingerprint } satisfies DriveBaseline))
+    const remember = (file: DriveFile, fingerprint: string, olderVersion = false) =>
+      localStorage.setItem(baselineKey, JSON.stringify({ file, local: fingerprint, olderVersion } satisfies DriveBaseline))
 
     if (confirm && (!sameDriveFile(remote, confirm.file) || confirm.local !== local)) {
       throw new Error('A dictionary changed since the prompt. Check again.')
     }
-    if (remote?.sqliteSha256 === local) {
-      remember(remote, local)
+    if (operation !== 'publish' && remote && remoteHash === local) {
+      remember(remote, local, olderVersion)
       setStatus('Both copies match.')
       return
     }
-    if (!remoteChanged && !localChanged) {
-      setStatus('Both copies are up to date.')
-      return
-    }
-    const followsBaseline = remote?.id === baseline?.file?.id || remote?.parentId === baseline?.file?.id
-    const needsConfirmation = remote && (operation === 'publish' ? remoteChanged : localChanged ||
+    const followsBaseline = !baseline?.olderVersion &&
+      (remote?.id === baseline?.file?.id || remote?.parentId === baseline?.file?.id)
+    const needsConfirmation = remote && operation !== 'publish' && (olderVersion || localChanged ||
       (operation === 'check' && !followsBaseline))
     if (needsConfirmation && !confirm) {
       if (operation !== 'check') {
         setExportMessage(null)
-        setConflict({ operation, file: remote, local })
+        setConflict({ file: remote, local, selected })
       } else {
         const message = 'Drive has a different dictionary. Open Google Drive Sync to choose a copy.'
         setStatus(message)
@@ -202,19 +187,20 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
     if (operation === 'publish') {
       setStatus('Preparing the dictionary for upload…')
       const snapshot = await core.driveSnapshot(local)
-      const file = await drive.publish(snapshot, remote, (percent) => {
+      const parent = files.find((file) => file.id === baseline?.file?.id)
+      const { file, cleanupPending } = await drive.publish(snapshot, remote, parent?.id, (percent) => {
         setStatus('Uploading the dictionary to Drive…')
         setProgress(percent)
       })
       remember(file, local)
-      if (!showCopies(await drive.find())) setStatus('Published the local dictionary to Drive.')
+      setStatus(cleanupPending ? 'Published to Drive. Old versions could not all be deleted.' : 'Published the local dictionary to Drive.')
     } else if (remote) {
       setStatus('Downloading the Drive dictionary…')
       const bytes = await drive.download(remote, setProgress)
       setProgress(undefined)
       const latest = await drive.find()
-      if (showCopies(latest)) return
-      if (!sameDriveFile(latest[0] ?? null, remote)) throw new Error('The Drive copy changed. Check again.')
+      const available = selected ? latest.some((file) => sameDriveFile(file, remote)) : sameDriveFile(latest[0] ?? null, remote)
+      if (!available) throw new Error('The Drive copy changed. Check again.')
       if (!allowed.current) {
         setStatus('A Drive dictionary is available. Finish the current edit, then check again.')
         return
@@ -222,38 +208,30 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
       setStatus('Verifying the Drive dictionary…')
       const fingerprint = await core.applyDriveSnapshot(Comlink.transfer(bytes, [bytes.buffer]), local, remote.sqliteSha256)
       await refreshReader.current()
-      remember(remote, fingerprint)
+      remember(remote, fingerprint, !!selected && remote.id !== latest[0]?.id)
       setStatus('Loaded the Drive dictionary.')
     }
   }
 
   async function exportReplacedCopy(conflict: Conflict) {
     if (working.current) return
-    const publishing = conflict.operation === 'publish'
     working.current = true
     setBusy(true)
-    setExportMessage(publishing ? 'Downloading the Drive dictionary…' : 'Preparing the export…')
+    setExportMessage('Preparing the export…')
     try {
-      if (publishing && !authorization) throw new Error('Reconnect Google Drive to export its dictionary.')
-      if (publishing && authorization) {
-        await exportDriveCopy(new GoogleDrive(authorization.token), conflict.file, setExportProgress)
-      } else {
-        const bytes = await core.exportDriveLocalCopy(conflict.local)
-        download('dict.local.db', bytes)
-      }
+      const bytes = await core.exportDriveLocalCopy(conflict.local)
+      download('dict.local.db', bytes)
       setExportMessage('Check your downloads before replacing the dictionary.')
     } catch (error) {
-      if (error instanceof DriveRequestError && error.status === 401) setAuthorization(null)
       setExportMessage(errorMessage(error))
     } finally {
-      setExportProgress(undefined)
       working.current = false
       setBusy(false)
     }
   }
 
   const check = useEffectEvent(() => {
-    if (!conflict && !recovery && !(open && archivesOpen) && document.visibilityState === 'visible') void run('check')
+    if (!conflict && !(open && versionsOpen) && document.visibilityState === 'visible') void run('check')
   })
   useEffect(() => {
     saveDriveSession(clientId, authorization)
@@ -302,9 +280,8 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
       .then((access) => {
         saveDriveAccountHint(clientId, null)
         setConflict(null)
-        setCopies([])
-        setArchivesOpen(false)
-        setArchives([])
+        setVersionsOpen(false)
+        setVersions([])
         setAuthorization(access)
         setStatus('Connected to Google Drive.')
       }, (error: Error) => setStatus(errorMessage(error)))
@@ -318,10 +295,10 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
   return (
     <>
       <Modal
-        title={showingArchives ? t("Archived dictionaries") : t("Google Drive Sync")}
+        title={showingVersions ? t("Drive versions") : t("Google Drive Sync")}
         className="confirm-dialog drive-sync-dialog"
         onClose={() => {
-          if (showingArchives) closeArchives()
+          if (showingVersions) closeVersions()
           onClose()
         }}
         footer={(close) => (
@@ -331,8 +308,8 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
                 <button className="btn" disabled={busy} onClick={() => {
                   saveDriveAccountHint(clientId, null)
                   setAuthorization(null)
-                  setArchivesOpen(false)
-                  setArchives([])
+                  setVersionsOpen(false)
+                  setVersions([])
                   setStatus('Disconnected from Google Drive.')
                 }}>{t("Disconnect")}</button>
               )}
@@ -345,34 +322,37 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
         <div className="popup-body confirm-body">
           {status && <p role="status">{t(status)}</p>}
           {progress !== undefined && <TransferProgress percent={progress} label={t("Drive transfer progress")} />}
-          {showingArchives && (
+          {showingVersions && (
             <>
-              {selectedArchive && (
+              {selectedVersion && (
                 <>
-                  <select className="dict-input" aria-label={t("Archived dictionaries")} size={Math.min(6, Math.max(2, archives.length))}
-                    disabled={busy} value={selectedArchive.id} onChange={(event) => setArchiveId(event.target.value)}>
-                    {archives.map((file) => (
+                  <select className="dict-input" aria-label={t("Drive versions")} size={Math.min(6, Math.max(2, versions.length))}
+                    disabled={busy} value={selectedVersion.id} onChange={(event) => setVersionId(event.target.value)}>
+                    {versions.map((file, index) => (
                       <option key={file.id} value={file.id}>
                         {file.createdTime ? new Date(file.createdTime).toLocaleString(language) : t("Unknown date")}
                         {file.size ? ` · ${new Intl.NumberFormat(language, { style: 'unit', unit: 'megabyte',
                           maximumFractionDigits: 1 }).format(file.size / 1e6)}` : ''}
+                        {index === 0 ? ` · ${t("Newest")}` : ''}
                       </option>
                     ))}
                   </select>
                   <div className="drive-sync-actions">
-                    <button className="btn" disabled={busy || !selectedArchive.sha256Checksum} onClick={() => void transfer(async (drive) => {
+                    <button className="btn btn-primary" disabled={busy || !canApply || !selectedVersion.sha256Checksum}
+                      onClick={() => void run('download', selectedVersion)}>{t("Use selected version")}</button>
+                    <button className="btn" disabled={busy || !selectedVersion.sha256Checksum} onClick={() => void transfer(async (drive) => {
                       setStatus('Downloading the Drive dictionary…')
-                      await exportDriveCopy(drive, selectedArchive, setProgress, 'dict.archived.db')
+                      await exportDriveCopy(drive, selectedVersion, setProgress)
                       setStatus('Check your downloads for the exported dictionary.')
-                    }, { needsLocalDictionary: false })}>{t("Export…")}</button>
+                    }, { needsLocalDictionary: false })}>{t("Download…")}</button>
                     <button className="btn btn-danger-outline" disabled={busy}
-                      onClick={() => setArchiveToDelete(selectedArchive)}>{t("Delete")}</button>
+                      onClick={() => setVersionToDelete(selectedVersion)}>{t("Delete")}</button>
                   </div>
                 </>
               )}
               <div className="drive-sync-actions">
-                <button className="btn" disabled={busy} onClick={closeArchives}>{t("Back to Drive Sync")}</button>
-                <button className="btn" disabled={busy} onClick={() => void refreshArchives()}>{t("Refresh")}</button>
+                <button className="btn" disabled={busy} onClick={closeVersions}>{t("Back to Drive Sync")}</button>
+                <button className="btn" disabled={busy} onClick={() => void refreshVersions()}>{t("Refresh")}</button>
               </div>
             </>
           )}
@@ -390,42 +370,20 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
               />
             </label>
           )}
-          {!showingArchives && authorization && copies.length > 1 && selectedCopy && (
-            <>
-              <label>
-                {t("Drive copies")}
-                <select className="dict-input" value={selectedCopy.id} disabled={busy}
-                  onChange={(event) => setSelectedId(event.target.value)}>
-                  {copies.map((file, index) => (
-                    <option key={file.id} value={file.id}>
-                      {t("Copy {0} · {1}", index + 1, new Date(file.createdTime).toLocaleString())}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className="drive-sync-actions">
-                <button className="btn" disabled={busy} onClick={() => void transfer(async (drive) => {
-                  setStatus('Downloading the Drive dictionary…')
-                  await exportDriveCopy(drive, selectedCopy, setProgress)
-                  setStatus('Check your downloads before replacing the dictionary.')
-                })}>{t("Export Drive copy…")}</button>
-                <button className="btn btn-primary" disabled={busy}
-                  onClick={() => setRecovery({ file: selectedCopy, copies })}>{t("Keep selected copy…")}</button>
-              </div>
-            </>
-          )}
-          {!showingArchives && (
+          {!showingVersions && (
             <div className="drive-sync-actions">
               {authorization ? (
                 <>
                   <button className="btn" disabled={busy} onClick={() => void run('check')}>{t("Check now")}</button>
-                  <button className="btn btn-primary" disabled={busy || copies.length > 1} onClick={() => void run('publish')}>{t("Publish to Drive")}</button>
-                  <button className="btn" disabled={busy || copies.length > 1} onClick={() => void run('download')}>{t("Use Drive copy")}</button>
+                  <button className="btn btn-primary" disabled={busy} title={t("Publishing keeps the five newest versions on Drive.")}
+                    onClick={() => void run('publish')}>{t("Publish to Drive")}</button>
+                  <button className="btn" disabled={busy} title={t("Use the newest dictionary on Drive.")}
+                    onClick={() => void run('download')}>{t("Use Drive copy")}</button>
                   <button className="btn" disabled={busy} onClick={() => {
-                    setArchivesOpen(true)
-                    setArchives([])
-                    void refreshArchives()
-                  }}>{t("Archived dictionaries")}</button>
+                    setVersionsOpen(true)
+                    setVersions([])
+                    void refreshVersions()
+                  }}>{t("Drive versions")}</button>
                 </>
               ) : (
                 <button className="btn btn-primary" disabled={!canConnect} onClick={() => connect()}>{t("Connect Google Drive")}</button>
@@ -434,47 +392,32 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
           )}
         </div>
       </Modal>
-      {open && recovery && (
-        <ConfirmDialog title={t("Keep the selected Drive copy?")} confirmLabel={t("Keep Drive copy")} busy={busy}
-          onClose={() => setRecovery(null)} onConfirm={() => {
-            setRecovery(null)
+      {showingVersions && versionToDelete && (
+        <ConfirmDialog title={t("Delete Drive version?")} confirmLabel={t("Delete")} busy={busy}
+          onClose={() => setVersionToDelete(null)} onConfirm={() => {
             void transfer(async (drive) => {
-              const remaining = await drive.resolveCopies(recovery.file, recovery.copies)
-              if (!showCopies(remaining)) setStatus('Resolved the competing Drive copies.')
-            })
-          }}>
-          <p>{t("Copies with different contents will be archived in Drive. Your local dictionary will be kept.")}</p>
-        </ConfirmDialog>
-      )}
-      {showingArchives && archiveToDelete && (
-        <ConfirmDialog title={t("Delete archived dictionary?")} confirmLabel={t("Delete")} busy={busy}
-          onClose={() => setArchiveToDelete(null)} onConfirm={() => {
-            void transfer(async (drive) => {
-              await drive.deleteArchive(archiveToDelete)
-              setArchives((files) => files.filter((file) => file.id !== archiveToDelete.id))
-              setStatus('Archived dictionary deleted.')
+              await drive.deleteVersion(versionToDelete)
+              setVersions((files) => files.filter((file) => file.id !== versionToDelete.id))
+              setStatus('Drive version deleted.')
             }, { needsLocalDictionary: false })
           }}>
-          <p>{t("This permanently deletes the selected archived dictionary from Google Drive.")}</p>
+          <p>{t("This permanently deletes the selected version from Google Drive.")}</p>
         </ConfirmDialog>
       )}
       {conflict && (
         <ConfirmDialog
-          title={conflict.operation === 'publish' ? t("Replace the Drive dictionary?") : t("Replace the local dictionary?")}
-          confirmLabel={conflict.operation === 'publish' ? t("Replace Drive copy") : t("Replace local copy")}
+          title={t("Replace the local dictionary?")}
+          confirmLabel={t("Replace local copy")}
           extraAction={{
-            label: conflict.operation === 'publish' ? t("Export Drive copy…") : t("Export local copy…"),
+            label: t("Export local copy…"),
             onClick: () => void exportReplacedCopy(conflict),
           }}
           busy={busy}
-          onConfirm={() => void run(conflict.operation, conflict)}
+          onConfirm={() => void run('download', conflict.selected, conflict)}
           onClose={() => setConflict(null)}
         >
-          <p>{t(conflict.operation === 'publish'
-            ? 'Would you like to export the Drive dictionary first?'
-            : 'Would you like to export the local dictionary first?')}</p>
+          <p>{t("Would you like to export your local dictionary first?")}</p>
           {exportMessage && <p role="status">{t(exportMessage)}</p>}
-          {exportProgress !== undefined && <TransferProgress percent={exportProgress} label={t("Drive export download progress")} />}
         </ConfirmDialog>
       )}
     </>

@@ -177,6 +177,7 @@ async function snapshotForDrive(expectedLocal: string): Promise<Uint8Array<Array
 }
 
 async function unpackDriveSnapshot(bytes: Uint8Array<ArrayBuffer>, sqliteSha256: string) {
+  if (!sqliteSha256 && isSqlite(bytes)) return bytes
   await api.init()
   const sqlite: Uint8Array<ArrayBuffer> = hanvi.decompressDriveSnapshot(bytes)
   if (!isSqlite(sqlite) || await sha256(sqlite) !== sqliteSha256) {
@@ -298,7 +299,7 @@ const api = {
     return Comlink.transfer(bytes, [bytes.buffer])
   }),
   decodeDriveSnapshot: async (bytes: Uint8Array<ArrayBuffer>, sqliteSha256: string) => {
-    const sqlite = !sqliteSha256 && isSqlite(bytes) ? bytes : await unpackDriveSnapshot(bytes, sqliteSha256)
+    const sqlite = await unpackDriveSnapshot(bytes, sqliteSha256)
     return Comlink.transfer(sqlite, [sqlite.buffer])
   },
   applyDriveSnapshot: (bytes: Uint8Array<ArrayBuffer>, expectedLocal: string, sqliteSha256: string) => withDriveDictionary(async () => {

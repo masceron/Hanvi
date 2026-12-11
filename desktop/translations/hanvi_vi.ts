@@ -229,16 +229,8 @@
         <translation>Tải lên Drive</translation>
     </message>
     <message>
-        <source>Send this computer&apos;s dictionary to Google Drive.</source>
-        <translation>Tải từ điển trên máy tính này lên Google Drive.</translation>
-    </message>
-    <message>
         <source>Use Drive copy</source>
         <translation>Dùng bản trên Drive</translation>
-    </message>
-    <message>
-        <source>Archived dictionaries</source>
-        <translation>Từ điển lưu trữ</translation>
     </message>
     <message>
         <source>Back to Drive Sync</source>
@@ -249,40 +241,12 @@
         <translation>Làm mới</translation>
     </message>
     <message>
-        <source>Export…</source>
-        <translation>Xuất…</translation>
-    </message>
-    <message>
         <source>Delete</source>
         <translation>Xóa</translation>
     </message>
     <message>
-        <source>Loading archived dictionaries…</source>
-        <translation>Đang tải danh sách từ điển lưu trữ…</translation>
-    </message>
-    <message>
-        <source>No archived dictionaries in Drive.</source>
-        <translation>Không có từ điển lưu trữ trên Drive.</translation>
-    </message>
-    <message>
         <source>Unknown date</source>
         <translation>Không rõ ngày</translation>
-    </message>
-    <message>
-        <source>Delete archived dictionary?</source>
-        <translation>Xóa từ điển lưu trữ?</translation>
-    </message>
-    <message>
-        <source>This permanently deletes the selected archived dictionary from Google Drive.</source>
-        <translation>Từ điển lưu trữ đã chọn sẽ bị xóa vĩnh viễn khỏi Google Drive.</translation>
-    </message>
-    <message>
-        <source>Archived dictionary deleted.</source>
-        <translation>Đã xóa từ điển lưu trữ.</translation>
-    </message>
-    <message>
-        <source>Replace this computer&apos;s dictionary with the Google Drive copy.</source>
-        <translation>Thay từ điển trên máy tính này bằng bản trên Google Drive.</translation>
     </message>
     <message>
         <source>Disconnect</source>
@@ -361,38 +325,6 @@
         <translation>Google Drive trả về danh sách tệp không hợp lệ.</translation>
     </message>
     <message>
-        <source>Multiple Hanvi dictionaries were found in Drive.</source>
-        <translation>Tìm thấy nhiều từ điển Hanvi trên Drive.</translation>
-    </message>
-    <message>
-        <source>Drive copies</source>
-        <translation>Các bản trên Drive</translation>
-    </message>
-    <message>
-        <source>Copy %1 · %2</source>
-        <translation>Bản %1 · %2</translation>
-    </message>
-    <message>
-        <source>Review Drive copies…</source>
-        <translation>Xem các bản trên Drive…</translation>
-    </message>
-    <message>
-        <source>Keep the selected Drive copy?</source>
-        <translation>Giữ bản Drive đã chọn?</translation>
-    </message>
-    <message>
-        <source>Keep Drive copy</source>
-        <translation>Giữ bản Drive</translation>
-    </message>
-    <message>
-        <source>Copies with different contents will be archived in Drive. Your local dictionary will be kept.</source>
-        <translation>Các bản có nội dung khác sẽ được lưu trữ riêng trên Drive. Từ điển trên thiết bị sẽ được giữ lại.</translation>
-    </message>
-    <message>
-        <source>Resolved the competing Drive copies.</source>
-        <translation>Đã xử lý các bản từ điển trùng trên Drive.</translation>
-    </message>
-    <message>
         <source>Close the other Hanvi instance before replacing the local dictionary.</source>
         <translation>Hãy đóng phiên Hanvi khác trước khi thay thế từ điển trên máy.</translation>
     </message>
@@ -421,40 +353,20 @@
         <translation>Không lưu được trạng thái đồng bộ Drive.</translation>
     </message>
     <message>
-        <source>Both copies are up to date.</source>
-        <translation>Cả hai bản đều đã được cập nhật.</translation>
-    </message>
-    <message>
         <source>Drive has a different dictionary. Open Google Drive Sync to choose a copy.</source>
         <translation>Từ điển trên Drive khác với bản hiện tại. Mở mục Đồng bộ Google Drive để chọn một bản.</translation>
-    </message>
-    <message>
-        <source>Replace the Drive dictionary?</source>
-        <translation>Thay thế từ điển trên Drive?</translation>
     </message>
     <message>
         <source>Replace the local dictionary?</source>
         <translation>Thay thế từ điển trên thiết bị?</translation>
     </message>
     <message>
-        <source>Would you like to export the Drive dictionary first?</source>
-        <translation>Bạn có muốn xuất từ điển trên Drive trước không?</translation>
-    </message>
-    <message>
         <source>Would you like to export your local dictionary first?</source>
         <translation>Bạn có muốn xuất từ điển trên máy tính trước không?</translation>
     </message>
     <message>
-        <source>Export Drive copy…</source>
-        <translation>Xuất bản trên Drive…</translation>
-    </message>
-    <message>
         <source>Export local copy…</source>
         <translation>Xuất bản trên thiết bị…</translation>
-    </message>
-    <message>
-        <source>Replace Drive copy</source>
-        <translation>Thay bản trên Drive</translation>
     </message>
     <message>
         <source>Replace local copy</source>
@@ -587,6 +499,54 @@
     <message>
         <source>Loaded the dictionary, but could not save Drive sync state.</source>
         <translation>Đã nạp từ điển, nhưng không lưu được trạng thái đồng bộ Drive.</translation>
+    </message>
+    <message>
+        <source>Drive versions</source>
+        <translation>Các phiên bản trên Drive</translation>
+    </message>
+    <message>
+        <source>Loading Drive versions…</source>
+        <translation>Đang tải danh sách phiên bản trên Drive…</translation>
+    </message>
+    <message>
+        <source>Newest</source>
+        <translation>Mới nhất</translation>
+    </message>
+    <message>
+        <source>Use selected version</source>
+        <translation>Dùng phiên bản đã chọn</translation>
+    </message>
+    <message>
+        <source>Download…</source>
+        <translation>Tải xuống…</translation>
+    </message>
+    <message>
+        <source>Delete Drive version?</source>
+        <translation>Xóa phiên bản trên Drive?</translation>
+    </message>
+    <message>
+        <source>This permanently deletes the selected version from Google Drive.</source>
+        <translation>Phiên bản đã chọn sẽ bị xóa vĩnh viễn khỏi Google Drive.</translation>
+    </message>
+    <message>
+        <source>Drive version deleted.</source>
+        <translation>Đã xóa phiên bản trên Drive.</translation>
+    </message>
+    <message>
+        <source>Publishing keeps the five newest versions on Drive.</source>
+        <translation>Khi tải lên, Drive sẽ giữ năm phiên bản mới nhất.</translation>
+    </message>
+    <message>
+        <source>Use the newest dictionary on Drive.</source>
+        <translation>Dùng từ điển mới nhất trên Drive.</translation>
+    </message>
+    <message>
+        <source>Published to Drive. Old versions could not all be deleted.</source>
+        <translation>Đã tải lên Drive. Không thể xóa hết các phiên bản cũ.</translation>
+    </message>
+    <message>
+        <source>Google Drive did not return the dictionary checksum. Check again.</source>
+        <translation>Google Drive không trả về mã kiểm tra của từ điển. Hãy kiểm tra lại.</translation>
     </message>
 </context>
 <context>

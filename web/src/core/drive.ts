@@ -4,10 +4,13 @@ const scope = 'https://www.googleapis.com/auth/drive.appdata'
 const api = 'https://www.googleapis.com/drive/v3/files'
 const uploadApi = 'https://www.googleapis.com/upload/drive/v3/files'
 const fields = 'id,name,createdTime,sha256Checksum,appProperties,size'
-const fileName = 'dict.snapshot.db'
+// Older clients retire snapshot files on every publish. Give retained versions their own name.
+const fileName = 'dict.version.db'
+const previousName = 'dict.snapshot.db'
 const legacyName = 'dict.db'
 const archivePrefix = 'dict.archived.'
 const archiveName = (id: string) => `${archivePrefix}${id}.db`
+const versionLimit = 5
 const timeout = 120_000
 const sessionKey = 'hanvi-drive-web-session'
 const accountKey = (clientId: string) => `hanvi-drive-web-account:${clientId}`
@@ -76,6 +79,7 @@ export interface DriveFile {
 export interface DriveBaseline {
   file: { id: string; lineage?: string; sha256Checksum: string; sqliteSha256?: string }
   local: string
+  olderVersion?: boolean
 }
 
 interface TokenResponse {
@@ -162,32 +166,16 @@ interface DriveMetadata {
   size?: string
 }
 
-function checkedFile(value: DriveMetadata): DriveFile {
-  if (!value?.id || (value.name !== fileName && value.name !== legacyName) || !/^[0-9a-f]{64}$/i.test(value.sha256Checksum)) {
-    throw new Error('Google Drive did not return the dictionary checksum. Check again.')
-  }
-  const sha256Checksum = value.sha256Checksum.toLowerCase()
-  const { hanviZstdSha256, hanviSqliteSha256: sqliteSha256 } = value.appProperties ?? {}
-  if (hanviZstdSha256 !== sha256Checksum || !sqliteSha256 || !/^[0-9a-f]{64}$/.test(sqliteSha256)) {
-    throw new Error('The Drive dictionary is missing valid zstd checksums.')
-  }
-  return driveFile(value, sha256Checksum, sqliteSha256)
-}
-
-function archivedFile(value: DriveMetadata): DriveFile | undefined {
-  if (!value?.id || value.name !== archiveName(value.id)) return undefined
+function driveFile(value: DriveMetadata): DriveFile | undefined {
+  if (!value?.id || ![fileName, previousName, legacyName, archiveName(value.id)].includes(value.name)) return undefined
   const checksum = /^[0-9a-f]{64}$/i.test(value.sha256Checksum) ? value.sha256Checksum.toLowerCase() : ''
   const { hanviZstdSha256, hanviSqliteSha256 } = value.appProperties ?? {}
   const sqlite = checksum && hanviZstdSha256 === checksum && hanviSqliteSha256 && /^[0-9a-f]{64}$/.test(hanviSqliteSha256)
     ? hanviSqliteSha256 : ''
-  return driveFile(value, checksum, sqlite)
-}
-
-function driveFile(value: DriveMetadata, sha256Checksum: string, sqliteSha256: string): DriveFile {
   const size = Number(value.size)
   return { id: value.id, name: value.name, createdTime: value.createdTime || '',
     lineage: value.appProperties?.hanviLineage || value.id, parentId: value.appProperties?.hanviParent,
-    sha256Checksum, sqliteSha256, size: Number.isSafeInteger(size) && size > 0 ? size : undefined }
+    sha256Checksum: checksum, sqliteSha256: sqlite, size: Number.isSafeInteger(size) && size > 0 ? size : undefined }
 }
 
 export function sameDriveFile(a: DriveFile | null, b: DriveFile | null): boolean {
@@ -218,87 +206,40 @@ export class GoogleDrive {
   }
 
   async find(): Promise<DriveFile[]> {
-    return this.listFiles(`(name = '${fileName}' or name = '${legacyName}')`, checkedFile)
-  }
-
-  async archives(): Promise<DriveFile[]> {
-    return this.listFiles(`name contains '${archivePrefix}'`, archivedFile)
-  }
-
-  private async listFiles(filter: string, parse: (file: DriveMetadata) => DriveFile | undefined): Promise<DriveFile[]> {
     const query = new URLSearchParams({
       spaces: 'appDataFolder',
-      q: `${filter} and trashed = false`,
-      fields: `nextPageToken,files(${fields})`,
+      q: `(name = '${fileName}' or name = '${previousName}' or name = '${legacyName}' or name contains '${archivePrefix}') and trashed = false`,
+      fields: `nextPageToken,incompleteSearch,files(${fields})`,
       pageSize: '100',
     })
-    const found: DriveFile[] = []
+    const found = new Map<string, DriveFile>()
     let pageToken: string | undefined
     do {
       const response = await this.request(`${api}?${query}`)
-      const page = await response.json() as { files?: DriveMetadata[]; nextPageToken?: string }
-      if (!Array.isArray(page.files)) throw new Error('Google Drive returned an invalid file list.')
+      const page = await response.json() as { files?: DriveMetadata[]; nextPageToken?: string; incompleteSearch?: boolean }
+      if (page.incompleteSearch || !Array.isArray(page.files)) throw new Error('Google Drive returned an invalid file list.')
       for (const value of page.files) {
-        const file = parse(value)
-        if (file) found.push(file)
+        const file = driveFile(value)
+        if (file) found.set(file.id, file)
       }
       pageToken = page.nextPageToken
       if (pageToken) query.set('pageToken', pageToken)
     } while (pageToken)
-    return found.sort((a, b) => b.createdTime.localeCompare(a.createdTime) || a.id.localeCompare(b.id))
+    const time = (file: DriveFile) => Date.parse(file.createdTime) || 0
+    return [...found.values()].sort((a, b) => time(b) - time(a) || (a.id < b.id ? -1 : Number(a.id > b.id)))
   }
 
-  private async retire(file: DriveFile, archive: boolean) {
+  async deleteVersion(file: DriveFile) {
     const url = `${api}/${encodeURIComponent(file.id)}`
     try {
-      if (archive) {
-        await this.request(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: archiveName(file.id) }) })
-      } else {
-        await this.request(url, { method: 'DELETE' })
-      }
-    } catch (error) {
-      if (!(error instanceof DriveRequestError) || error.status !== 404) throw error
-    }
-  }
-
-  async deleteArchive(file: DriveFile) {
-    const url = `${api}/${encodeURIComponent(file.id)}?fields=id,name`
-    try {
-      const current = await (await this.request(url)).json() as Pick<DriveMetadata, 'id' | 'name'>
-      if (current.id !== file.id || current.name !== archiveName(file.id)) {
+      const current = driveFile(await (await this.request(`${url}?fields=${fields}`)).json() as DriveMetadata)
+      if (!current || !sameDriveFile(current, file)) {
         throw new Error('The Drive copy changed. Check again.')
       }
-      await this.retire(file, false)
+      await this.request(url, { method: 'DELETE' })
     } catch (error) {
       if (!(error instanceof DriveRequestError) || error.status !== 404) throw error
     }
-  }
-
-  async resolveCopies(chosen: DriveFile, expected: DriveFile[]): Promise<DriveFile[]> {
-    const current = await this.find()
-    if (current.length !== expected.length || current.some((file, i) => !sameDriveFile(file, expected[i]))) {
-      throw new Error('The Drive copy changed. Check again.')
-    }
-    // Give the chosen copy a new ID before retiring anything. Another resolver can only
-    // retire the IDs it reviewed, so even simultaneous resolutions preserve both choices.
-    const response = await this.request(`${api}/${encodeURIComponent(chosen.id)}/copy?fields=${fields}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: fileName, parents: ['appDataFolder'],
-        appProperties: {
-          hanviZstdSha256: chosen.sha256Checksum, hanviSqliteSha256: chosen.sqliteSha256,
-          hanviLineage: chosen.lineage, hanviParent: chosen.id,
-        },
-      }),
-    })
-    const copied = checkedFile(await response.json() as DriveMetadata)
-    if (copied.name !== fileName || copied.sha256Checksum !== chosen.sha256Checksum ||
-        copied.sqliteSha256 !== chosen.sqliteSha256 || copied.lineage !== chosen.lineage ||
-        copied.parentId !== chosen.id || expected.some((file) => file.id === copied.id)) {
-      throw new Error('The Drive copy changed. Check again.')
-    }
-    for (const file of expected) await this.retire(file, file.sha256Checksum !== copied.sha256Checksum)
-    return this.find()
   }
 
   async download(file: DriveFile, onProgress?: OnProgress): Promise<Uint8Array<ArrayBuffer>> {
@@ -349,10 +290,10 @@ export class GoogleDrive {
   }
 
   async publish({ bytes, sqliteSha256 }: { bytes: Uint8Array<ArrayBuffer>; sqliteSha256: string },
-                expected: DriveFile | null, onProgress?: OnProgress): Promise<DriveFile> {
+                expected: DriveFile | null, parentId: string | undefined, onProgress?: OnProgress) {
     const hash = await sha256(bytes)
     const current = await this.find()
-    if (current.length > 1 || !sameDriveFile(current[0] ?? null, expected)) {
+    if (!sameDriveFile(current[0] ?? null, expected)) {
       throw new Error('The Drive copy changed. Check again.')
     }
     const query = new URLSearchParams({ uploadType: 'resumable', fields })
@@ -363,7 +304,7 @@ export class GoogleDrive {
       body: JSON.stringify({
         name: fileName, parents: ['appDataFolder'],
         appProperties: { hanviZstdSha256: hash, hanviSqliteSha256: sqliteSha256,
-          hanviLineage: expected?.lineage ?? crypto.randomUUID(), ...(expected ? { hanviParent: expected.id } : {}) },
+          hanviLineage: expected?.lineage ?? crypto.randomUUID(), ...(parentId ? { hanviParent: parentId } : {}) },
       }),
     })
     const session = start.headers.get('Location')
@@ -371,17 +312,28 @@ export class GoogleDrive {
     if (!url || url.protocol !== 'https:' || !url.hostname.endsWith('.googleapis.com')) {
       throw new Error('Google Drive did not provide an upload URL.')
     }
-    const file = checkedFile(await this.upload(url, bytes, onProgress))
-    if (file.name !== fileName || file.sha256Checksum !== hash || file.sqliteSha256 !== sqliteSha256 || file.id === expected?.id) {
+    const file = driveFile(await this.upload(url, bytes, onProgress))
+    if (!file || file.name !== fileName || file.sha256Checksum !== hash || file.sqliteSha256 !== sqliteSha256 ||
+        current.some((entry) => entry.id === file.id)) {
       throw new Error('Could not verify the uploaded dictionary. Check Drive again.')
     }
-    // An updated client never writes bytes to an existing snapshot ID. Competing
-    // publishes can only create separate copies, and both retire the same old ID.
-    if (expected) {
+    let cleanupPending = false
+    try {
       const latest = await this.find()
-      if (latest.some((entry) => sameDriveFile(entry, file)) &&
-          latest.some((entry) => sameDriveFile(entry, expected))) await this.retire(expected, expected.name === legacyName)
+      const kept = latest.slice(0, versionLimit)
+      const expired = latest.slice(versionLimit)
+      // Only remove versions reviewed before upload after Drive lists the new copy among the retained versions.
+      if (expired.length && kept.some((entry) => sameDriveFile(entry, file))) {
+        for (const entry of expired.reverse()) {
+          if (current.some((previous) => sameDriveFile(previous, entry))) await this.deleteVersion(entry)
+          else cleanupPending = true
+        }
+      } else {
+        cleanupPending = expired.length > 0
+      }
+    } catch {
+      cleanupPending = true
     }
-    return file
+    return { file, cleanupPending }
   }
 }

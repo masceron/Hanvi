@@ -24,6 +24,8 @@ For profile-guided optimization (PGO), put UTF-8 `.txt` files in `train/` and co
 
 Enable the Drive API in Google Cloud and add `https://www.googleapis.com/auth/drive.appdata` to OAuth consent. Create both OAuth clients in the same project to share a dictionary across desktop and web.
 
+Publishing keeps the five newest Drive versions, including copies from the old archive list. **Use Drive copy** loads the newest. Open **Drive versions** to use, download, or delete a specific copy. Update all clients to see newly published versions.
+
 ## Acknowledgments
 
 The weighted dictionary segmentation in Chivi’s translation engine inspired Hanvi’s frequency mode. [qt_v1 by NPN](https://github.com/chi-vi/qt_v1)

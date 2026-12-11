@@ -46,7 +46,7 @@ private:
         QString error_message;
     };
 
-    enum class Operation { Check, Publish, Download, Archives };
+    enum class Operation { Check, Publish, Download, Versions, ExportVersion, DeleteVersion };
 
     struct RemoteFile {
         QString id;
@@ -57,6 +57,8 @@ private:
         QString created;
         QString lineage;
         QString parent_id;
+
+        [[nodiscard]] const QByteArray &content_hash() const { return sqlite_hash.isEmpty() ? hash : sqlite_hash; }
 
         bool operator==(const RemoteFile &other) const {
             return id == other.id && hash == other.hash && sqlite_hash == other.sqlite_hash &&
@@ -85,42 +87,38 @@ private:
 
     void finish(const QString &message = {}, bool notify = false);
 
-    void sync(Operation operation);
+    void sync(Operation operation, std::optional<RemoteFile> selected = {});
 
-    void reconcile(Operation operation, const std::optional<RemoteFile> &remote);
+    void reconcile(Operation operation, const std::optional<RemoteFile> &remote, bool selected, bool older_version);
 
-    static std::optional<RemoteFile> remote_file(const QJsonObject &file, bool archived = false);
+    static std::optional<RemoteFile> remote_file(const QJsonObject &file);
 
-    void find_remote(RemoteHandler handler, bool archived = false, const QString &page = {},
+    void find_remote(RemoteHandler handler, std::function<void()> on_error = {}, const QString &page = {},
                      QList<RemoteFile> found = {});
 
-    void show_archives(const QList<RemoteFile> &files);
+    void show_versions(const QList<RemoteFile> &files);
 
-    void delete_archive(RemoteFile file);
+    void delete_selected_version(RemoteFile file);
 
-    bool show_copies(const QList<RemoteFile> &files);
+    void delete_version(const RemoteFile &file, std::function<void()> done, std::function<void()> on_error = {});
 
-    void review_copies(const QList<RemoteFile> &files);
-
-    void keep_copy(const RemoteFile &chosen, const QList<RemoteFile> &expected);
-
-    void retire_copies(QList<RemoteFile> files, const QByteArray &kept_hash, std::function<void()> done);
+    void prune_versions(QList<RemoteFile> expired, std::function<void()> done, std::function<void()> on_error);
 
     QNetworkReply *request(QNetworkRequest request, const QByteArray &method, const QByteArray &body,
-                           ReplyHandler handler, bool allow_missing = false);
+                           ReplyHandler handler, bool allow_missing = false, std::function<void()> on_error = {});
 
     void download(const RemoteFile &remote, std::function<void(const QByteArray &)> handler);
 
-    void export_replaced_copy(Operation operation, const RemoteFile &remote, const QByteArray &local_hash);
+    void export_dictionary(const std::optional<RemoteFile> &remote, const QByteArray &local_hash = {});
 
-    void publish(const QByteArray &local_hash, const std::optional<RemoteFile> &expected);
+    void publish(const QByteArray &local_hash, const std::optional<RemoteFile> &expected, const QString &parent_id);
 
     void upload_snapshot(const QByteArray &local_hash, const std::optional<RemoteFile> &expected,
-                         const UploadSnapshot &snapshot);
+                         const QString &parent_id, const UploadSnapshot &snapshot);
 
-    void apply(const RemoteFile &remote, const QByteArray &local_hash, const QByteArray &bytes);
+    void apply(const RemoteFile &remote, const QByteArray &local_hash, const QByteArray &bytes, bool older_version);
 
-    bool remember(const RemoteFile &remote, const QByteArray &local_hash);
+    bool remember(const RemoteFile &remote, const QByteArray &local_hash, bool older_version = false);
 
     [[nodiscard]] QString credential_key() const;
 
@@ -133,11 +131,11 @@ private:
     OAuthReplyHandler callback_;
     QTimer poll_;
     QTimer auth_timeout_;
-    QList<RemoteFile> archives_;
+    QList<RemoteFile> versions_;
+    std::optional<RemoteFile> selected_after_authorization_;
     Operation after_authorization_ = Operation::Check;
     bool busy_ = false;
     bool authorizing_ = false;
     bool started_ = false;
-    bool has_competing_copies_ = false;
-    bool archives_open_ = false;
+    bool versions_open_ = false;
 };

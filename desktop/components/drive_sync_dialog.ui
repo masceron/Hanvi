@@ -77,14 +77,14 @@
       <item>
        <widget class="QPushButton" name="publish">
         <property name="text"><string>Publish to Drive</string></property>
-        <property name="toolTip"><string>Send this computer's dictionary to Google Drive.</string></property>
+        <property name="toolTip"><string>Publishing keeps the five newest versions on Drive.</string></property>
         <property name="autoDefault"><bool>false</bool></property>
        </widget>
       </item>
       <item>
        <widget class="QPushButton" name="use_drive">
         <property name="text"><string>Use Drive copy</string></property>
-        <property name="toolTip"><string>Replace this computer's dictionary with the Google Drive copy.</string></property>
+        <property name="toolTip"><string>Use the newest dictionary on Drive.</string></property>
         <property name="autoDefault"><bool>false</bool></property>
        </widget>
       </item>
@@ -92,35 +92,41 @@
     </widget>
    </item>
    <item>
-    <widget class="QPushButton" name="open_archives">
-     <property name="text"><string>Archived dictionaries</string></property>
+    <widget class="QPushButton" name="open_versions">
+     <property name="text"><string>Drive versions</string></property>
      <property name="autoDefault"><bool>false</bool></property>
     </widget>
    </item>
    <item>
-    <widget class="QWidget" name="archives" native="true">
+    <widget class="QWidget" name="versions" native="true">
      <property name="visible"><bool>false</bool></property>
-     <layout class="QVBoxLayout" name="archive_layout">
+     <layout class="QVBoxLayout" name="version_layout">
       <property name="leftMargin"><number>0</number></property>
       <property name="topMargin"><number>0</number></property>
       <property name="rightMargin"><number>0</number></property>
       <property name="bottomMargin"><number>0</number></property>
       <item>
-       <widget class="QListWidget" name="archive_list">
+       <widget class="QListWidget" name="version_list">
         <property name="minimumSize"><size><width>0</width><height>120</height></size></property>
-        <property name="accessibleName"><string>Archived dictionaries</string></property>
+        <property name="accessibleName"><string>Drive versions</string></property>
        </widget>
       </item>
       <item>
-       <layout class="QHBoxLayout" name="archive_actions">
+       <layout class="QHBoxLayout" name="version_actions">
         <item>
-         <widget class="QPushButton" name="export_archive">
-          <property name="text"><string>Export…</string></property>
+         <widget class="QPushButton" name="use_version">
+          <property name="text"><string>Use selected version</string></property>
           <property name="autoDefault"><bool>false</bool></property>
          </widget>
         </item>
         <item>
-         <widget class="QPushButton" name="delete_archive">
+         <widget class="QPushButton" name="download_version">
+          <property name="text"><string>Download…</string></property>
+          <property name="autoDefault"><bool>false</bool></property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="delete_selected_version">
           <property name="text"><string>Delete</string></property>
           <property name="autoDefault"><bool>false</bool></property>
          </widget>
