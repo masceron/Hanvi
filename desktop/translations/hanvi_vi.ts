@@ -660,6 +660,10 @@
         <translation>Hoàn tác thay đổi</translation>
     </message>
     <message>
+        <source>Undoing change…</source>
+        <translation>Đang hoàn tác thay đổi…</translation>
+    </message>
+    <message>
         <source>Could not write to the dictionary.</source>
         <translation>Không ghi được vào từ điển.</translation>
     </message>

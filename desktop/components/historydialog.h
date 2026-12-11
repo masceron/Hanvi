@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDialog>
+#include <QFutureWatcher>
 #include <vector>
 #include "core/history.h"
 
@@ -19,8 +20,19 @@ public:
 signals:
     void entries_changed();
 
+protected:
+    void done(int result) override;
+
 private:
-    void reload(int select_id);
+    struct UndoResult {
+        int id;
+        UndoState state;
+        std::vector<HistoryAction> actions;
+    };
+
+    void populate(std::vector<HistoryAction> actions, int select_id = 0);
+
+    void finish_undo();
 
     void undo_selected();
 
@@ -33,6 +45,9 @@ private:
     QTableWidget *table_ = nullptr;
     QPushButton *undo_button_ = nullptr;
     QPushButton *clear_button_ = nullptr;
+    QPushButton *close_button_ = nullptr;
     QLabel *status_ = nullptr;
     std::vector<HistoryAction> actions_;
+    QFutureWatcher<UndoResult> undo_;
+    bool undo_in_progress_ = false;
 };
