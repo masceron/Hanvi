@@ -260,7 +260,7 @@ bool edit_chapter_marker(const QByteArray &text_signature, QList<ChapterMarker> 
 
 QByteArray novel_text_signature(const QString &text) {
     return QCryptographicHash::hash(QByteArrayView(reinterpret_cast<const char *>(text.utf16()),
-                                                  text.size() * sizeof(char16_t)), QCryptographicHash::Sha256);
+                                                   text.size() * sizeof(char16_t)), QCryptographicHash::Sha256);
 }
 
 QString drive_novel_device() {
@@ -290,45 +290,59 @@ QString read_cached_drive_novel(const QString &path) {
 
 QJsonObject drive_novel_reading(const RecentNovel &novel, const QString &text) {
     const auto pages = paginate_q(text, std::clamp(novel.page_length, 1000, 50000));
-    const auto offset = novel.source_offset >= 0 ? novel.source_offset
-        : pages.isEmpty() ? 0 : pages.at(std::min<qsizetype>(novel.page, pages.size() - 1)).data() - text.constData();
+    const auto offset = novel.source_offset >= 0
+                            ? novel.source_offset
+                            : pages.isEmpty()
+                                  ? 0
+                                  : pages.at(std::min<qsizetype>(novel.page, pages.size() - 1)).data() - text.
+                                    constData();
     const auto nameset = std::ranges::find(hanvi::name_sets, novel.name_set_id, &hanvi::NameSet::index);
     const auto title = novel.title.isEmpty() ? QFileInfo(novel.path).fileName() : novel.title;
-    return {{"title", title}, {"offset", offset}, {"pageLength", novel.page_length},
-            {"nameset", nameset == hanvi::name_sets.end() ? QString{} : to_qstring(nameset->title)},
-            {"overrides", write_overrides(novel.overrides_by_text.value(novel.text_signature))},
-            {"chapters", chapter_marker_entries(load_chapter_markers(novel.text_signature))}};
+    return {
+        {"title", title}, {"offset", offset}, {"pageLength", novel.page_length},
+        {"nameset", nameset == hanvi::name_sets.end() ? QString{} : to_qstring(nameset->title)},
+        {"overrides", write_overrides(novel.overrides_by_text.value(novel.text_signature))},
+        {"chapters", chapter_marker_entries(load_chapter_markers(novel.text_signature))}
+    };
 }
 
 bool import_drive_novel(RecentNovel &novel, const QString &text, const QJsonObject &state) {
     novel.title = state.value("title").toString().trimmed().left(256);
-    if (novel.title.isEmpty() || !state.value("overrides").isArray() || !state.value("chapters").isArray()) return false;
+    if (novel.title.isEmpty() || !state.value("overrides").isArray() || !state.value("chapters").isArray()) return
+            false;
     novel.page_length = std::clamp(state.value("pageLength").toInt(5000), 1000, 50000);
     novel.source_offset = std::clamp<qint64>(state.value("offset").toInteger(), 0, text.size() - 1);
     novel.text_signature = novel_text_signature(text);
     const auto name = state.value("nameset").toString();
-    const auto nameset = std::ranges::find_if(hanvi::name_sets, [&](const auto &set) { return to_qstring(set.title) == name; });
+    const auto nameset = std::ranges::find_if(hanvi::name_sets, [&](const auto &set) {
+        return to_qstring(set.title) == name;
+    });
     if (!name.isEmpty() && nameset != hanvi::name_sets.end()) novel.name_set_id = nameset->index;
 
     auto settings = read_settings();
     auto &fixes = novel.overrides_by_text[novel.text_signature];
-    for (const auto &local : recent_novels_of(settings)) {
-        for (const auto &fix : local.overrides_by_text.value(novel.text_signature)) {
-            if (std::ranges::none_of(fixes, [&](const auto &other) { return other.offset == fix.offset && other.cn == fix.cn; }))
+    for (const auto &local: recent_novels_of(settings)) {
+        for (const auto &fix: local.overrides_by_text.value(novel.text_signature)) {
+            if (std::ranges::none_of(fixes, [&](const auto &other) {
+                return other.offset == fix.offset && other.cn == fix.cn;
+            }))
                 fixes.push_back(fix);
         }
     }
     const auto source = q_to_u16(text);
-    for (auto &fix : read_overrides(state.value("overrides"))) {
+    for (auto &fix: read_overrides(state.value("overrides"))) {
         if (fix.offset >= source.size() || !source.substr(fix.offset).starts_with(fix.cn)) continue;
-        if (std::ranges::none_of(fixes, [&](const auto &other) { return other.offset == fix.offset && other.cn == fix.cn; }))
+        if (std::ranges::none_of(fixes, [&](const auto &other) {
+            return other.offset == fix.offset && other.cn == fix.cn;
+        }))
             fixes.push_back(std::move(fix));
     }
     auto stored = settings.value("chapterMarkers").toObject();
     const auto key = QString::fromLatin1(novel.text_signature.toHex());
     auto markers = chapter_markers_of(stored.value(key).toArray());
-    for (auto &marker : chapter_markers_of(state.value("chapters").toArray())) {
-        if (marker.offset < source.size() && std::ranges::find(markers, marker.offset, &ChapterMarker::offset) == markers.end())
+    for (auto &marker: chapter_markers_of(state.value("chapters").toArray())) {
+        if (marker.offset < source.size() && std::ranges::find(markers, marker.offset, &ChapterMarker::offset) ==
+            markers.end())
             markers.append(std::move(marker));
     }
     std::ranges::sort(markers, {}, &ChapterMarker::offset);

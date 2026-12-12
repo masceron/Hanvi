@@ -52,9 +52,15 @@ struct RecentNovel {
                                        size_t offset, const QString &title);
 
 [[nodiscard]] QByteArray novel_text_signature(const QString &text);
+
 [[nodiscard]] QJsonObject drive_novel_reading(const RecentNovel &novel, const QString &text);
+
 [[nodiscard]] bool import_drive_novel(RecentNovel &novel, const QString &text, const QJsonObject &state);
+
 [[nodiscard]] QString drive_novel_device();
+
 [[nodiscard]] QDir drive_novel_cache();
+
 [[nodiscard]] bool is_cached_drive_novel(const QString &path);
+
 [[nodiscard]] QString read_cached_drive_novel(const QString &path);

@@ -28,7 +28,9 @@ public:
     ~DriveSyncDialog() override;
 
     void start();
+
     void show_dictionary();
+
     void show_novels();
 
 signals:
@@ -37,7 +39,9 @@ signals:
     void dictionary_changed();
 
     void notice(const QString &message);
+
     void novel_sync_requested();
+
     void novel_downloaded(const QString &fingerprint, const QString &text, const QJsonObject &reading);
 
 private:
@@ -53,8 +57,10 @@ private:
         QString error_message;
     };
 
-    enum class Operation { Check, Publish, Download, Versions, ExportVersion, DeleteVersion,
-        Novels, SyncNovels, OpenNovel, DeleteNovel };
+    enum class Operation {
+        Check, Publish, Download, Versions, ExportVersion, DeleteVersion,
+        Novels, SyncNovels, OpenNovel, DeleteNovel
+    };
 
     struct NovelFile {
         QString id;
@@ -146,13 +152,19 @@ private:
     bool remember(const RemoteFile &remote, const QByteArray &local_hash, bool older_version = false);
 
     void sync_novels(Operation operation);
+
     void refresh_novels(const QString &message = {});
+
     void find_novel_files(NovelFilesHandler handler, const QString &page = {}, QList<NovelFile> found = {});
+
     void publish_novels(QList<RecentNovel> recent, const QList<NovelFile> &files, const QString &device,
                         QSet<QString> published = {});
+
     void upload_novel_file(const QString &name, const QString &title, const QByteArray &bytes,
                            const QString &existing, std::function<void()> done);
+
     void download_novel_file(const NovelFile &file, qint64 limit, std::function<void(QByteArray)> done);
+
     void delete_novel_files(QList<NovelFile> files);
 
     [[nodiscard]] QString credential_key() const;

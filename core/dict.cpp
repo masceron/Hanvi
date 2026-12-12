@@ -187,8 +187,8 @@ namespace hanvi {
             if (idx == text.size()) break;
             const char32_t next_cp = utf16_code_point_at(text, idx);
             // Keep runs of unknown supplementary characters (such as emoji) together.
-            if (length == 2 && sv.empty() && next_cp > 0xFFFF && detail::find_sv_reading(next_cp).text.empty()) continue
-                    ;
+            if (length == 2 && sv.empty() && next_cp > 0xFFFF && detail::find_sv_reading(next_cp).text.empty())
+                continue;
             reading += u' ';
         }
         return reading;

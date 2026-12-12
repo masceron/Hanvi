@@ -221,9 +221,10 @@ namespace hanvi::detail {
                 }
                 const auto result = dictionary.find_exact(key);
                 if (!result.name.isNull()) return {.length = length, .priority = NAME, .translation = result.name};
-                if (!result.phrase.isNull()) return {
-                    .length = length, .priority = PHRASE, .translation = result.phrase
-                };
+                if (!result.phrase.isNull())
+                    return {
+                        .length = length, .priority = PHRASE, .translation = result.phrase
+                    };
             }
             return {};
         }

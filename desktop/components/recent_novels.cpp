@@ -244,7 +244,9 @@ void MainWindow::open_drive_novel(const QString &fingerprint, const QString &tex
         return;
     }
 
-    const auto existing = std::ranges::find_if(tabs, [&](const auto &tab) { return same_novel_path(tab->source_path, path); });
+    const auto existing = std::ranges::find_if(tabs, [&](const auto &tab) {
+        return same_novel_path(tab->source_path, path);
+    });
     if (existing != tabs.end()) {
         const auto index = static_cast<int>(existing - tabs.begin());
         switch_to_tab(index);

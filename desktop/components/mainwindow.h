@@ -205,6 +205,7 @@ private:
     void update_chrome_icons() const;
 
     bool open_file_path(const QString &name, const QString &previous_path = {});
+
     void open_drive_novel(const QString &fingerprint, const QString &text, const QJsonObject &state);
 
     void open_dropped_text(const QString &text);
