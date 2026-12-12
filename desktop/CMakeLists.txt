@@ -71,6 +71,7 @@ add_executable(Hanvi WIN32
         components/mainwindow_fixes.cpp
         components/novel_fixes_dialog.ui
         components/mainwindow_contents.cpp
+        components/two_line_item_delegate.h
         components/recent_novels.cpp
         components/dictpopup.cpp
         components/dictpopup.h

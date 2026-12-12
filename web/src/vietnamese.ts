@@ -382,6 +382,7 @@ export const vietnamese = {
   "Downloading novel…": "Đang tải truyện…",
   "No novels on Drive.": "Không có truyện trên Drive.",
   "Invalid novel file on Drive.": "Tệp truyện trên Drive không hợp lệ.",
+  "Could not compress the novel for Drive.": "Không thể nén truyện để tải lên Drive.",
   "No recent novel files are available to sync.": "Không có tệp truyện gần đây nào có thể đồng bộ.",
   "Synced {0} recent novel(s).": "Đã đồng bộ {0} truyện gần đây.",
 }

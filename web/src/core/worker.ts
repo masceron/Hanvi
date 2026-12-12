@@ -294,6 +294,18 @@ const api = {
     if (!bytes.byteLength) throw new Error('Could not compress the local dictionary.')
     return Comlink.transfer({ bytes, sqliteSha256: expectedLocal }, [bytes.buffer])
   }),
+  compressDriveNovel: async (plain: Uint8Array<ArrayBuffer>, limit: number) => {
+    await api.init()
+    const bytes: Uint8Array<ArrayBuffer> = hanvi.compressDriveNovel(plain, limit)
+    if (!bytes.byteLength) throw new Error('Could not compress the novel for Drive.')
+    return Comlink.transfer(bytes, [bytes.buffer])
+  },
+  decompressDriveNovel: async (compressed: Uint8Array<ArrayBuffer>, limit: number) => {
+    await api.init()
+    const bytes: Uint8Array<ArrayBuffer> = hanvi.decompressDriveNovel(compressed, limit)
+    if (!bytes.byteLength) throw new Error('Invalid novel file on Drive.')
+    return Comlink.transfer(bytes, [bytes.buffer])
+  },
   exportDriveLocalCopy: (expectedLocal: string) => withDriveDictionary(async () => {
     const bytes = await snapshotForDrive(expectedLocal)
     return Comlink.transfer(bytes, [bytes.buffer])

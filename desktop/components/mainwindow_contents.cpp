@@ -2,16 +2,13 @@
 #include "ui_mainwindow.h"
 
 #include "documents/document_session.h"
+#include "two_line_item_delegate.h"
 
-#include <QApplication>
 #include <QInputDialog>
 #include <QMessageBox>
-#include <QPainter>
 #include <QScrollBar>
 #include <QShortcut>
 #include <QSignalBlocker>
-#include <QStyle>
-#include <QStyledItemDelegate>
 #include <QVariantAnimation>
 #include <algorithm>
 
@@ -19,53 +16,6 @@ namespace {
     size_t chapter_offset(const QListWidgetItem &item) {
         return static_cast<size_t>(item.data(Qt::UserRole).toULongLong());
     }
-
-    class ChapterDelegate final : public QStyledItemDelegate {
-    public:
-        using QStyledItemDelegate::QStyledItemDelegate;
-
-        QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &) const override {
-            return {1, 26 + 2 * option.fontMetrics.height()};
-        }
-
-        void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
-            auto row = option;
-            initStyleOption(&row, index);
-            const auto title = row.text;
-            row.text.clear();
-            const auto *style = row.widget ? row.widget->style() : QApplication::style();
-            style->drawControl(QStyle::CE_ItemViewItem, &row, painter, row.widget);
-
-            painter->save();
-            const auto text = row.rect.adjusted(12, 0, -32, 0);
-            const auto text_color = row.palette.color(QPalette::Text);
-            auto title_font = row.font;
-            title_font.setWeight(QFont::DemiBold);
-            const QFontMetrics title_metrics(title_font);
-            painter->setFont(title_font);
-            painter->setPen(text_color);
-            const int baseline = row.rect.top() + 10 + title_metrics.ascent();
-            painter->drawText(text.left(), baseline,
-                              title_metrics.elidedText(title, Qt::ElideRight, text.width()));
-
-            auto page_font = row.font;
-            if (page_font.pointSizeF() > 2) page_font.setPointSizeF(page_font.pointSizeF() - 1);
-            painter->setFont(page_font);
-            auto muted = text_color;
-            muted.setAlphaF(0.68f);
-            painter->setPen(muted);
-            painter->drawText(text.left(), baseline + 4 + QFontMetrics(page_font).height(),
-                              index.data(Qt::AccessibleDescriptionRole).toString());
-
-            painter->setRenderHint(QPainter::Antialiasing);
-            painter->setPen(QPen(muted, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-            const int x = row.rect.right() - 16;
-            const int y = row.rect.center().y();
-            const QPoint chevron[] = {{x - 2, y - 4}, {x + 2, y}, {x - 2, y + 4}};
-            painter->drawPolyline(chevron, 3);
-            painter->restore();
-        }
-    };
 }
 
 void MainWindow::setup_contents() {
@@ -73,7 +23,7 @@ void MainWindow::setup_contents() {
     toggle->setAutoRepeat(false);
     connect(toggle, &QShortcut::activated, ui->contents, &QPushButton::click);
 
-    ui->chapter_list->setItemDelegate(new ChapterDelegate(ui->chapter_list));
+    ui->chapter_list->setItemDelegate(new TwoLineItemDelegate(ui->chapter_list, true));
     contents_slide = new QVariantAnimation(ui->contents_panel);
     contents_slide->setStartValue(0.0);
     contents_slide->setEndValue(1.0);

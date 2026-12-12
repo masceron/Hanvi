@@ -1,4 +1,5 @@
 #include "drive_sync_dialog.h"
+#include "two_line_item_delegate.h"
 #include "ui_drive_sync_dialog.h"
 
 #include "app/app.h"
@@ -217,7 +218,7 @@ DriveSyncDialog::DriveSyncDialog(QString dictionary_path, DictionaryAccess &acce
     connect(ui_->client_id, &QLineEdit::textChanged, this, &DriveSyncDialog::refresh_controls);
     connect(ui_->client_secret, &QLineEdit::textChanged, this, &DriveSyncDialog::refresh_controls);
     connect(ui_->check_now, &QPushButton::clicked, this, [this] {
-        sync(novels_open_ ? Operation::Novels : versions_open_ ? Operation::Versions : Operation::Check);
+        sync(versions_open_ ? Operation::Versions : Operation::Check);
     });
     connect(ui_->publish, &QPushButton::clicked, this, [this] { sync(Operation::Publish); });
     connect(ui_->use_drive, &QPushButton::clicked, this, [this] { sync(Operation::Download); });
@@ -240,15 +241,15 @@ DriveSyncDialog::DriveSyncDialog(QString dictionary_path, DictionaryAccess &acce
     connect(ui_->delete_selected_version, &QPushButton::clicked, this, [this] {
         sync(Operation::DeleteVersion, versions_.value(ui_->version_list->currentRow()));
     });
-    connect(ui_->open_novels, &QPushButton::clicked, this, [this] {
-        if (!novels_open_) show_novels();
-        else {
-            novels_open_ = false;
-            finish(tr("Connected to Google Drive."));
-            adjustSize();
-        }
+    connect(ui_->open_novels, &QPushButton::clicked, this, &DriveSyncDialog::show_novels);
+    connect(ui_->back_from_novels, &QPushButton::clicked, this, [this] {
+        novels_open_ = false;
+        finish(tr("Connected to Google Drive."));
+        adjustSize();
     });
-    connect(ui_->novel_list, &QListWidget::currentRowChanged, this, &DriveSyncDialog::refresh_controls);
+    ui_->novel_list->setItemDelegate(new TwoLineItemDelegate(ui_->novel_list));
+    connect(ui_->novel_list, &QListWidget::itemSelectionChanged, this, &DriveSyncDialog::refresh_controls);
+    connect(ui_->refresh_novel_list, &QPushButton::clicked, this, [this] { sync(Operation::Novels); });
     connect(ui_->sync_novels, &QPushButton::clicked, this, [this] { sync(Operation::SyncNovels); });
     connect(ui_->resume_novel, &QPushButton::clicked, this, [this] { sync(Operation::OpenNovel); });
     connect(ui_->delete_novel, &QPushButton::clicked, this, [this] { sync(Operation::DeleteNovel); });
@@ -376,9 +377,9 @@ void DriveSyncDialog::refresh_controls() {
     ui_->credentials->setEnabled(!busy_);
     ui_->connect_google->setVisible(!connected);
     ui_->connect_google->setEnabled(!busy_ && configured);
-    ui_->check_now->setVisible(connected);
+    ui_->check_now->setVisible(connected && !novels_open_);
     ui_->check_now->setEnabled(!busy_ && connected);
-    ui_->check_now->setText(versions_open_ || novels_open_ ? tr("Refresh") : tr("Check now"));
+    ui_->check_now->setText(versions_open_ ? tr("Refresh") : tr("Check now"));
     ui_->copy_controls->setVisible(connected && !versions_open_ && !novels_open_);
     ui_->copy_controls->setEnabled(!busy_);
     ui_->open_versions->setVisible(connected && !novels_open_);
@@ -390,16 +391,20 @@ void DriveSyncDialog::refresh_controls() {
     ui_->use_version->setEnabled(can_download && can_apply_());
     ui_->download_version->setEnabled(can_download);
     ui_->delete_selected_version->setEnabled(!busy_ && version_selected);
-    ui_->open_novels->setVisible(connected && !versions_open_);
+    ui_->open_novels->setVisible(connected && !versions_open_ && !novels_open_);
     ui_->open_novels->setEnabled(!busy_);
-    ui_->open_novels->setText(novels_open_ ? tr("Back to Drive Sync") : tr("Drive novels"));
-    ui_->novels->setVisible(connected && novels_open_);
+    const bool novels_visible = connected && novels_open_;
+    ui_->novels->setVisible(novels_visible);
+    ui_->back_from_novels->setEnabled(!busy_);
+    ui_->refresh_novel_list->setEnabled(!busy_);
     ui_->novel_list->setEnabled(!busy_);
     ui_->sync_novels->setEnabled(!busy_);
-    const bool novel_selected = !busy_ && ui_->novel_list->currentRow() >= 0;
-    ui_->resume_novel->setEnabled(novel_selected);
-    ui_->delete_novel->setEnabled(novel_selected);
-    ui_->disconnect->setVisible(connected);
+    const auto selected_count = ui_->novel_list->selectedItems().size();
+    ui_->resume_novel->setVisible(novels_visible);
+    ui_->resume_novel->setEnabled(!busy_ && selected_count == 1);
+    ui_->delete_novel->setVisible(novels_visible);
+    ui_->delete_novel->setEnabled(!busy_ && selected_count > 0);
+    ui_->disconnect->setVisible(connected && !novels_open_);
     ui_->disconnect->setEnabled(!busy_);
 }
 

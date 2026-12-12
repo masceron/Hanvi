@@ -3,6 +3,7 @@
 
 #include "app/desktop_io.h"
 #include "core/converter.h"
+#include "core/drive_codec.h"
 #include "qt_utils.h"
 
 #include <QCryptographicHash>
@@ -14,10 +15,12 @@
 #include <QMessageBox>
 #include <QNetworkReply>
 #include <QRegularExpression>
+#include <QSignalBlocker>
 #include <QStringDecoder>
 #include <QUrlQuery>
 #include <QtConcurrentRun>
 #include <algorithm>
+#include <utility>
 
 namespace {
     const QString api = QStringLiteral("https://www.googleapis.com/drive/v3/files");
@@ -26,13 +29,19 @@ namespace {
     const QString prefix = QStringLiteral("hanvi.novel.v1.");
     constexpr qint64 text_limit = 32 * 1024 * 1024;
     constexpr qint64 state_limit = 2 * 1024 * 1024;
-    const QRegularExpression reading_name(QStringLiteral("^hanvi\\.novel\\.v1\\.state\\.([a-f0-9]{64})\\.([a-f0-9-]{36})\\.json$"));
+    const QRegularExpression reading_name(
+        QStringLiteral("^hanvi\\.novel\\.v1\\.state\\.([a-f0-9]{64})\\.([a-f0-9-]{36})\\.json\\.zst$"));
 
     QByteArray hash(const QByteArray &bytes) {
         return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
     }
 
-    QString text_name(const QString &fingerprint) { return prefix + "text." + fingerprint + ".txt"; }
+    QString text_name(const QString &fingerprint) { return prefix + "text." + fingerprint + ".txt.zst"; }
+
+    bool is_novel_text(const auto &file, const QString &name) {
+        return file.name == name && file.checksum.size() == 64 &&
+               file.size > 0 && file.size <= static_cast<qint64>(hanvi::drive_payload_bound(text_limit));
+    }
 
     QString file_id(const QString &id) { return QString::fromLatin1(QUrl::toPercentEncoding(id)); }
 }
@@ -63,17 +72,18 @@ void DriveSyncDialog::sync_novels(Operation operation) {
         });
         return;
     }
-    const auto row = ui_->novel_list->currentRow();
-    if (row < 0 || row >= novels_.size()) { finish(); return; }
-    const auto copy = novels_.at(row);
+    const auto selected = ui_->novel_list->selectedItems();
     if (operation == Operation::OpenNovel) {
+        if (selected.size() != 1) { finish(); return; }
+        const auto copy = novels_.at(ui_->novel_list->row(selected.front()));
         if (!can_apply_()) { finish(tr("Finish the current edit before opening a Drive novel.")); return; }
         ui_->status->setText(tr("Downloading novel…"));
-        download_novel_file(copy.reading, state_limit, [this, copy](const QByteArray &bytes) {
+        download_novel_file(copy.reading, state_limit, {}, [this, copy](const QByteArray &bytes) {
             const auto state = QJsonDocument::fromJson(bytes).object();
             if (state.value("title").toString().trimmed().isEmpty() || !state.value("chapters").isArray() ||
                 !state.value("overrides").isArray()) { finish(tr("Invalid novel file on Drive.")); return; }
-            download_novel_file(copy.text, text_limit, [this, fingerprint = copy.fingerprint, state](const QByteArray &body) {
+            download_novel_file(copy.text, text_limit, copy.fingerprint.toLatin1(),
+                                [this, fingerprint = copy.fingerprint, state](const QByteArray &body) {
                 QStringDecoder decode(QStringDecoder::Utf8, QStringConverter::Flag::ConvertInitialBom);
                 const QString text = decode(body);
                 if (decode.hasError() || text.trimmed().isEmpty()) { finish(tr("Invalid novel file on Drive.")); return; }
@@ -85,19 +95,36 @@ void DriveSyncDialog::sync_novels(Operation operation) {
         });
         return;
     }
-    if (QMessageBox::question(this, tr("Delete novel from Drive?"),
-            tr("This deletes this text version and all its saved reading states from Drive. Local copies stay on this device."),
-            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) {
+    QSet<QString> fingerprints;
+    QSet<QString> text_names;
+    for (const auto *item : selected) {
+        const auto &fingerprint = novels_.at(ui_->novel_list->row(item)).fingerprint;
+        fingerprints.insert(fingerprint);
+        text_names.insert(text_name(fingerprint));
+    }
+    if (fingerprints.isEmpty()) { finish(); return; }
+    const auto question = fingerprints.size() == 1
+        ? tr("Delete this novel version and all its saved reading states from Drive?")
+        : tr("Delete these %1 novel versions and all their saved reading states from Drive?").arg(fingerprints.size());
+    QMessageBox confirm(QMessageBox::Question, tr("Delete from Drive"), question, QMessageBox::Cancel, this);
+    confirm.setInformativeText(tr("Local copies stay on this device."));
+    const auto *delete_selected = confirm.addButton(tr("Delete"), QMessageBox::DestructiveRole);
+    confirm.setDefaultButton(QMessageBox::Cancel);
+    confirm.exec();
+    if (confirm.clickedButton() != delete_selected) {
         finish();
         return;
     }
-    find_novel_files([this, fingerprint = copy.fingerprint](const auto &files) {
-        QList<NovelFile> selected;
+    find_novel_files([this, fingerprints, text_names](const auto &files) {
+        QList<NovelFile> states;
+        QList<NovelFile> texts;
         for (const auto &file : files) {
-            if (reading_name.match(file.name).captured(1) == fingerprint) selected.append(file);
+            if (text_names.contains(file.name)) texts.append(file);
+            else if (fingerprints.contains(reading_name.match(file.name).captured(1))) states.append(file);
         }
-        for (const auto &file : files) if (file.name == text_name(fingerprint)) selected.append(file);
-        delete_novel_files(std::move(selected));
+        states.append(texts);
+        ui_->status->setText(tr("Deleting from Drive…"));
+        delete_novel_files(std::move(states));
     });
 }
 
@@ -137,8 +164,12 @@ void DriveSyncDialog::find_novel_files(NovelFilesHandler handler, const QString 
 
 void DriveSyncDialog::refresh_novels(const QString &message) {
     find_novel_files([this, message](const auto &files) {
-        const auto row = ui_->novel_list->currentRow();
-        const auto selected = novels_.value(row).reading.id;
+        const QSignalBlocker selection_updates(ui_->novel_list);
+        const bool first_load = novels_.isEmpty();
+        const auto current = novels_.value(ui_->novel_list->currentRow()).reading.id;
+        QSet<QString> selected;
+        for (const auto *item : ui_->novel_list->selectedItems())
+            selected.insert(novels_.at(ui_->novel_list->row(item)).reading.id);
         ui_->novel_list->clear();
         novels_.clear();
         QSet<QString> seen;
@@ -148,7 +179,7 @@ void DriveSyncDialog::refresh_novels(const QString &message) {
             const auto fingerprint = match.captured(1);
             const auto file_name = text_name(fingerprint);
             const auto text = std::ranges::find_if(files, [&](const auto &file) {
-                return file.name == file_name && file.checksum == fingerprint.toLatin1();
+                return is_novel_text(file, file_name);
             });
             if (text == files.end()) continue;
             seen.insert(state.name);
@@ -156,11 +187,15 @@ void DriveSyncDialog::refresh_novels(const QString &message) {
             novels_.append({fingerprint, device, *text, state});
             const auto time = QDateTime::fromString(state.modified, Qt::ISODate).toLocalTime();
             const auto title = state.title.isEmpty() ? fingerprint.left(8) : state.title.simplified().left(256);
-            ui_->novel_list->addItem(QStringLiteral("%1 · %2 · %3").arg(title,
-                QLocale().toString(time, QLocale::ShortFormat), device.left(8)));
-            if (state.id == selected) ui_->novel_list->setCurrentRow(ui_->novel_list->count() - 1);
+            const auto date = time.isValid() ? QLocale().toString(time, QLocale::ShortFormat) : tr("Unknown date");
+            const auto details = QStringLiteral("%1 · %2").arg(date, tr("Device %1").arg(device.left(8)));
+            auto *item = new QListWidgetItem(title, ui_->novel_list);
+            item->setData(Qt::AccessibleDescriptionRole, details);
+            item->setToolTip(QStringLiteral("<p>%1<br>%2</p>").arg(title.toHtmlEscaped(), details.toHtmlEscaped()));
+            if (state.id == current) ui_->novel_list->setCurrentItem(item, QItemSelectionModel::NoUpdate);
+            item->setSelected(selected.contains(state.id));
         }
-        if (!novels_.isEmpty() && ui_->novel_list->currentRow() < 0) ui_->novel_list->setCurrentRow(0);
+        if (first_load && !novels_.isEmpty()) ui_->novel_list->setCurrentRow(0);
         ui_->status->clear();
         finish(!message.isEmpty() ? message : novels_.isEmpty() ? tr("No novels on Drive.") : QString{});
     });
@@ -193,20 +228,34 @@ void DriveSyncDialog::publish_novels(QList<RecentNovel> recent, const QList<Nove
         }
         published.insert(fingerprint);
         const auto next = [this, recent, files, device, published] { publish_novels(recent, files, device, published); };
-        const auto name = prefix + "state." + fingerprint + '.' + device + ".json";
+        const auto name = prefix + "state." + fingerprint + '.' + device + ".json.zst";
         const auto title = state.value("title").toString().simplified().left(256);
         const auto source = text_name(fingerprint);
         const bool already_uploaded = std::ranges::any_of(files, [&](const auto &file) {
-            return file.name == source && file.checksum == fingerprint.toLatin1();
+            return is_novel_text(file, source);
         });
-        // The list only displays complete pairs, so publishing the small state first is safe to retry.
-        const auto save_text = [this, source, body, already_uploaded, next] {
-            if (already_uploaded) next();
-            else upload_novel_file(source, {}, body, {}, next);
-        };
         const auto existing = std::ranges::find(files, name, &NovelFile::name);
-        if (existing != files.end() && existing->checksum == hash(reading)) save_text();
-        else upload_novel_file(name, title, reading, existing == files.end() ? QString{} : existing->id, save_text);
+        const auto previous = existing != files.end() ? *existing : NovelFile{};
+        QtConcurrent::run([body, reading, already_uploaded] {
+            auto state_frame = QByteArray::fromStdString(hanvi::compress_drive_payload(reading, state_limit));
+            auto text_frame = already_uploaded ? QByteArray{} :
+                QByteArray::fromStdString(hanvi::compress_drive_payload(body, text_limit));
+            return std::pair{std::move(state_frame), std::move(text_frame)};
+        }).then(this, [this, name, title, source, already_uploaded, previous, next](
+                          std::pair<QByteArray, QByteArray> frames) {
+            auto &[state_frame, text_frame] = frames;
+            if (state_frame.isEmpty() || (!already_uploaded && text_frame.isEmpty())) {
+                finish(tr("Could not compress the novel for Drive."));
+                return;
+            }
+            // The list only displays complete pairs, so publishing the small state first is safe to retry.
+            const auto save_text = [this, source, text_frame = std::move(text_frame), next] {
+                if (text_frame.isEmpty()) next();
+                else upload_novel_file(source, {}, text_frame, {}, next);
+            };
+            if (previous.checksum == hash(state_frame)) save_text();
+            else upload_novel_file(name, title, state_frame, previous.id, save_text);
+        }).onFailed(this, [this] { finish(tr("Could not compress the novel for Drive.")); });
     }).onFailed(this, [this] { finish(tr("Could not read recent novels.")); });
 }
 
@@ -241,13 +290,23 @@ void DriveSyncDialog::upload_novel_file(const QString &name, const QString &titl
         });
 }
 
-void DriveSyncDialog::download_novel_file(const NovelFile &file, qint64 limit, std::function<void(QByteArray)> done) {
-    if (file.size <= 0 || file.size > limit) { finish(tr("Invalid novel file on Drive.")); return; }
+void DriveSyncDialog::download_novel_file(const NovelFile &file, qint64 limit, const QByteArray &fingerprint,
+                                         std::function<void(QByteArray)> done) {
+    if (file.size <= 0 || file.size > static_cast<qint64>(hanvi::drive_payload_bound(limit))) {
+        finish(tr("Invalid novel file on Drive."));
+        return;
+    }
     const QUrl url(api + '/' + file_id(file.id) + "?alt=media");
-    auto *reply = request(QNetworkRequest(url), "GET", {}, [this, file, done](QNetworkReply &result) {
-        auto bytes = result.readAll();
-        if (bytes.size() != file.size || hash(bytes) != file.checksum) { finish(tr("Invalid novel file on Drive.")); return; }
-        done(std::move(bytes));
+    auto *reply = request(QNetworkRequest(url), "GET", {}, [this, file, limit, fingerprint, done](QNetworkReply &result) {
+        QtConcurrent::run([bytes = result.readAll(), file, limit, fingerprint] {
+            if (bytes.size() != file.size || hash(bytes) != file.checksum) return QByteArray{};
+            auto plain = QByteArray::fromStdString(hanvi::decompress_drive_payload(bytes, limit));
+            if (!fingerprint.isEmpty() && hash(plain) != fingerprint) return QByteArray{};
+            return plain;
+        }).then(this, [this, done](QByteArray plain) {
+            if (plain.isEmpty()) finish(tr("Invalid novel file on Drive."));
+            else done(std::move(plain));
+        }).onFailed(this, [this] { finish(tr("Invalid novel file on Drive.")); });
     });
     reply->setReadBufferSize(file.size + 1);
     connect(reply, &QNetworkReply::readyRead, this, [reply, file] {
@@ -259,7 +318,11 @@ void DriveSyncDialog::download_novel_file(const NovelFile &file, qint64 limit, s
 void DriveSyncDialog::delete_novel_files(QList<NovelFile> files) {
     if (files.isEmpty()) { refresh_novels(); return; }
     const auto file = files.takeFirst();
-    request(QNetworkRequest(QUrl(api + '/' + file_id(file.id))), "DELETE", {}, [this, files](QNetworkReply &) {
-        delete_novel_files(files);
-    }, true);
+    request(QNetworkRequest(QUrl(api + '/' + file_id(file.id))), "DELETE", {},
+        [this, files = std::move(files)](QNetworkReply &) mutable { delete_novel_files(std::move(files)); },
+        true, [this] {
+            const auto message = tr("Could not delete every selected novel from Drive.");
+            if (oauth_.token().isEmpty()) finish(message);
+            else refresh_novels(message);
+        });
 }

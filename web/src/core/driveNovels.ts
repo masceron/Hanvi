@@ -1,14 +1,20 @@
+import { transfer } from 'comlink'
 import type { ChapterMarker } from '../chapterMarkers'
 import type { TokenOverride } from './types'
 import type { GoogleDrive, NovelDriveFile } from './drive'
+import { core } from './client'
 import { sha256 } from './sha256'
 
 const prefix = 'hanvi.novel.v1.'
-const textName = (fingerprint: string) => `${prefix}text.${fingerprint}.txt`
-const stateName = (fingerprint: string, device: string) => `${prefix}state.${fingerprint}.${device}.json`
+const textName = (fingerprint: string) => `${prefix}text.${fingerprint}.txt.zst`
+const stateName = (fingerprint: string, device: string) => `${prefix}state.${fingerprint}.${device}.json.zst`
+const readingName = /^hanvi\.novel\.v1\.state\.([a-f0-9]{64})\.([a-f0-9-]{36})\.json\.zst$/
 const textLimit = 32 * 1024 * 1024
 const stateLimit = 2 * 1024 * 1024
 const deviceKey = 'hanvi.driveNovelDevice'
+
+// ZSTD_compressBound for the two payload limits (both exceed 128 KiB).
+const compressedLimit = (limit: number) => limit + limit / 256
 
 export interface NovelReadingState {
   title: string
@@ -26,13 +32,19 @@ export interface CloudNovel {
   state: NovelDriveFile
 }
 
+function findText(files: NovelDriveFile[], fingerprint: string) {
+  const name = textName(fingerprint)
+  return files.find((file) => file.name === name && /^[a-f0-9]{64}$/.test(file.sha256Checksum) &&
+    Number(file.size) > 0 && Number(file.size) <= compressedLimit(textLimit))
+}
+
 export function listCloudNovels(files: NovelDriveFile[]): CloudNovel[] {
   const copies = new Map<string, CloudNovel>()
   for (const state of files) {
-    const match = /^hanvi\.novel\.v1\.state\.([a-f0-9]{64})\.([a-f0-9-]{36})\.json$/.exec(state.name)
+    const match = readingName.exec(state.name)
     if (!match || copies.has(state.name)) continue
     const [, fingerprint, device] = match
-    const text = files.find((file) => file.name === textName(fingerprint) && file.sha256Checksum === fingerprint)
+    const text = findText(files, fingerprint)
     if (text) copies.set(state.name, { fingerprint, device, text, state })
   }
   return [...copies.values()]
@@ -52,26 +64,32 @@ export async function publishNovels(drive: GoogleDrive, novels: AsyncIterable<No
     if (!bytes.length || bytes.length > textLimit || reading.length > stateLimit) continue
     const fingerprint = await sha256(bytes)
     if (published.has(fingerprint)) continue
-    const name = textName(fingerprint)
     const metadataName = stateName(fingerprint, device)
-    await drive.writeNovelFile(metadataName, state.title.replace(/\s+/g, ' ').slice(0, 256), reading,
+    const packedReading = await core.compressDriveNovel(transfer(reading, [reading.buffer]), stateLimit)
+    const packedText = findText(files, fingerprint) ? null
+      : await core.compressDriveNovel(transfer(bytes, [bytes.buffer]), textLimit)
+    await drive.writeNovelFile(metadataName, state.title.replace(/\s+/g, ' ').slice(0, 256), packedReading,
       files.find((file) => file.name === metadataName))
     // The list only shows complete pairs. A failed first upload leaves a small retryable state file.
-    if (!files.some((file) => file.name === name && file.sha256Checksum === fingerprint)) {
-      await drive.writeNovelFile(name, '', bytes)
-    }
+    if (packedText) await drive.writeNovelFile(textName(fingerprint), '', packedText)
     published.add(fingerprint)
   }
   return published.size
 }
 
 export async function readCloudNovel(drive: GoogleDrive, copy: CloudNovel) {
+  const unpack = async (file: NovelDriveFile, limit: number) => {
+    const bytes = await drive.readNovelFile(file, compressedLimit(limit))
+    return core.decompressDriveNovel(transfer(bytes, [bytes.buffer]), limit)
+  }
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-  const state = JSON.parse(decoder.decode(await drive.readNovelFile(copy.state, stateLimit))) as Partial<NovelReadingState>
+  const state = JSON.parse(decoder.decode(await unpack(copy.state, stateLimit))) as Partial<NovelReadingState>
   if (!state || typeof state.title !== 'string' || !state.title.trim() || !Array.isArray(state.chapters) || !Array.isArray(state.overrides)) {
     throw new Error('Invalid novel file on Drive.')
   }
-  const text = decoder.decode(await drive.readNovelFile(copy.text, textLimit))
+  const bytes = await unpack(copy.text, textLimit)
+  if (await sha256(bytes) !== copy.fingerprint) throw new Error('Invalid novel file on Drive.')
+  const text = decoder.decode(bytes)
   if (!text.trim()) throw new Error('Invalid novel file on Drive.')
   const fits = (offset: number) => Number.isSafeInteger(offset) && offset >= 0 && offset < text.length
   return { text, reading: {
@@ -87,8 +105,7 @@ export async function deleteCloudNovel(drive: GoogleDrive, fingerprint: string) 
   if (!/^[a-f0-9]{64}$/.test(fingerprint)) throw new Error('Invalid novel file on Drive.')
   const files = await drive.novelFiles()
   for (const file of files) {
-    if (file.name.startsWith(`${prefix}state.${fingerprint}.`) &&
-        /^[a-f0-9-]{36}\.json$/.test(file.name.slice(`${prefix}state.${fingerprint}.`.length))) await drive.deleteNovelFile(file)
+    if (readingName.exec(file.name)?.[1] === fingerprint) await drive.deleteNovelFile(file)
   }
   for (const file of files) if (file.name === textName(fingerprint)) await drive.deleteNovelFile(file)
 }

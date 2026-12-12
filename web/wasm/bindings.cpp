@@ -13,10 +13,11 @@
 using emscripten::val;
 
 namespace {
-    val drive_codec(const val &bytes, std::string (*codec)(std::string_view)) {
+    template<typename Codec>
+    val drive_codec(const val &bytes, const size_t limit, Codec codec) {
         const auto length = bytes["byteLength"].as<unsigned>();
         const auto byte_array = val::global("Uint8Array");
-        if (length > hanvi::max_compressed_snapshot_size) return byte_array.new_(0);
+        if (length > limit) return byte_array.new_(0);
 
         std::string input(length, '\0');
         val(emscripten::typed_memory_view(input.size(), reinterpret_cast<uint8_t *>(input.data())))
@@ -380,10 +381,20 @@ EMSCRIPTEN_BINDINGS (hanvi) {
     emscripten::function("closeDb", &hanvi::close_db);
     emscripten::function("saveDbCopy", &hanvi::save_db_copy);
     emscripten::function("compressDriveSnapshot", +[](const val &bytes) {
-        return drive_codec(bytes, hanvi::compress_drive_snapshot);
+        return drive_codec(bytes, hanvi::max_compressed_snapshot_size, hanvi::compress_drive_snapshot);
     });
     emscripten::function("decompressDriveSnapshot", +[](const val &bytes) {
-        return drive_codec(bytes, hanvi::decompress_drive_snapshot);
+        return drive_codec(bytes, hanvi::max_compressed_snapshot_size, hanvi::decompress_drive_snapshot);
+    });
+    emscripten::function("compressDriveNovel", +[](const val &bytes, unsigned limit) {
+        return drive_codec(bytes, limit, [limit](std::string_view plain) {
+            return hanvi::compress_drive_payload(plain, limit);
+        });
+    });
+    emscripten::function("decompressDriveNovel", +[](const val &bytes, unsigned limit) {
+        return drive_codec(bytes, hanvi::drive_payload_bound(limit), [limit](std::string_view compressed) {
+            return hanvi::decompress_drive_payload(compressed, limit);
+        });
     });
     emscripten::function("exportDb", &hanvi::export_db);
     emscripten::function("dbChangeCount", &hanvi::db_change_count);

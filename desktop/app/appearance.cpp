@@ -91,7 +91,8 @@ namespace {
 QPushButton:checked { color: #ffffff; }
 QPushButton#mark_chapter:enabled { color: #ffffff; }
 DriveSyncDialog QPushButton#connect_google:enabled,
-DriveSyncDialog QPushButton#publish:enabled { color: #ffffff; }
+DriveSyncDialog QPushButton#publish:enabled,
+DriveSyncDialog QPushButton#resume_novel:enabled { color: #ffffff; }
 QPushButton#window_close_btn:hover, QPushButton#window_close_btn:pressed { color: #ffffff; }
 QPushButton#delete_button:hover, QPushButton#clear_history_button:hover,
 QPushButton#add_button:hover, QPushButton#edit_button:hover, QPushButton#undo_button:hover,

@@ -146,43 +146,51 @@
     <widget class="QWidget" name="novels" native="true">
      <property name="visible"><bool>false</bool></property>
      <layout class="QVBoxLayout" name="novel_layout">
+      <property name="spacing"><number>10</number></property>
       <property name="leftMargin"><number>0</number></property>
       <property name="topMargin"><number>0</number></property>
       <property name="rightMargin"><number>0</number></property>
       <property name="bottomMargin"><number>0</number></property>
       <item>
-       <widget class="QLabel" name="novel_sync_hint">
-        <property name="text"><string>Sync sends the available recent novels and their reading state to Google Drive.</string></property>
-        <property name="wordWrap"><bool>true</bool></property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QListWidget" name="novel_list">
-        <property name="minimumSize"><size><width>0</width><height>144</height></size></property>
-        <property name="accessibleName"><string>Drive novels</string></property>
-       </widget>
-      </item>
-      <item>
-       <layout class="QHBoxLayout" name="novel_actions">
+       <layout class="QHBoxLayout" name="novel_toolbar">
         <item>
-         <widget class="QPushButton" name="resume_novel">
-          <property name="text"><string>Resume selected copy</string></property>
+         <widget class="QPushButton" name="back_from_novels">
+          <property name="text"><string>Back</string></property>
+          <property name="toolTip"><string>Back to Drive Sync</string></property>
           <property name="autoDefault"><bool>false</bool></property>
          </widget>
         </item>
         <item>
-         <widget class="QPushButton" name="delete_novel">
-          <property name="text"><string>Delete from Drive</string></property>
+         <spacer name="novel_toolbar_spacer">
+          <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
+         </spacer>
+        </item>
+        <item>
+         <widget class="QPushButton" name="refresh_novel_list">
+          <property name="text"><string>Refresh</string></property>
           <property name="autoDefault"><bool>false</bool></property>
          </widget>
         </item>
         <item>
          <widget class="QPushButton" name="sync_novels">
           <property name="text"><string>Sync recent novels</string></property>
+          <property name="toolTip"><string>Sync sends the available recent novels and their reading state to Google Drive.</string></property>
           <property name="autoDefault"><bool>false</bool></property>
          </widget>
         </item>
        </layout>
+      </item>
+      <item>
+       <widget class="QListWidget" name="novel_list">
+        <property name="minimumSize"><size><width>0</width><height>330</height></size></property>
+        <property name="accessibleName"><string>Drive novels</string></property>
+        <property name="accessibleDescription"><string>Use Ctrl-click or Shift-click to select multiple novels.</string></property>
+        <property name="horizontalScrollBarPolicy"><enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum></property>
+        <property name="verticalScrollMode"><enum>QAbstractItemView::ScrollMode::ScrollPerPixel</enum></property>
+        <property name="selectionMode"><enum>QAbstractItemView::SelectionMode::ExtendedSelection</enum></property>
+        <property name="spacing"><number>4</number></property>
+        <property name="uniformItemSizes"><bool>true</bool></property>
+       </widget>
       </item>
      </layout>
     </widget>
@@ -197,8 +205,23 @@
       </widget>
      </item>
      <item>
+      <widget class="QPushButton" name="delete_novel">
+       <property name="visible"><bool>false</bool></property>
+       <property name="text"><string>Delete from Drive</string></property>
+       <property name="toolTip"><string>Use Ctrl-click or Shift-click to select multiple novels.</string></property>
+       <property name="autoDefault"><bool>false</bool></property>
+      </widget>
+     </item>
+     <item>
       <widget class="QDialogButtonBox" name="buttons">
        <property name="standardButtons"><set>QDialogButtonBox::StandardButton::Close</set></property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="resume_novel">
+       <property name="visible"><bool>false</bool></property>
+       <property name="text"><string>Resume reading</string></property>
+       <property name="autoDefault"><bool>false</bool></property>
       </widget>
      </item>
     </layout>

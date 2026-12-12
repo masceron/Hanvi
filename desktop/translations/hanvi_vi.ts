@@ -237,6 +237,10 @@
         <translation>Quay lại đồng bộ Drive</translation>
     </message>
     <message>
+        <source>Back</source>
+        <translation>Quay lại</translation>
+    </message>
+    <message>
         <source>Refresh</source>
         <translation>Làm mới</translation>
     </message>
@@ -561,20 +565,40 @@
         <translation>Đồng bộ sẽ tải các truyện gần đây có sẵn và trạng thái đọc lên Google Drive.</translation>
     </message>
     <message>
-        <source>Resume selected copy</source>
-        <translation>Đọc tiếp bản đã chọn</translation>
+        <source>Resume reading</source>
+        <translation>Đọc tiếp</translation>
+    </message>
+    <message>
+        <source>Device %1</source>
+        <translation>Thiết bị %1</translation>
     </message>
     <message>
         <source>Delete from Drive</source>
         <translation>Xóa khỏi Drive</translation>
     </message>
     <message>
-        <source>Delete novel from Drive?</source>
-        <translation>Xóa truyện khỏi Drive?</translation>
+        <source>Use Ctrl-click or Shift-click to select multiple novels.</source>
+        <translation>Giữ Ctrl hoặc Shift khi nhấp để chọn nhiều truyện.</translation>
     </message>
     <message>
-        <source>This deletes this text version and all its saved reading states from Drive. Local copies stay on this device.</source>
-        <translation>Bản văn này và mọi trạng thái đọc của bản sẽ bị xóa khỏi Drive. Các bản trên thiết bị vẫn được giữ.</translation>
+        <source>Delete this novel version and all its saved reading states from Drive?</source>
+        <translation>Xóa bản truyện này và mọi trạng thái đọc của bản khỏi Drive?</translation>
+    </message>
+    <message>
+        <source>Delete these %1 novel versions and all their saved reading states from Drive?</source>
+        <translation>Xóa %1 bản truyện đã chọn và mọi trạng thái đọc của các bản đó khỏi Drive?</translation>
+    </message>
+    <message>
+        <source>Local copies stay on this device.</source>
+        <translation>Các bản trên thiết bị này vẫn được giữ.</translation>
+    </message>
+    <message>
+        <source>Deleting from Drive…</source>
+        <translation>Đang xóa khỏi Drive…</translation>
+    </message>
+    <message>
+        <source>Could not delete every selected novel from Drive.</source>
+        <translation>Không thể xóa hết các truyện đã chọn khỏi Drive.</translation>
     </message>
     <message>
         <source>Syncing recent novels…</source>
@@ -599,6 +623,10 @@
     <message>
         <source>Invalid novel file on Drive.</source>
         <translation>Tệp truyện trên Drive không hợp lệ.</translation>
+    </message>
+    <message>
+        <source>Could not compress the novel for Drive.</source>
+        <translation>Không thể nén truyện để tải lên Drive.</translation>
     </message>
     <message>
         <source>No recent novel files are available to sync.</source>
