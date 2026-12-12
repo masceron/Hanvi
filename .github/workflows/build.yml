@@ -2,7 +2,8 @@ name: Build Hanvi
 
 on:
   push:
-    branches: [ "master", "main" ]
+    branches:
+      - main
     paths:
       - 'core/**'
       - 'desktop/**'
