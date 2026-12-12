@@ -217,7 +217,7 @@ DriveSyncDialog::DriveSyncDialog(QString dictionary_path, DictionaryAccess &acce
     connect(ui_->client_id, &QLineEdit::textChanged, this, &DriveSyncDialog::refresh_controls);
     connect(ui_->client_secret, &QLineEdit::textChanged, this, &DriveSyncDialog::refresh_controls);
     connect(ui_->check_now, &QPushButton::clicked, this, [this] {
-        sync(versions_open_ ? Operation::Versions : Operation::Check);
+        sync(novels_open_ ? Operation::Novels : versions_open_ ? Operation::Versions : Operation::Check);
     });
     connect(ui_->publish, &QPushButton::clicked, this, [this] { sync(Operation::Publish); });
     connect(ui_->use_drive, &QPushButton::clicked, this, [this] { sync(Operation::Download); });
@@ -240,12 +240,36 @@ DriveSyncDialog::DriveSyncDialog(QString dictionary_path, DictionaryAccess &acce
     connect(ui_->delete_selected_version, &QPushButton::clicked, this, [this] {
         sync(Operation::DeleteVersion, versions_.value(ui_->version_list->currentRow()));
     });
+    connect(ui_->open_novels, &QPushButton::clicked, this, [this] {
+        if (!novels_open_) show_novels();
+        else {
+            novels_open_ = false;
+            finish(tr("Connected to Google Drive."));
+            adjustSize();
+        }
+    });
+    connect(ui_->novel_list, &QListWidget::currentRowChanged, this, &DriveSyncDialog::refresh_controls);
+    connect(ui_->sync_novels, &QPushButton::clicked, this, [this] { sync(Operation::SyncNovels); });
+    connect(ui_->resume_novel, &QPushButton::clicked, this, [this] { sync(Operation::OpenNovel); });
+    connect(ui_->delete_novel, &QPushButton::clicked, this, [this] { sync(Operation::DeleteNovel); });
     connect(ui_->buttons, &QDialogButtonBox::rejected, this, &QDialog::hide);
     refresh_controls();
 }
 
 DriveSyncDialog::~DriveSyncDialog() {
     delete ui_;
+}
+
+void DriveSyncDialog::show_dictionary() {
+    if (!busy_) {
+        novels_open_ = false;
+        versions_open_ = false;
+        refresh_controls();
+        adjustSize();
+    }
+    show();
+    raise();
+    activateWindow();
 }
 
 void DriveSyncDialog::start() {
@@ -300,6 +324,8 @@ void DriveSyncDialog::forget_sign_in(const QString &message) {
     oauth_.setRefreshToken({});
     ui_->session_only->hide();
     versions_open_ = false;
+    novels_.clear();
+    ui_->novel_list->clear();
     show_versions({});
     busy_ = true;
     refresh_controls();
@@ -325,7 +351,7 @@ void DriveSyncDialog::connect_google() {
         return;
     }
     busy_ = authorizing_ = true;
-    after_authorization_ = Operation::Check;
+    after_authorization_ = novels_open_ ? Operation::Novels : Operation::Check;
     selected_after_authorization_.reset();
     callback_.error_code.clear();
     callback_.error_message.clear();
@@ -341,25 +367,34 @@ void DriveSyncDialog::refresh_controls() {
                             isEmpty();
     const auto row = ui_->version_list->currentRow();
     const bool version_selected = row >= 0 && row < versions_.size();
-    setWindowTitle(connected && versions_open_ ? tr("Drive versions") : tr("Google Drive Sync"));
+    setWindowTitle(novels_open_ ? tr("Drive novels") : connected && versions_open_ ? tr("Drive versions") : tr("Google Drive Sync"));
     ui_->credentials->setVisible(!connected);
     ui_->credentials->setEnabled(!busy_);
     ui_->connect_google->setVisible(!connected);
     ui_->connect_google->setEnabled(!busy_ && configured);
     ui_->check_now->setVisible(connected);
     ui_->check_now->setEnabled(!busy_ && connected);
-    ui_->check_now->setText(versions_open_ ? tr("Refresh") : tr("Check now"));
-    ui_->copy_controls->setVisible(connected && !versions_open_);
+    ui_->check_now->setText(versions_open_ || novels_open_ ? tr("Refresh") : tr("Check now"));
+    ui_->copy_controls->setVisible(connected && !versions_open_ && !novels_open_);
     ui_->copy_controls->setEnabled(!busy_);
-    ui_->open_versions->setVisible(connected);
+    ui_->open_versions->setVisible(connected && !novels_open_);
     ui_->open_versions->setEnabled(!busy_);
     ui_->open_versions->setText(versions_open_ ? tr("Back to Drive Sync") : tr("Drive versions"));
-    ui_->versions->setVisible(connected && versions_open_);
+    ui_->versions->setVisible(connected && versions_open_ && !novels_open_);
     ui_->version_list->setEnabled(!busy_);
     const bool can_download = !busy_ && version_selected && !versions_.at(row).hash.isEmpty();
     ui_->use_version->setEnabled(can_download && can_apply_());
     ui_->download_version->setEnabled(can_download);
     ui_->delete_selected_version->setEnabled(!busy_ && version_selected);
+    ui_->open_novels->setVisible(connected && !versions_open_);
+    ui_->open_novels->setEnabled(!busy_);
+    ui_->open_novels->setText(novels_open_ ? tr("Back to Drive Sync") : tr("Drive novels"));
+    ui_->novels->setVisible(connected && novels_open_);
+    ui_->novel_list->setEnabled(!busy_);
+    ui_->sync_novels->setEnabled(!busy_);
+    const bool novel_selected = !busy_ && ui_->novel_list->currentRow() >= 0;
+    ui_->resume_novel->setEnabled(novel_selected);
+    ui_->delete_novel->setEnabled(novel_selected);
     ui_->disconnect->setVisible(connected);
     ui_->disconnect->setEnabled(!busy_);
 }
@@ -384,7 +419,7 @@ void DriveSyncDialog::update_transfer_progress(qint64 transferred, qint64 total)
 
 void DriveSyncDialog::sync(Operation operation, std::optional<RemoteFile> selected) {
     if (!started_ || busy_ || (selected && selected->id.isEmpty())) return;
-    if (operation == Operation::Check && versions_open_ && isVisible()) return;
+    if (operation == Operation::Check && (versions_open_ || novels_open_) && isVisible()) return;
     if ((operation == Operation::Check || operation == Operation::Download || operation == Operation::Publish) &&
         !can_apply_()) return;
     if (oauth_.token().isEmpty() || (oauth_.expirationAt().isValid() &&
@@ -403,6 +438,10 @@ void DriveSyncDialog::sync(Operation operation, std::optional<RemoteFile> select
 
     busy_ = true;
     refresh_controls();
+    if (operation >= Operation::Novels) {
+        sync_novels(operation);
+        return;
+    }
     if (operation == Operation::DeleteVersion && selected) {
         delete_selected_version(*selected);
         return;

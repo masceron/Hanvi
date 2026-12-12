@@ -12,6 +12,7 @@ export interface RecentNovel {
   nameSetId: number
   scroll: ReadingScroll
   overrides: TokenOverride[]
+  sourceOffset?: number
 }
 
 export async function fingerprintText(text: string): Promise<string> {
@@ -46,7 +47,10 @@ function writeHistory(history: RecentNovel[]) {
 export function rememberRecentNovel(novel: RecentNovel) {
   const history = [novel, ...loadRecentNovels().filter((entry) => entry.fingerprint !== novel.fingerprint)]
   writeHistory(history.slice(0, LIMIT))
-  for (const entry of history.slice(LIMIT)) void storeNovelHandle(entry.fingerprint)
+  for (const entry of history.slice(LIMIT)) {
+    void storeNovelHandle(entry.fingerprint)
+    void storeNovelText(entry.fingerprint)
+  }
 }
 
 export function saveReadingProgress(novel: RecentNovel) {
@@ -61,6 +65,7 @@ export function saveReadingProgress(novel: RecentNovel) {
 export function removeRecentNovel(fingerprint: string) {
   writeHistory(loadRecentNovels().filter((entry) => entry.fingerprint !== fingerprint))
   void storeNovelHandle(fingerprint)
+  void storeNovelText(fingerprint)
 }
 
 type LocalFileHandle = FileSystemFileHandle & {
@@ -78,15 +83,48 @@ export function pickTextFileHandle(description: string): Promise<LocalFileHandle
 }
 
 const FILE_STORE = 'files'
+const TEXT_STORE = 'texts'
 let dbPromise: Promise<IDBDatabase> | undefined
 
 function openHandleStore() {
   return dbPromise ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('hanvi.recentNovelHandles', 1)
-    request.onupgradeneeded = () => request.result.createObjectStore(FILE_STORE, { keyPath: 'fingerprint' })
+    const request = indexedDB.open('hanvi.recentNovelHandles', 2)
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(FILE_STORE)) request.result.createObjectStore(FILE_STORE, { keyPath: 'fingerprint' })
+      request.result.createObjectStore(TEXT_STORE)
+    }
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
   })
+}
+
+export async function loadNovelText(fingerprint: string): Promise<string | undefined> {
+  try {
+    const db = await openHandleStore()
+    return await new Promise((resolve, reject) => {
+      const request = db.transaction(TEXT_STORE).objectStore(TEXT_STORE).get(fingerprint)
+      request.onsuccess = () => resolve(request.result as string | undefined)
+      request.onerror = () => reject(request.error)
+    })
+  } catch {
+    return undefined
+  }
+}
+
+export async function storeNovelText(fingerprint: string, text?: string) {
+  try {
+    const db = await openHandleStore()
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(TEXT_STORE, 'readwrite')
+      transaction.oncomplete = () => resolve()
+      transaction.onabort = () => reject(transaction.error)
+      const store = transaction.objectStore(TEXT_STORE)
+      if (text !== undefined) store.put(text, fingerprint)
+      else store.delete(fingerprint)
+    })
+  } catch {
+    // Keep file-based reading available if browser storage is unavailable.
+  }
 }
 
 export async function loadNovelHandles(): Promise<Map<string, LocalFileHandle>> {

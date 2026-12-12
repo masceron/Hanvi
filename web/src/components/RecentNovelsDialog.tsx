@@ -10,15 +10,17 @@ interface RecentNovelsDialogProps {
   onOpen: (novel: RecentNovel) => void
   onLocate: (novel: RecentNovel) => void
   onRemove: (fingerprint: string) => void
+  onDrive: () => void
   onClose: () => void
 }
 
 export function RecentNovelsDialog({
-  novels, problem, isBusy, onOpen, onLocate, onRemove, onClose,
+  novels, problem, isBusy, onOpen, onLocate, onRemove, onDrive, onClose,
 }: RecentNovelsDialogProps) {
   const { t } = useLocale()
   return (
-    <Modal title={t("Recent Novels")} className="recent-novels-dialog" onClose={onClose}>
+    <Modal title={t("Recent Novels")} className="recent-novels-dialog" onClose={onClose}
+      footer={<button className="btn" onClick={onDrive}>{t("Drive novels")}</button>}>
       <div className="popup-body recent-novels-list">
         {novels.length === 0 && <div className="empty-message">{t("No recent novels")}</div>}
         {novels.map((novel) => (

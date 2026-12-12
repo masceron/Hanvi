@@ -28,6 +28,12 @@ export function copyChapterMarkers(previous: string, fingerprint: string, textLe
   if (markers.length) localStorage.setItem(key, JSON.stringify(markers))
 }
 
+export function mergeChapterMarkers(fingerprint: string, additions: ChapterMarker[]) {
+  const markers = new Map(additions.map((marker) => [marker.offset, marker]))
+  for (const marker of loadChapterMarkers(fingerprint)) markers.set(marker.offset, marker)
+  localStorage.setItem(keyOf(fingerprint), JSON.stringify([...markers.values()]))
+}
+
 export function editChapterMarker(
   markers: ChapterMarker[], offset: number, title: string | null, fingerprint?: string,
 ): ChapterMarker[] {

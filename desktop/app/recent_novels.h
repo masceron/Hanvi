@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QByteArray>
+#include <QDir>
+#include <QJsonObject>
 #include <QList>
 #include <QMap>
 #include <QString>
@@ -20,11 +22,13 @@ struct ChapterMarker {
 
 struct RecentNovel {
     QString path;
+    QString title;
     int page = 0;
     int page_length = 0;
     SavedScroll scroll;
     int name_set_id = -1;
     QByteArray text_signature;
+    qint64 source_offset = -1;
     // Each fix uses offsets into one exact version of the normalized source.
     QMap<QByteArray, std::vector<hanvi::TokenOverride> > overrides_by_text;
 };
@@ -46,3 +50,11 @@ struct RecentNovel {
 
 [[nodiscard]] bool edit_chapter_marker(const QByteArray &text_signature, QList<ChapterMarker> &markers,
                                        size_t offset, const QString &title);
+
+[[nodiscard]] QByteArray novel_text_signature(const QString &text);
+[[nodiscard]] QJsonObject drive_novel_reading(const RecentNovel &novel, const QString &text);
+[[nodiscard]] bool import_drive_novel(RecentNovel &novel, const QString &text, const QJsonObject &state);
+[[nodiscard]] QString drive_novel_device();
+[[nodiscard]] QDir drive_novel_cache();
+[[nodiscard]] bool is_cached_drive_novel(const QString &path);
+[[nodiscard]] QString read_cached_drive_novel(const QString &path);

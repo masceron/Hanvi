@@ -51,6 +51,7 @@ struct NovelTab {
     // Paste Append detaches reading history while this path still needs export protection.
     QString detached_source_path;
     QByteArray text_signature;
+    qint64 source_offset = -1;
     bool skipped_saved_fixes = false;
     bool is_saved_file = false;
     QString input_text;
@@ -71,7 +72,7 @@ struct NovelTab {
     std::optional<size_t> repagination_offset;
     QString saved_token_cn;
 
-    void set_text(const QString &text);
+    void set_text(const QString &text, bool normalized = false);
 
     void repaginate();
 
@@ -204,6 +205,7 @@ private:
     void update_chrome_icons() const;
 
     bool open_file_path(const QString &name, const QString &previous_path = {});
+    void open_drive_novel(const QString &fingerprint, const QString &text, const QJsonObject &state);
 
     void open_dropped_text(const QString &text);
 

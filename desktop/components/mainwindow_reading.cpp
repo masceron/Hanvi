@@ -23,10 +23,11 @@ namespace {
     }
 }
 
-void NovelTab::set_text(const QString &text) {
-    input_text = to_qstring(normalize_text(q_to_u16(text)));
+void NovelTab::set_text(const QString &text, bool normalized) {
+    input_text = normalized ? text : to_qstring(normalize_text(q_to_u16(text)));
     detached_source_path.clear();
     text_signature.clear();
+    source_offset = -1;
     overrides.clear();
     chapters.clear();
     reported_stale_offsets.clear();
@@ -358,6 +359,7 @@ void MainWindow::go_to_page(const int page) {
 
     cur->repagination_offset.reset();
     cur->current_page = page;
+    cur->source_offset = -1;
     cur->current_doc.reset();
     convert_and_display(false);
 }

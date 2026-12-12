@@ -166,6 +166,17 @@ interface DriveMetadata {
   size?: string
 }
 
+export interface NovelDriveFile {
+  id: string
+  name: string
+  description?: string
+  modifiedTime: string
+  sha256Checksum: string
+  size: string
+}
+
+const novelFields = 'id,name,description,modifiedTime,sha256Checksum,size'
+
 function driveFile(value: DriveMetadata): DriveFile | undefined {
   if (!value?.id || ![fileName, previousName, legacyName, archiveName(value.id)].includes(value.name)) return undefined
   const checksum = /^[0-9a-f]{64}$/i.test(value.sha256Checksum) ? value.sha256Checksum.toLowerCase() : ''
@@ -203,6 +214,62 @@ export class GoogleDrive {
     const response = await this.request('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)')
     const { user } = await response.json() as { user?: { emailAddress?: string } }
     return user?.emailAddress || null
+  }
+
+  async novelFiles(): Promise<NovelDriveFile[]> {
+    const query = new URLSearchParams({ spaces: 'appDataFolder',
+      q: "name contains 'hanvi.novel.v1.' and trashed = false",
+      fields: `nextPageToken,incompleteSearch,files(${novelFields})`, pageSize: '100' })
+    const files = new Map<string, NovelDriveFile>()
+    let pageToken: string | undefined
+    do {
+      const page = await (await this.request(`${api}?${query}`)).json() as {
+        files?: NovelDriveFile[]; nextPageToken?: string; incompleteSearch?: boolean
+      }
+      if (page.incompleteSearch || !Array.isArray(page.files)) throw new Error('Google Drive returned an invalid file list.')
+      for (const file of page.files) if (file.id && file.name) files.set(file.id, file)
+      pageToken = page.nextPageToken
+      if (pageToken) query.set('pageToken', pageToken)
+    } while (pageToken)
+    return [...files.values()].sort((a, b) => b.modifiedTime?.localeCompare(a.modifiedTime) || a.id.localeCompare(b.id))
+  }
+
+  async readNovelFile(file: NovelDriveFile, limit: number): Promise<Uint8Array<ArrayBuffer>> {
+    const size = Number(file.size)
+    if (!(size > 0 && size <= limit)) throw new Error('Invalid novel file on Drive.')
+    const response = await this.request(`${api}/${encodeURIComponent(file.id)}?alt=media`)
+    const bytes = new Uint8Array(await response.arrayBuffer())
+    if (bytes.length !== size || await sha256(bytes) !== file.sha256Checksum) throw new Error('Invalid novel file on Drive.')
+    return bytes
+  }
+
+  async writeNovelFile(name: string, description: string, bytes: Uint8Array<ArrayBuffer>, existing?: NovelDriveFile) {
+    const checksum = await sha256(bytes)
+    if (existing?.sha256Checksum === checksum) return
+    const query = new URLSearchParams({ uploadType: 'resumable', fields: novelFields })
+    const target = existing ? `${uploadApi}/${encodeURIComponent(existing.id)}` : uploadApi
+    const reply = await this.request(`${target}?${query}`, {
+      method: existing ? 'PATCH' : 'POST', headers: {
+        'Content-Type': 'application/json', 'X-Upload-Content-Type': 'application/octet-stream',
+        'X-Upload-Content-Length': String(bytes.length),
+      },
+      body: JSON.stringify({ name, description, ...(!existing && { parents: ['appDataFolder'] }) }),
+    })
+    const location = reply.headers.get('Location')
+    const url = location && new URL(location)
+    if (!url || url.protocol !== 'https:' || !url.hostname.endsWith('.googleapis.com') || url.username || url.password) {
+      throw new Error('Google Drive did not provide an upload URL.')
+    }
+    const saved = await this.upload(url, bytes)
+    if (saved.name !== name || saved.sha256Checksum !== checksum) throw new Error('Invalid novel file on Drive.')
+  }
+
+  async deleteNovelFile(file: NovelDriveFile) {
+    try {
+      await this.request(`${api}/${encodeURIComponent(file.id)}`, { method: 'DELETE' })
+    } catch (error) {
+      if (!(error instanceof DriveRequestError) || error.status !== 404) throw error
+    }
   }
 
   async find(): Promise<DriveFile[]> {

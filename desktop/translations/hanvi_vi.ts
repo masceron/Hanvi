@@ -548,6 +548,70 @@
         <source>Google Drive did not return the dictionary checksum. Check again.</source>
         <translation>Google Drive không trả về mã kiểm tra của từ điển. Hãy kiểm tra lại.</translation>
     </message>
+    <message>
+        <source>Drive novels</source>
+        <translation>Truyện trên Drive</translation>
+    </message>
+    <message>
+        <source>Sync recent novels</source>
+        <translation>Đồng bộ truyện gần đây</translation>
+    </message>
+    <message>
+        <source>Sync sends the available recent novels and their reading state to Google Drive.</source>
+        <translation>Đồng bộ sẽ tải các truyện gần đây có sẵn và trạng thái đọc lên Google Drive.</translation>
+    </message>
+    <message>
+        <source>Resume selected copy</source>
+        <translation>Đọc tiếp bản đã chọn</translation>
+    </message>
+    <message>
+        <source>Delete from Drive</source>
+        <translation>Xóa khỏi Drive</translation>
+    </message>
+    <message>
+        <source>Delete novel from Drive?</source>
+        <translation>Xóa truyện khỏi Drive?</translation>
+    </message>
+    <message>
+        <source>This deletes this text version and all its saved reading states from Drive. Local copies stay on this device.</source>
+        <translation>Bản văn này và mọi trạng thái đọc của bản sẽ bị xóa khỏi Drive. Các bản trên thiết bị vẫn được giữ.</translation>
+    </message>
+    <message>
+        <source>Syncing recent novels…</source>
+        <translation>Đang đồng bộ truyện gần đây…</translation>
+    </message>
+    <message>
+        <source>Downloading novel…</source>
+        <translation>Đang tải truyện…</translation>
+    </message>
+    <message>
+        <source>Finish the current edit before opening a Drive novel.</source>
+        <translation>Hãy hoàn tất chỉnh sửa hiện tại trước khi mở truyện từ Drive.</translation>
+    </message>
+    <message>
+        <source>Finish the current edit before syncing recent novels.</source>
+        <translation>Hãy hoàn tất chỉnh sửa hiện tại trước khi đồng bộ các truyện gần đây.</translation>
+    </message>
+    <message>
+        <source>No novels on Drive.</source>
+        <translation>Không có truyện trên Drive.</translation>
+    </message>
+    <message>
+        <source>Invalid novel file on Drive.</source>
+        <translation>Tệp truyện trên Drive không hợp lệ.</translation>
+    </message>
+    <message>
+        <source>No recent novel files are available to sync.</source>
+        <translation>Không có tệp truyện gần đây nào có thể đồng bộ.</translation>
+    </message>
+    <message>
+        <source>Synced %1 recent novel(s).</source>
+        <translation>Đã đồng bộ %1 truyện gần đây.</translation>
+    </message>
+    <message>
+        <source>Could not read recent novels.</source>
+        <translation>Không đọc được truyện gần đây.</translation>
+    </message>
 </context>
 <context>
     <name>HistoryDialog</name>
@@ -1168,6 +1232,14 @@
     <message>
         <source>Could not save reading progress.</source>
         <translation>Không lưu được vị trí đọc.</translation>
+    </message>
+    <message>
+        <source>Drive novels</source>
+        <translation>Truyện trên Drive</translation>
+    </message>
+    <message>
+        <source>Could not save the Drive novel locally.</source>
+        <translation>Không lưu được truyện từ Drive trên thiết bị.</translation>
     </message>
 </context>
 <context>

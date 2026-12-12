@@ -26,6 +26,8 @@ Enable the Drive API in Google Cloud and add `https://www.googleapis.com/auth/dr
 
 Publishing keeps the five newest Drive versions, including copies from the old archive list. **Use Drive copy** loads the newest. Open **Drive versions** to use, download, or delete a specific copy. Update all clients to see newly published versions.
 
+Open **Recent Novels → Drive novels → Sync recent novels** to upload the available recent texts and reading states. On another device, choose a saved copy to resume. Hanvi creates a local copy for offline reading and keeps each device’s saved state on Drive. Local fixes and chapter titles take precedence when they conflict. **Delete from Drive** removes that text version and its synced reading states.
+
 ## Acknowledgments
 
 The weighted dictionary segmentation in Chivi’s translation engine inspired Hanvi’s frequency mode. [qt_v1 by NPN](https://github.com/chi-vi/qt_v1)

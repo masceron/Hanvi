@@ -1,11 +1,13 @@
 import { useLocale } from '../locale'
-import { errorMessage, type Message } from '../i18n'
+import { errorMessage, message, type Message } from '../i18n'
 import * as Comlink from 'comlink'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { core } from '../core/client'
 import { authorizeDrive, defaultDriveClientId, DriveRequestError, GoogleDrive, loadDriveAuthorization,
   readDriveAccountHint, readDriveSession, sameDriveFile, saveDriveAccountHint, saveDriveSession,
   type DriveBaseline, type DriveFile } from '../core/drive'
+import { deleteCloudNovel, listCloudNovels, publishNovels, readCloudNovel, type CloudNovel,
+  type NovelReadingState } from '../core/driveNovels'
 import { download } from '../download'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Modal } from './Modal'
@@ -43,13 +45,17 @@ function readClientId(): string {
 
 interface DriveSyncProps {
   open: boolean
+  openNovels: boolean
   canApply: boolean
+  recentNovelsForDrive: () => AsyncIterable<NovelReadingState & { text: string }>
+  onOpenNovel: (fingerprint: string, text: string, state: NovelReadingState) => Promise<void>
   onClose: () => void
   onApplied: () => Promise<void>
   onUpdateAvailable: (message: Message) => void
 }
 
-export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailable }: DriveSyncProps) {
+export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, onOpenNovel,
+  onClose, onApplied, onUpdateAvailable }: DriveSyncProps) {
   const { language, t } = useLocale()
   const [webClientId, setWebClientId] = useState(readClientId)
   const customClientId = webClientId.trim()
@@ -66,6 +72,12 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
   const [versionToDelete, setVersionToDelete] = useState<DriveFile | null>(null)
   const selectedVersion = versions.find((file) => file.id === versionId) ?? versions[0]
   const showingVersions = Boolean(authorization) && versionsOpen
+  const [novelsOpen, setNovelsOpen] = useState(false)
+  const [cloudNovels, setCloudNovels] = useState<CloudNovel[]>([])
+  const [novelId, setNovelId] = useState('')
+  const [novelToDelete, setNovelToDelete] = useState<CloudNovel | null>(null)
+  const selectedNovel = cloudNovels.find((copy) => copy.state.id === novelId) ?? cloudNovels[0]
+  const showingNovels = openNovels || novelsOpen
   const [exportMessage, setExportMessage] = useState<Message | null>(null)
   const [progress, setProgress] = useState<number | null>()
   const working = useRef(false)
@@ -104,6 +116,19 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
       setBusy(false)
     }
   }
+
+  async function refreshNovels(drive: GoogleDrive) {
+    const novels = listCloudNovels(await drive.novelFiles())
+    setCloudNovels(novels)
+    setStatus(novels.length ? null : 'No novels on Drive.')
+  }
+
+  const loadNovels = useEffectEvent(() => void transfer(refreshNovels, { needsLocalDictionary: false }))
+  useEffect(() => {
+    if (!open || !showingNovels || !authorization) return
+    const timer = window.setTimeout(() => loadNovels(), 0)
+    return () => window.clearTimeout(timer)
+  }, [open, showingNovels, authorization])
 
   function run(operation: Operation, selected?: DriveFile, confirm?: Conflict) {
     return transfer((drive) => reconcile(drive, operation, selected, confirm), { quiet: operation === 'check' })
@@ -231,7 +256,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
   }
 
   const check = useEffectEvent(() => {
-    if (!conflict && !(open && versionsOpen) && document.visibilityState === 'visible') void run('check')
+    if (!conflict && !(open && (versionsOpen || showingNovels)) && document.visibilityState === 'visible') void run('check')
   })
   useEffect(() => {
     saveDriveSession(clientId, authorization)
@@ -282,6 +307,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
         setConflict(null)
         setVersionsOpen(false)
         setVersions([])
+        setCloudNovels([])
         setAuthorization(access)
         setStatus('Connected to Google Drive.')
       }, (error: Error) => setStatus(errorMessage(error)))
@@ -295,10 +321,12 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
   return (
     <>
       <Modal
-        title={showingVersions ? t("Drive versions") : t("Google Drive Sync")}
+        title={showingNovels ? t("Drive novels") : showingVersions ? t("Drive versions") : t("Google Drive Sync")}
         className="confirm-dialog drive-sync-dialog"
         onClose={() => {
           if (showingVersions) closeVersions()
+          setNovelsOpen(false)
+          setNovelToDelete(null)
           onClose()
         }}
         footer={(close) => (
@@ -310,6 +338,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
                   setAuthorization(null)
                   setVersionsOpen(false)
                   setVersions([])
+                  setCloudNovels([])
                   setStatus('Disconnected from Google Drive.')
                 }}>{t("Disconnect")}</button>
               )}
@@ -322,7 +351,46 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
         <div className="popup-body confirm-body">
           {status && <p role="status">{t(status)}</p>}
           {progress !== undefined && <TransferProgress percent={progress} label={t("Drive transfer progress")} />}
-          {showingVersions && (
+          {showingNovels && authorization && (
+            <>
+              <p>{t("Sync sends the available recent novels and their reading state to Google Drive.")}</p>
+              {selectedNovel && (
+                <>
+                  <select className="dict-input" aria-label={t("Drive novels")} size={Math.min(8, Math.max(2, cloudNovels.length))}
+                    disabled={busy} value={selectedNovel.state.id} onChange={(event) => setNovelId(event.target.value)}>
+                    {cloudNovels.map((copy) => (
+                      <option key={copy.state.id} value={copy.state.id}>
+                        {copy.state.description || copy.fingerprint.slice(0, 8)} · {new Date(copy.state.modifiedTime).toLocaleString(language)} · {copy.device.slice(0, 8)}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="drive-sync-actions">
+                    <button className="btn" disabled={busy || !canApply} onClick={() => void transfer(async (drive) => {
+                      setStatus('Downloading novel…')
+                      const { text, reading } = await readCloudNovel(drive, selectedNovel)
+                      await onOpenNovel(selectedNovel.fingerprint, text, reading)
+                      setNovelsOpen(false)
+                    })}>{t("Resume selected copy")}</button>
+                    <button className="btn btn-danger-outline" disabled={busy}
+                      onClick={() => setNovelToDelete(selectedNovel)}>{t("Delete from Drive")}</button>
+                  </div>
+                </>
+              )}
+              <div className="drive-sync-actions">
+                <button className="btn btn-primary" disabled={busy || !canApply} onClick={() => void transfer(async (drive) => {
+                  setStatus('Syncing recent novels…')
+                  const count = await publishNovels(drive, recentNovelsForDrive())
+                  await refreshNovels(drive)
+                  setStatus(count ? message('Synced {0} recent novel(s).', count) : 'No recent novel files are available to sync.')
+                })}>{t("Sync recent novels")}</button>
+                <button className="btn" disabled={busy} onClick={() => void transfer(refreshNovels,
+                  { needsLocalDictionary: false })}>{t("Refresh")}</button>
+                {!openNovels && <button className="btn" disabled={busy}
+                  onClick={() => { setNovelsOpen(false); setStatus('Connected to Google Drive.') }}>{t("Back to Drive Sync")}</button>}
+              </div>
+            </>
+          )}
+          {!showingNovels && showingVersions && (
             <>
               {selectedVersion && (
                 <>
@@ -370,7 +438,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
               />
             </label>
           )}
-          {!showingVersions && (
+          {(!authorization || (!showingNovels && !showingVersions)) && (
             <div className="drive-sync-actions">
               {authorization ? (
                 <>
@@ -384,6 +452,7 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
                     setVersions([])
                     void refreshVersions()
                   }}>{t("Drive versions")}</button>
+                  <button className="btn" disabled={busy} onClick={() => setNovelsOpen(true)}>{t("Drive novels")}</button>
                 </>
               ) : (
                 <button className="btn btn-primary" disabled={!canConnect} onClick={() => connect()}>{t("Connect Google Drive")}</button>
@@ -392,6 +461,15 @@ export function DriveSync({ open, canApply, onClose, onApplied, onUpdateAvailabl
           )}
         </div>
       </Modal>
+      {showingNovels && novelToDelete && (
+        <ConfirmDialog title={t("Delete novel from Drive?")} confirmLabel={t("Delete from Drive")} busy={busy}
+          onClose={() => setNovelToDelete(null)} onConfirm={() => void transfer(async (drive) => {
+            await deleteCloudNovel(drive, novelToDelete.fingerprint)
+            await refreshNovels(drive)
+          }, { needsLocalDictionary: false })}>
+          <p>{t("This deletes this text version and all its saved reading states from Drive. Local copies stay on this device.")}</p>
+        </ConfirmDialog>
+      )}
       {showingVersions && versionToDelete && (
         <ConfirmDialog title={t("Delete Drive version?")} confirmLabel={t("Delete")} busy={busy}
           onClose={() => setVersionToDelete(null)} onConfirm={() => {

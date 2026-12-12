@@ -3,32 +3,30 @@
 #include "app/desktop_io.h"
 #include "core/dict.h"
 #include "documents/document_session.h"
+#include "drive_sync_dialog.h"
 
 #include <QCloseEvent>
-#include <QCryptographicHash>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QInputDialog>
 #include <QMenu>
 #include <QMessageBox>
+#include <QSaveFile>
+#include <QSignalBlocker>
 #include <algorithm>
 
 namespace {
-    QByteArray text_signature(const QString &text) {
-        // Use the normalized text that reading positions and occurrence fixes refer to.
-        return QCryptographicHash::hash(QByteArrayView(reinterpret_cast<const char *>(text.utf16()),
-                                                       text.size() * sizeof(char16_t)), QCryptographicHash::Sha256);
-    }
-
     RecentNovel reading_state(const NovelTab &tab) {
         return {
             .path = tab.source_path,
+            .title = tab.title,
             .page = tab.current_page,
             .page_length = tab.page_length,
             .scroll = tab.saved_scroll,
             .name_set_id = tab.name_set_id,
             .text_signature = tab.text_signature,
+            .source_offset = tab.source_offset,
             .overrides_by_text = {{tab.text_signature, tab.overrides}}
         };
     }
@@ -52,13 +50,16 @@ void MainWindow::rebuild_recent_novels() {
     const auto novels = load_recent_novels();
     auto *menu = ui->recent_novels_menu;
     menu->clear();
+    auto *drive = menu->addAction(tr("Drive novels"));
+    connect(drive, &QAction::triggered, this, [this] { drive_sync_->show_novels(); });
+    menu->addSeparator();
     if (novels.isEmpty()) {
         menu->addAction(tr("No recent novels"))->setEnabled(false);
         return;
     }
     for (const auto &novel: novels) {
         const QFileInfo file(novel.path);
-        auto label = file.fileName();
+        auto label = novel.title.isEmpty() ? file.fileName() : novel.title;
         if (std::ranges::count_if(novels, [&](const RecentNovel &other) {
             return same_novel_path(label, QFileInfo(other.path).fileName());
         }) > 1) {
@@ -105,8 +106,9 @@ bool MainWindow::open_file_path(const QString &name, const QString &previous_pat
     const bool relocating = !previous_path.isEmpty();
     bool merged_fixes = false;
     if (existing_index == -1 || relocating) {
-        const auto input = load_from_file(path);
-        if (!input) {
+        const bool cached = is_cached_drive_novel(path);
+        const auto input = cached ? read_cached_drive_novel(path) : load_from_file(path).value_or(QString{});
+        if (input.isEmpty()) {
             QMessageBox::warning(this, tr("Cannot Open Novel"),
                                  tr("Could not read the file as a non-empty text novel."));
             return false;
@@ -134,12 +136,12 @@ bool MainWindow::open_file_path(const QString &name, const QString &previous_pat
                                           ui->char_per_page->maximum());
             tab->current_page = saved->page;
         }
-        tab->set_text(*input);
+        tab->set_text(input, cached);
         if (tab->input_text.isEmpty()) {
             QMessageBox::warning(this, tr("Cannot Open Novel"), tr("The file contains no text to convert."));
             return false;
         }
-        tab->text_signature = text_signature(tab->input_text);
+        tab->text_signature = novel_text_signature(tab->input_text);
         if (existing_index >= 0 && tabs[existing_index]->text_signature != tab->text_signature) {
             QMessageBox::warning(this, tr("File Has Changed"),
                                  tr(
@@ -168,9 +170,16 @@ bool MainWindow::open_file_path(const QString &name, const QString &previous_pat
         if (existing_index == -1) {
             tab->chapters = load_chapter_markers(tab->text_signature);
             if (saved != history.end()) {
+                if (!relocating && !saved->title.isEmpty()) tab->title = saved->title;
+                if (!revised) tab->source_offset = saved->source_offset;
                 if (saved->page_length > 0 && tab->current_page == saved->page && tab->page_length == saved->
                     page_length)
                     tab->saved_scroll = saved->scroll;
+                if (cached && !revised && tab->source_offset >= 0 && tab->source_offset < tab->input_text.size() &&
+                    tab->saved_scroll.cn == 0 && tab->saved_scroll.sv == 0 && tab->saved_scroll.vn == 0) {
+                    tab->repagination_offset = static_cast<size_t>(tab->source_offset);
+                    tab->repaginate();
+                }
                 if (std::ranges::find(name_sets, saved->name_set_id, &hanvi::NameSet::index) != name_sets.end())
                     tab->name_set_id = saved->name_set_id;
                 const auto fixes = saved->overrides_by_text.constFind(tab->text_signature);
@@ -213,6 +222,69 @@ bool MainWindow::open_file_path(const QString &name, const QString &previous_pat
     return true;
 }
 
+void MainWindow::open_drive_novel(const QString &fingerprint, const QString &text, const QJsonObject &state) {
+    if (text.isEmpty()) return;
+    save_current_tab_state();
+    const auto cache = drive_novel_cache();
+    const auto path = cache.filePath(fingerprint + ".txt");
+    if (!cache.mkpath(".")) {
+        ui->statusbar->showMessage(tr("Could not save the Drive novel locally."), 5000);
+        return;
+    }
+    QSaveFile file(path);
+    const auto bytes = text.toUtf8();
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
+        ui->statusbar->showMessage(tr("Could not save the Drive novel locally."), 5000);
+        return;
+    }
+    RecentNovel saved;
+    saved.path = path;
+    if (!import_drive_novel(saved, text, state)) {
+        ui->statusbar->showMessage(tr("Could not save reading progress."), 5000);
+        return;
+    }
+
+    const auto existing = std::ranges::find_if(tabs, [&](const auto &tab) { return same_novel_path(tab->source_path, path); });
+    if (existing != tabs.end()) {
+        const auto index = static_cast<int>(existing - tabs.begin());
+        switch_to_tab(index);
+        auto *tab = current_tab();
+        if (tab->name_set_id != saved.name_set_id) {
+            watcher.waitForFinished();
+            plain_watcher.waitForFinished();
+            load_name_set(saved.name_set_id);
+            load_data();
+        }
+        tab->name_set_id = saved.name_set_id;
+        tab->chapters = load_chapter_markers(saved.text_signature);
+        tab->overrides = saved.overrides_by_text.value(saved.text_signature);
+        tab->source_offset = saved.source_offset;
+        tab->page_length = saved.page_length;
+        tab->repaginate();
+        const QSignalBlocker blocker(ui->char_per_page);
+        ui->char_per_page->setValue(tab->page_length);
+        refresh_contents();
+        go_to_source(static_cast<size_t>(saved.source_offset), true);
+    } else {
+        auto tab = std::make_unique<NovelTab>();
+        tab->title = saved.title;
+        tab->file_name = path;
+        tab->source_path = path;
+        tab->page_length = saved.page_length;
+        tab->set_text(text, true);
+        tab->text_signature = saved.text_signature;
+        tab->name_set_id = saved.name_set_id;
+        tab->chapters = load_chapter_markers(saved.text_signature);
+        tab->overrides = saved.overrides_by_text.value(saved.text_signature);
+        tab->source_offset = saved.source_offset;
+        tab->repagination_offset = static_cast<size_t>(saved.source_offset);
+        tab->repaginate();
+        add_novel_tab(std::move(tab), true);
+    }
+    if (!remember_recent_novel(reading_state(*current_tab())))
+        ui->statusbar->showMessage(tr("Could not update Recent Novels."), 5000);
+}
+
 void MainWindow::schedule_reading_save() {
     const auto *tab = current_tab();
     if (tab && !tab->source_path.isEmpty() && !reading_save_timer.isActive())
@@ -230,6 +302,8 @@ void MainWindow::save_current_tab_state() {
             .sv = ui->sv_output->scroll_value(),
             .vn = ui->vn_output->scroll_value()
         };
+        const auto *pane = tab->reading_pane ? tab->reading_pane : ui->vn_output;
+        tab->source_offset = static_cast<qint64>(pane->top_paragraph_offset().value_or(tab->current_page_start()));
     }
     if (!tab->source_path.isEmpty() && !update_recent_novel(reading_state(*tab)))
         ui->statusbar->showMessage(tr("Could not save reading progress."), 5000);

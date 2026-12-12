@@ -2,12 +2,15 @@
 
 #include <QDialog>
 #include <QList>
+#include <QJsonObject>
+#include <QSet>
 #include <QNetworkAccessManager>
 #include <QOAuth2AuthorizationCodeFlow>
 #include <QOAuthHttpServerReplyHandler>
 #include <QTimer>
 #include <functional>
 #include <optional>
+#include "app/recent_novels.h"
 
 namespace Ui {
     class DriveSyncDialog;
@@ -25,6 +28,8 @@ public:
     ~DriveSyncDialog() override;
 
     void start();
+    void show_dictionary();
+    void show_novels();
 
 signals:
     void dictionary_about_to_change();
@@ -32,6 +37,8 @@ signals:
     void dictionary_changed();
 
     void notice(const QString &message);
+    void novel_sync_requested();
+    void novel_downloaded(const QString &fingerprint, const QString &text, const QJsonObject &reading);
 
 private:
     class OAuthReplyHandler : public QOAuthHttpServerReplyHandler {
@@ -46,7 +53,24 @@ private:
         QString error_message;
     };
 
-    enum class Operation { Check, Publish, Download, Versions, ExportVersion, DeleteVersion };
+    enum class Operation { Check, Publish, Download, Versions, ExportVersion, DeleteVersion,
+        Novels, SyncNovels, OpenNovel, DeleteNovel };
+
+    struct NovelFile {
+        QString id;
+        QString name;
+        QString title;
+        QString modified;
+        QByteArray checksum;
+        qint64 size = 0;
+    };
+
+    struct NovelCopy {
+        QString fingerprint;
+        QString device;
+        NovelFile text;
+        NovelFile reading;
+    };
 
     struct RemoteFile {
         QString id;
@@ -74,6 +98,7 @@ private:
 
     using RemoteHandler = std::function<void(const QList<RemoteFile> &)>;
     using ReplyHandler = std::function<void(QNetworkReply &)>;
+    using NovelFilesHandler = std::function<void(const QList<NovelFile> &)>;
 
     void connect_google();
 
@@ -120,6 +145,16 @@ private:
 
     bool remember(const RemoteFile &remote, const QByteArray &local_hash, bool older_version = false);
 
+    void sync_novels(Operation operation);
+    void refresh_novels(const QString &message = {});
+    void find_novel_files(NovelFilesHandler handler, const QString &page = {}, QList<NovelFile> found = {});
+    void publish_novels(QList<RecentNovel> recent, const QList<NovelFile> &files, const QString &device,
+                        QSet<QString> published = {});
+    void upload_novel_file(const QString &name, const QString &title, const QByteArray &bytes,
+                           const QString &existing, std::function<void()> done);
+    void download_novel_file(const NovelFile &file, qint64 limit, std::function<void(QByteArray)> done);
+    void delete_novel_files(QList<NovelFile> files);
+
     [[nodiscard]] QString credential_key() const;
 
     Ui::DriveSyncDialog *ui_;
@@ -132,10 +167,12 @@ private:
     QTimer poll_;
     QTimer auth_timeout_;
     QList<RemoteFile> versions_;
+    QList<NovelCopy> novels_;
     std::optional<RemoteFile> selected_after_authorization_;
     Operation after_authorization_ = Operation::Check;
     bool busy_ = false;
     bool authorizing_ = false;
     bool started_ = false;
     bool versions_open_ = false;
+    bool novels_open_ = false;
 };

@@ -25,16 +25,17 @@ import { RulePopup } from './components/RulePopup'
 import { Workspace, type WorkspaceHandle } from './components/Workspace'
 import { convert, core } from './core/client'
 import { countChineseChars } from './core/chinese'
-import { DEFAULT_PAGE_LENGTH, pageContainingOffset, pageStartOffset, paginate } from './core/paginate'
+import { DEFAULT_PAGE_LENGTH, normalizePageLength, pageContainingOffset, pageStartOffset, paginate } from './core/paginate'
 import type { DocumentState, NameSet, ReadingScroll, Rule, Token, TokenOverride } from './core/types'
 import { readClipboard, writeClipboard } from './clipboard'
-import { copyChapterMarkers, editChapterMarker, loadChapterMarkers } from './chapterMarkers'
+import { copyChapterMarkers, editChapterMarker, loadChapterMarkers, mergeChapterMarkers } from './chapterMarkers'
+import type { NovelReadingState } from './core/driveNovels'
 import { appendText, download } from './download'
 import { useIsMobileBrowser, type FlatToken, type TokenSelection } from './mobile'
 import { checkAppendTarget, setOpenNovelSource } from './openNovelSource'
 import {
-  fingerprintText, loadNovelHandles, loadRecentNovels, pickTextFileHandle, rememberRecentNovel,
-  removeRecentNovel, saveReadingProgress, storeNovelHandle, type RecentNovel,
+  fingerprintText, loadNovelHandles, loadNovelText, loadRecentNovels, pickTextFileHandle, rememberRecentNovel,
+  removeRecentNovel, saveReadingProgress, storeNovelHandle, storeNovelText, type RecentNovel,
 } from './recentNovels'
 import { loadFrequencySegmentation, saveFrequencySegmentation } from './segmentation'
 import { describeStorage, requestPersistence } from './storage'
@@ -47,7 +48,7 @@ type CoreStatus =
   | { state: 'error'; message: string }
 
 type Dialog =
-  | { kind: 'drive' }
+  | { kind: 'drive'; novels?: boolean }
   | { kind: 'dict'; text: string; token?: Token; picked?: string | null }
   | { kind: 'rule'; rule: Rule }
   | { kind: 'entries'; source: EntriesSource }
@@ -241,6 +242,7 @@ export default function App() {
     if (!doc.document || !novel || novel.pageLength !== doc.pageLength ||
       novel.page !== doc.currentPage || (novel.scroll[role] ?? 0) === top) return
     novel.scroll = { ...novel.scroll, [role]: top }
+    novel.sourceOffset = workspaceRef.current?.topParagraphOffset() ?? pageStartOffset(doc.pages, doc.currentPage)
     window.clearTimeout(saveReadingTimer.current)
     saveReadingTimer.current = window.setTimeout(saveReading, 200)
   }
@@ -248,7 +250,7 @@ export default function App() {
   const handlePagePositioned = useCallback((page: number, pageLength: number, scroll: ReadingScroll) => {
     const novel = activeReading.current
     if (!novel || (novel.page === page && novel.pageLength === pageLength)) return
-    activeReading.current = { ...novel, page, pageLength, scroll }
+    activeReading.current = { ...novel, page, pageLength, scroll, sourceOffset: undefined }
     saveReading()
   }, [saveReading])
 
@@ -347,11 +349,13 @@ export default function App() {
 
   const showText = useCallback(
     async (text: string, title: string, fromFile: boolean, novel: RecentNovel | null, request: number,
-      handle?: FileSystemFileHandle) => {
+      handle?: FileSystemFileHandle, sourceOffset?: number) => {
       const pageLength = novel?.pageLength ?? doc.pageLength
       const pages = paginate(text, pageLength)
-      const currentPage = Math.min(novel?.page ?? 0, Math.max(0, pages.length - 1))
-      const initialScroll = currentPage === novel?.page ? novel.scroll : {}
+      const initialSourceOffset = sourceOffset === undefined ? undefined : Math.min(Math.max(0, sourceOffset), text.length)
+      const currentPage = initialSourceOffset === undefined ? Math.min(novel?.page ?? 0, Math.max(0, pages.length - 1))
+        : pageContainingOffset(pages, initialSourceOffset)
+      const initialScroll = initialSourceOffset === undefined && currentPage === novel?.page ? novel.scroll : {}
       let nameSetId = novel?.nameSetId ?? doc.nameSetId
       if (novel) {
         const active = await core.activeNameSet()
@@ -369,7 +373,7 @@ export default function App() {
       setActiveTokenId(null)
       setContentsOpen(false)
       const chapters = novel ? loadChapterMarkers(novel.fingerprint) : []
-      setDoc({ title, fromFile, text, pages, pageLength, currentPage, initialScroll, nameSetId, chapters, document: null })
+      setDoc({ title, fromFile, text, pages, pageLength, currentPage, initialScroll, initialSourceOffset, nameSetId, chapters, document: null })
       await convertPage(pages, currentPage)
       return request === openRequest.current
     },
@@ -462,6 +466,7 @@ export default function App() {
           ...reading, fingerprint, name: file.name, overrides: exact?.overrides ?? [],
         } : null
         if (await showText(text, file.name, true, novel, request, handle)) {
+          if (fingerprint && text.length <= 16 * 1024 * 1024) void storeNovelText(fingerprint, text)
           if (fingerprint && handle) void storeNovelHandle(fingerprint, handle)
           else if (expected && !revised) void storeNovelHandle(expected.fingerprint)
           if (expected) setDialog((current) => current?.kind === 'recentNovels' ? null : current)
@@ -534,7 +539,51 @@ export default function App() {
         return
       }
     }
+    const cached = await loadNovelText(novel.fingerprint)
+    if (cached !== undefined) {
+      const request = ++openRequest.current
+      saveReading()
+      const latest = loadRecentNovels().find((item) => item.fingerprint === novel.fingerprint)
+      if (latest && await showText(cached, latest.name, true, latest, request, undefined,
+        Object.keys(latest.scroll).length ? undefined : latest.sourceOffset)) setDialog(null)
+      return
+    }
     setRecentProblem({ fingerprint: novel.fingerprint, message: 'Select the original file to resume reading.' })
+  }
+
+  async function* recentNovelsForDrive() {
+    saveReading()
+    const handles = await loadNovelHandles()
+    const namesets = await core.nameSets()
+    for (const recent of loadRecentNovels()) {
+      let text = activeReading.current?.fingerprint === recent.fingerprint ? doc.text : await loadNovelText(recent.fingerprint)
+      if (text === undefined) {
+        const handle = handles.get(recent.fingerprint)
+        try { if (handle) text = await core.normalize(await (await handle.getFile()).text()) } catch { continue }
+      }
+      if (!text || await fingerprintText(text) !== recent.fingerprint) continue
+      const pages = paginate(text, recent.pageLength)
+      yield { text, title: recent.name, offset: recent.sourceOffset ?? pageStartOffset(pages, Math.min(recent.page, pages.length - 1)),
+        pageLength: recent.pageLength, nameset: namesets.find((set) => set.id === recent.nameSetId)?.title ?? '',
+        overrides: recent.overrides, chapters: loadChapterMarkers(recent.fingerprint) }
+    }
+  }
+
+  async function openDriveNovel(fingerprint: string, text: string, state: NovelReadingState) {
+    const request = ++openRequest.current
+    saveReading()
+    const nameSetId = (await core.nameSets()).find((set) => set.title === state.nameset)?.id ?? -1
+    if (request !== openRequest.current) return
+    const previous = loadRecentNovels().find((novel) => novel.fingerprint === fingerprint)
+    const fixes = new Map(state.overrides.map((fix) => [JSON.stringify([fix.offset, fix.cn]), fix]))
+    for (const fix of previous?.overrides ?? []) fixes.set(JSON.stringify([fix.offset, fix.cn]), fix)
+    mergeChapterMarkers(fingerprint, state.chapters)
+    const novel: RecentNovel = { fingerprint, name: state.title, page: 0, pageLength: normalizePageLength(state.pageLength),
+      nameSetId, sourceOffset: state.offset, scroll: {}, overrides: [...fixes.values()] }
+    if (await showText(text, state.title, true, novel, request, undefined, state.offset)) {
+      await storeNovelText(fingerprint, text)
+      setDialog(null)
+    }
   }
 
   // Reads the clipboard, or opens a paste box where the page may not (phones need a way to
@@ -1317,6 +1366,9 @@ export default function App() {
 
       <DriveSync
         open={dialog?.kind === 'drive'}
+        openNovels={dialog?.kind === 'drive' && !!dialog.novels}
+        recentNovelsForDrive={recentNovelsForDrive}
+        onOpenNovel={openDriveNovel}
         canApply={coreStatus.state === 'ready' && !isBusy && (!dialog || dialog.kind === 'drive')}
         onClose={() => setDialog(null)}
         onApplied={handleDictionaryChanged}
@@ -1352,6 +1404,7 @@ export default function App() {
           isBusy={recentHandles === null || isBusy}
           onOpen={(novel) => void openRecentNovel(novel)}
           onLocate={pickLocalNovel}
+          onDrive={() => setDialog({ kind: 'drive', novels: true })}
           onRemove={(fingerprint) => {
             removeRecentNovel(fingerprint)
             setRecentNovels(loadRecentNovels())

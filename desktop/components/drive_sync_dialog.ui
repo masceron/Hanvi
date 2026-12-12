@@ -137,6 +137,57 @@
     </widget>
    </item>
    <item>
+    <widget class="QPushButton" name="open_novels">
+     <property name="text"><string>Drive novels</string></property>
+     <property name="autoDefault"><bool>false</bool></property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QWidget" name="novels" native="true">
+     <property name="visible"><bool>false</bool></property>
+     <layout class="QVBoxLayout" name="novel_layout">
+      <property name="leftMargin"><number>0</number></property>
+      <property name="topMargin"><number>0</number></property>
+      <property name="rightMargin"><number>0</number></property>
+      <property name="bottomMargin"><number>0</number></property>
+      <item>
+       <widget class="QLabel" name="novel_sync_hint">
+        <property name="text"><string>Sync sends the available recent novels and their reading state to Google Drive.</string></property>
+        <property name="wordWrap"><bool>true</bool></property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QListWidget" name="novel_list">
+        <property name="minimumSize"><size><width>0</width><height>144</height></size></property>
+        <property name="accessibleName"><string>Drive novels</string></property>
+       </widget>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="novel_actions">
+        <item>
+         <widget class="QPushButton" name="resume_novel">
+          <property name="text"><string>Resume selected copy</string></property>
+          <property name="autoDefault"><bool>false</bool></property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="delete_novel">
+          <property name="text"><string>Delete from Drive</string></property>
+          <property name="autoDefault"><bool>false</bool></property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="sync_novels">
+          <property name="text"><string>Sync recent novels</string></property>
+          <property name="autoDefault"><bool>false</bool></property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
     <layout class="QHBoxLayout" name="footer">
      <property name="topMargin"><number>8</number></property>
      <item>

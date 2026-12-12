@@ -414,14 +414,12 @@ void MainWindow::setup_hamburger_menu(const QString &dictionary_path, Dictionary
     drive_sync_ = new DriveSyncDialog(dictionary_path, dictionary_access, [this] {
         return isVisible() && ui->reload_dictionary->isEnabled() && !QApplication::activeModalWidget();
     }, this);
-    connect(ui->drive_sync, &QAction::triggered, drive_sync_, [dialog = drive_sync_] {
-        dialog->show();
-        dialog->raise();
-        dialog->activateWindow();
-    });
+    connect(ui->drive_sync, &QAction::triggered, drive_sync_, &DriveSyncDialog::show_dictionary);
     connect(drive_sync_, &DriveSyncDialog::notice, this, [this](const QString &message) {
         ui->statusbar->showMessage(message, 10'000);
     });
+    connect(drive_sync_, &DriveSyncDialog::novel_sync_requested, this, &MainWindow::save_current_tab_state);
+    connect(drive_sync_, &DriveSyncDialog::novel_downloaded, this, &MainWindow::open_drive_novel);
     connect(drive_sync_, &DriveSyncDialog::dictionary_about_to_change, this, [this] {
         watcher.waitForFinished();
         plain_watcher.waitForFinished();

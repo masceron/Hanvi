@@ -100,6 +100,7 @@ add_executable(Hanvi WIN32
         components/historydialog.cpp
         components/historydialog.h
         components/drive_sync_dialog.cpp
+        components/drive_novels.cpp
         components/drive_sync_dialog.h
         components/drive_sync_dialog.ui
         components/update_dialog.cpp
