@@ -163,7 +163,7 @@ private:
     void upload_novel_file(const QString &name, const QString &title, const QByteArray &bytes,
                            const QString &existing, std::function<void()> done);
 
-    void download_novel_file(const NovelFile &file, qint64 limit, const QByteArray &fingerprint,
+    void download_novel_file(const NovelFile &file, qint64 limit, const QByteArray &text_fingerprint,
                              std::function<void(QByteArray)> done);
 
     void delete_novel_files(QList<NovelFile> files);

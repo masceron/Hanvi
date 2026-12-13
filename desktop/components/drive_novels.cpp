@@ -30,7 +30,7 @@ namespace {
     constexpr qint64 text_limit = 32 * 1024 * 1024;
     constexpr qint64 state_limit = 2 * 1024 * 1024;
     const QRegularExpression reading_name(
-        QStringLiteral("^hanvi\\.novel\\.v1\\.state\\.([a-f0-9]{64})\\.([a-f0-9-]{36})\\.json\\.zst$"));
+        QStringLiteral("^hanvi\\.novel\\.v1\\.state\\.([a-f0-9]{64})\\.([a-f0-9-]{36})\\.json$"));
 
     QByteArray hash(const QByteArray &bytes) {
         return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
@@ -228,7 +228,7 @@ void DriveSyncDialog::publish_novels(QList<RecentNovel> recent, const QList<Nove
         }
         published.insert(fingerprint);
         const auto next = [this, recent, files, device, published] { publish_novels(recent, files, device, published); };
-        const auto name = prefix + "state." + fingerprint + '.' + device + ".json.zst";
+        const auto name = prefix + "state." + fingerprint + '.' + device + ".json";
         const auto title = state.value("title").toString().simplified().left(256);
         const auto source = text_name(fingerprint);
         const bool already_uploaded = std::ranges::any_of(files, [&](const auto &file) {
@@ -236,25 +236,24 @@ void DriveSyncDialog::publish_novels(QList<RecentNovel> recent, const QList<Nove
         });
         const auto existing = std::ranges::find(files, name, &NovelFile::name);
         const auto previous = existing != files.end() ? *existing : NovelFile{};
-        QtConcurrent::run([body, reading, already_uploaded] {
-            auto state_frame = QByteArray::fromStdString(hanvi::compress_drive_payload(reading, state_limit));
-            auto text_frame = already_uploaded ? QByteArray{} :
-                QByteArray::fromStdString(hanvi::compress_drive_payload(body, text_limit));
-            return std::pair{std::move(state_frame), std::move(text_frame)};
-        }).then(this, [this, name, title, source, already_uploaded, previous, next](
-                          std::pair<QByteArray, QByteArray> frames) {
-            auto &[state_frame, text_frame] = frames;
-            if (state_frame.isEmpty() || (!already_uploaded && text_frame.isEmpty())) {
-                finish(tr("Could not compress the novel for Drive."));
-                return;
-            }
+        const auto save_reading = [this, name, title, source, reading, previous, next](QByteArray text_frame) {
             // The list only displays complete pairs, so publishing the small state first is safe to retry.
             const auto save_text = [this, source, text_frame = std::move(text_frame), next] {
                 if (text_frame.isEmpty()) next();
                 else upload_novel_file(source, {}, text_frame, {}, next);
             };
-            if (previous.checksum == hash(state_frame)) save_text();
-            else upload_novel_file(name, title, state_frame, previous.id, save_text);
+            if (previous.checksum == hash(reading)) save_text();
+            else upload_novel_file(name, title, reading, previous.id, save_text);
+        };
+        if (already_uploaded) {
+            save_reading({});
+            return;
+        }
+        QtConcurrent::run([body] {
+            return QByteArray::fromStdString(hanvi::compress_drive_payload(body, text_limit));
+        }).then(this, [this, save_reading](QByteArray text_frame) {
+            if (text_frame.isEmpty()) finish(tr("Could not compress the novel for Drive."));
+            else save_reading(std::move(text_frame));
         }).onFailed(this, [this] { finish(tr("Could not compress the novel for Drive.")); });
     }).onFailed(this, [this] { finish(tr("Could not read recent novels.")); });
 }
@@ -290,18 +289,20 @@ void DriveSyncDialog::upload_novel_file(const QString &name, const QString &titl
         });
 }
 
-void DriveSyncDialog::download_novel_file(const NovelFile &file, qint64 limit, const QByteArray &fingerprint,
+void DriveSyncDialog::download_novel_file(const NovelFile &file, qint64 limit, const QByteArray &text_fingerprint,
                                          std::function<void(QByteArray)> done) {
-    if (file.size <= 0 || file.size > static_cast<qint64>(hanvi::drive_payload_bound(limit))) {
+    const auto wire_limit = text_fingerprint.isEmpty() ? limit : static_cast<qint64>(hanvi::drive_payload_bound(limit));
+    if (file.size <= 0 || file.size > wire_limit) {
         finish(tr("Invalid novel file on Drive."));
         return;
     }
     const QUrl url(api + '/' + file_id(file.id) + "?alt=media");
-    auto *reply = request(QNetworkRequest(url), "GET", {}, [this, file, limit, fingerprint, done](QNetworkReply &result) {
-        QtConcurrent::run([bytes = result.readAll(), file, limit, fingerprint] {
+    auto *reply = request(QNetworkRequest(url), "GET", {}, [this, file, limit, text_fingerprint, done](QNetworkReply &result) {
+        QtConcurrent::run([bytes = result.readAll(), file, limit, text_fingerprint] {
             if (bytes.size() != file.size || hash(bytes) != file.checksum) return QByteArray{};
+            if (text_fingerprint.isEmpty()) return bytes;
             auto plain = QByteArray::fromStdString(hanvi::decompress_drive_payload(bytes, limit));
-            if (!fingerprint.isEmpty() && hash(plain) != fingerprint) return QByteArray{};
+            if (hash(plain) != text_fingerprint) return QByteArray{};
             return plain;
         }).then(this, [this, done](QByteArray plain) {
             if (plain.isEmpty()) finish(tr("Invalid novel file on Drive."));

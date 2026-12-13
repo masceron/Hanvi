@@ -7,14 +7,13 @@ import { sha256 } from './sha256'
 
 const prefix = 'hanvi.novel.v1.'
 const textName = (fingerprint: string) => `${prefix}text.${fingerprint}.txt.zst`
-const stateName = (fingerprint: string, device: string) => `${prefix}state.${fingerprint}.${device}.json.zst`
-const readingName = /^hanvi\.novel\.v1\.state\.([a-f0-9]{64})\.([a-f0-9-]{36})\.json\.zst$/
+const stateName = (fingerprint: string, device: string) => `${prefix}state.${fingerprint}.${device}.json`
+const readingName = /^hanvi\.novel\.v1\.state\.([a-f0-9]{64})\.([a-f0-9-]{36})\.json$/
 const textLimit = 32 * 1024 * 1024
+// ZSTD_compressBound for the 32 MiB text limit.
+const compressedTextLimit = textLimit + textLimit / 256
 const stateLimit = 2 * 1024 * 1024
 const deviceKey = 'hanvi.driveNovelDevice'
-
-// ZSTD_compressBound for the two payload limits (both exceed 128 KiB).
-const compressedLimit = (limit: number) => limit + limit / 256
 
 export interface NovelReadingState {
   title: string
@@ -35,7 +34,7 @@ export interface CloudNovel {
 function findText(files: NovelDriveFile[], fingerprint: string) {
   const name = textName(fingerprint)
   return files.find((file) => file.name === name && /^[a-f0-9]{64}$/.test(file.sha256Checksum) &&
-    Number(file.size) > 0 && Number(file.size) <= compressedLimit(textLimit))
+    Number(file.size) > 0 && Number(file.size) <= compressedTextLimit)
 }
 
 export function listCloudNovels(files: NovelDriveFile[]): CloudNovel[] {
@@ -65,10 +64,9 @@ export async function publishNovels(drive: GoogleDrive, novels: AsyncIterable<No
     const fingerprint = await sha256(bytes)
     if (published.has(fingerprint)) continue
     const metadataName = stateName(fingerprint, device)
-    const packedReading = await core.compressDriveNovel(transfer(reading, [reading.buffer]), stateLimit)
     const packedText = findText(files, fingerprint) ? null
       : await core.compressDriveNovel(transfer(bytes, [bytes.buffer]), textLimit)
-    await drive.writeNovelFile(metadataName, state.title.replace(/\s+/g, ' ').slice(0, 256), packedReading,
+    await drive.writeNovelFile(metadataName, state.title.replace(/\s+/g, ' ').slice(0, 256), reading,
       files.find((file) => file.name === metadataName))
     // The list only shows complete pairs. A failed first upload leaves a small retryable state file.
     if (packedText) await drive.writeNovelFile(textName(fingerprint), '', packedText)
@@ -78,16 +76,13 @@ export async function publishNovels(drive: GoogleDrive, novels: AsyncIterable<No
 }
 
 export async function readCloudNovel(drive: GoogleDrive, copy: CloudNovel) {
-  const unpack = async (file: NovelDriveFile, limit: number) => {
-    const bytes = await drive.readNovelFile(file, compressedLimit(limit))
-    return core.decompressDriveNovel(transfer(bytes, [bytes.buffer]), limit)
-  }
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-  const state = JSON.parse(decoder.decode(await unpack(copy.state, stateLimit))) as Partial<NovelReadingState>
+  const state = JSON.parse(decoder.decode(await drive.readNovelFile(copy.state, stateLimit))) as Partial<NovelReadingState>
   if (!state || typeof state.title !== 'string' || !state.title.trim() || !Array.isArray(state.chapters) || !Array.isArray(state.overrides)) {
     throw new Error('Invalid novel file on Drive.')
   }
-  const bytes = await unpack(copy.text, textLimit)
+  const compressed = await drive.readNovelFile(copy.text, compressedTextLimit)
+  const bytes = await core.decompressDriveNovel(transfer(compressed, [compressed.buffer]), textLimit)
   if (await sha256(bytes) !== copy.fingerprint) throw new Error('Invalid novel file on Drive.')
   const text = decoder.decode(bytes)
   if (!text.trim()) throw new Error('Invalid novel file on Drive.')
