@@ -197,8 +197,24 @@
         <translation>Đồng bộ Google Drive</translation>
     </message>
     <message>
-        <source>Connect your Google account to sync the dictionary.</source>
-        <translation>Kết nối tài khoản Google để đồng bộ từ điển.</translation>
+        <source>Connect your Google account to sync dictionaries and novels.</source>
+        <translation>Kết nối tài khoản Google để đồng bộ từ điển và truyện.</translation>
+    </message>
+    <message>
+        <source>Dictionary</source>
+        <translation>Từ điển</translation>
+    </message>
+    <message>
+        <source>Novels</source>
+        <translation>Truyện</translation>
+    </message>
+    <message>
+        <source>Drive dictionary</source>
+        <translation>Từ điển trên Drive</translation>
+    </message>
+    <message>
+        <source>Version history</source>
+        <translation>Lịch sử phiên bản</translation>
     </message>
     <message>
         <source>Sign-in could not be saved. Reconnect after restarting Hanvi.</source>
@@ -229,12 +245,16 @@
         <translation>Tải lên Drive</translation>
     </message>
     <message>
-        <source>Use Drive copy</source>
-        <translation>Dùng bản trên Drive</translation>
+        <source>Use newest copy</source>
+        <translation>Dùng bản mới nhất</translation>
     </message>
     <message>
         <source>Back to Drive Sync</source>
         <translation>Quay lại đồng bộ Drive</translation>
+    </message>
+    <message>
+        <source>Back to Drive dictionary</source>
+        <translation>Quay lại từ điển trên Drive</translation>
     </message>
     <message>
         <source>Back</source>

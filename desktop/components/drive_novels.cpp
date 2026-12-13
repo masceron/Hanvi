@@ -47,12 +47,10 @@ namespace {
 }
 
 void DriveSyncDialog::show_novels() {
-    novels_open_ = true;
-    versions_open_ = false;
+    switch_view(View::Novels);
     show();
     raise();
     activateWindow();
-    refresh_controls();
     sync(Operation::Novels);
 }
 

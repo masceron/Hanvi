@@ -657,6 +657,16 @@ body {
   margin-inline-end: auto;
 }
 
+.drive-home-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.drive-home-choices .btn {
+  min-height: 48px;
+}
+
 .drive-list-toolbar {
   display: flex;
   flex-wrap: wrap;

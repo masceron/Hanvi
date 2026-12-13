@@ -7,7 +7,7 @@
   <layout class="QVBoxLayout" name="layout">
    <item>
     <widget class="QLabel" name="status">
-     <property name="text"><string>Connect your Google account to sync the dictionary.</string></property>
+     <property name="text"><string>Connect your Google account to sync dictionaries and novels.</string></property>
      <property name="textFormat"><enum>Qt::TextFormat::PlainText</enum></property>
      <property name="wordWrap"><bool>true</bool></property>
     </widget>
@@ -61,30 +61,22 @@
     </widget>
    </item>
    <item>
-    <widget class="QPushButton" name="check_now">
-     <property name="text"><string>Check now</string></property>
-     <property name="autoDefault"><bool>false</bool></property>
-    </widget>
-   </item>
-   <item>
-    <widget class="QWidget" name="copy_controls">
-     <layout class="QHBoxLayout" name="copy_layout" stretch="1,1">
+    <widget class="QWidget" name="drive_home">
+     <layout class="QHBoxLayout" name="home_layout" stretch="1,1">
       <property name="spacing"><number>12</number></property>
       <property name="leftMargin"><number>0</number></property>
       <property name="topMargin"><number>0</number></property>
       <property name="rightMargin"><number>0</number></property>
       <property name="bottomMargin"><number>0</number></property>
       <item>
-       <widget class="QPushButton" name="publish">
-        <property name="text"><string>Publish to Drive</string></property>
-        <property name="toolTip"><string>Publishing keeps the five newest versions on Drive.</string></property>
+       <widget class="QPushButton" name="open_dictionary">
+        <property name="text"><string>Dictionary</string></property>
         <property name="autoDefault"><bool>false</bool></property>
        </widget>
       </item>
       <item>
-       <widget class="QPushButton" name="use_drive">
-        <property name="text"><string>Use Drive copy</string></property>
-        <property name="toolTip"><string>Use the newest dictionary on Drive.</string></property>
+       <widget class="QPushButton" name="open_novels">
+        <property name="text"><string>Novels</string></property>
         <property name="autoDefault"><bool>false</bool></property>
        </widget>
       </item>
@@ -92,9 +84,61 @@
     </widget>
    </item>
    <item>
-    <widget class="QPushButton" name="open_versions">
-     <property name="text"><string>Drive versions</string></property>
-     <property name="autoDefault"><bool>false</bool></property>
+    <widget class="QWidget" name="dictionary">
+     <layout class="QVBoxLayout" name="dictionary_layout">
+      <property name="spacing"><number>10</number></property>
+      <property name="leftMargin"><number>0</number></property>
+      <property name="topMargin"><number>0</number></property>
+      <property name="rightMargin"><number>0</number></property>
+      <property name="bottomMargin"><number>0</number></property>
+      <item>
+       <layout class="QHBoxLayout" name="dictionary_toolbar">
+        <item>
+         <widget class="QPushButton" name="back_from_dictionary">
+          <property name="text"><string>Back</string></property>
+          <property name="toolTip"><string>Back to Drive Sync</string></property>
+          <property name="autoDefault"><bool>false</bool></property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="dictionary_toolbar_spacer">
+          <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
+         </spacer>
+        </item>
+        <item>
+         <widget class="QPushButton" name="check_now">
+          <property name="text"><string>Check now</string></property>
+          <property name="autoDefault"><bool>false</bool></property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="copy_layout" stretch="1,1">
+        <property name="spacing"><number>12</number></property>
+        <item>
+         <widget class="QPushButton" name="publish">
+          <property name="text"><string>Publish to Drive</string></property>
+          <property name="toolTip"><string>Publishing keeps the five newest versions on Drive.</string></property>
+          <property name="autoDefault"><bool>false</bool></property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="use_drive">
+          <property name="text"><string>Use newest copy</string></property>
+          <property name="toolTip"><string>Use the newest dictionary on Drive.</string></property>
+          <property name="autoDefault"><bool>false</bool></property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <widget class="QPushButton" name="open_versions">
+        <property name="text"><string>Version history</string></property>
+        <property name="autoDefault"><bool>false</bool></property>
+       </widget>
+      </item>
+     </layout>
     </widget>
    </item>
    <item>
@@ -111,7 +155,7 @@
         <item>
          <widget class="QPushButton" name="back_from_versions">
           <property name="text"><string>Back</string></property>
-          <property name="toolTip"><string>Back to Drive Sync</string></property>
+          <property name="toolTip"><string>Back to Drive dictionary</string></property>
           <property name="autoDefault"><bool>false</bool></property>
          </widget>
         </item>
@@ -139,12 +183,6 @@
        </widget>
       </item>
      </layout>
-    </widget>
-   </item>
-   <item>
-    <widget class="QPushButton" name="open_novels">
-     <property name="text"><string>Drive novels</string></property>
-     <property name="autoDefault"><bool>false</bool></property>
     </widget>
    </item>
    <item>

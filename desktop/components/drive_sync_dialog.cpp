@@ -217,21 +217,20 @@ DriveSyncDialog::DriveSyncDialog(QString dictionary_path, DictionaryAccess &acce
     });
     connect(ui_->client_id, &QLineEdit::textChanged, this, &DriveSyncDialog::refresh_controls);
     connect(ui_->client_secret, &QLineEdit::textChanged, this, &DriveSyncDialog::refresh_controls);
+    connect(ui_->open_dictionary, &QPushButton::clicked, this, [this] { switch_view(View::Dictionary); });
+    const auto back_to_sync = [this] { switch_view(View::Home); };
+    connect(ui_->back_from_dictionary, &QPushButton::clicked, this, back_to_sync);
     connect(ui_->check_now, &QPushButton::clicked, this, [this] { sync(Operation::Check); });
     connect(ui_->publish, &QPushButton::clicked, this, [this] { sync(Operation::Publish); });
     connect(ui_->use_drive, &QPushButton::clicked, this, [this] { sync(Operation::Download); });
     connect(ui_->open_versions, &QPushButton::clicked, this, [this] {
-        versions_open_ = true;
-        refresh_controls();
+        switch_view(View::Versions);
         sync(Operation::Versions);
     });
-    const auto back_to_sync = [this] {
-        if (versions_open_) show_versions({});
-        novels_open_ = versions_open_ = false;
-        finish(tr("Connected to Google Drive."));
-        adjustSize();
-    };
-    connect(ui_->back_from_versions, &QPushButton::clicked, this, back_to_sync);
+    connect(ui_->back_from_versions, &QPushButton::clicked, this, [this] {
+        show_versions({});
+        switch_view(View::Dictionary);
+    });
     connect(ui_->refresh_version_list, &QPushButton::clicked, this, [this] { sync(Operation::Versions); });
     ui_->version_list->setItemDelegate(new TwoLineItemDelegate(ui_->version_list));
     connect(ui_->version_list, &QListWidget::currentRowChanged, this, &DriveSyncDialog::refresh_controls);
@@ -260,16 +259,19 @@ DriveSyncDialog::~DriveSyncDialog() {
     delete ui_;
 }
 
-void DriveSyncDialog::show_dictionary() {
-    if (!busy_) {
-        novels_open_ = false;
-        versions_open_ = false;
-        refresh_controls();
-        adjustSize();
-    }
+void DriveSyncDialog::show_sync() {
+    if (!busy_) switch_view(View::Home);
     show();
     raise();
     activateWindow();
+}
+
+void DriveSyncDialog::switch_view(View view) {
+    if (view != view_ && (view == View::Novels || view_ == View::Novels || view_ == View::Versions))
+        ui_->status->clear();
+    view_ = view;
+    refresh_controls();
+    adjustSize();
 }
 
 void DriveSyncDialog::start() {
@@ -323,7 +325,7 @@ void DriveSyncDialog::forget_sign_in(const QString &message) {
     oauth_.setToken({});
     oauth_.setRefreshToken({});
     ui_->session_only->hide();
-    versions_open_ = false;
+    if (view_ != View::Novels) view_ = View::Home;
     novels_.clear();
     ui_->novel_list->clear();
     show_versions({});
@@ -351,7 +353,7 @@ void DriveSyncDialog::connect_google() {
         return;
     }
     busy_ = authorizing_ = true;
-    after_authorization_ = novels_open_ ? Operation::Novels : Operation::Check;
+    after_authorization_ = view_ == View::Novels ? Operation::Novels : Operation::Check;
     selected_after_authorization_.reset();
     callback_.error_code.clear();
     callback_.error_message.clear();
@@ -367,24 +369,24 @@ void DriveSyncDialog::refresh_controls() {
                             isEmpty();
     const auto row = ui_->version_list->currentRow();
     const bool version_selected = row >= 0 && row < versions_.size();
-    const bool novels_visible = connected && novels_open_;
-    const bool versions_visible = connected && versions_open_ && !novels_open_;
-    const bool sync_visible = connected && !novels_open_ && !versions_open_;
-    setWindowTitle(novels_open_
-                       ? tr("Drive novels")
-                       : connected && versions_open_
-                             ? tr("Drive versions")
-                             : tr("Google Drive Sync"));
+    const bool home_visible = connected && view_ == View::Home;
+    const bool dictionary_visible = connected && view_ == View::Dictionary;
+    const bool novels_visible = connected && view_ == View::Novels;
+    const bool versions_visible = connected && view_ == View::Versions;
+    QString title = tr("Google Drive Sync");
+    if (view_ == View::Novels) title = tr("Drive novels");
+    else if (versions_visible) title = tr("Drive versions");
+    else if (dictionary_visible) title = tr("Drive dictionary");
+    setWindowTitle(title);
+    ui_->status->setVisible(!home_visible && (busy_ || !ui_->status->text().isEmpty()));
     ui_->credentials->setVisible(!connected);
     ui_->credentials->setEnabled(!busy_);
     ui_->connect_google->setVisible(!connected);
     ui_->connect_google->setEnabled(!busy_ && configured);
-    ui_->check_now->setVisible(sync_visible);
-    ui_->check_now->setEnabled(!busy_);
-    ui_->copy_controls->setVisible(sync_visible);
-    ui_->copy_controls->setEnabled(!busy_);
-    ui_->open_versions->setVisible(sync_visible);
-    ui_->open_versions->setEnabled(!busy_);
+    ui_->drive_home->setVisible(home_visible);
+    ui_->drive_home->setEnabled(!busy_);
+    ui_->dictionary->setVisible(dictionary_visible);
+    ui_->dictionary->setEnabled(!busy_);
     ui_->versions->setVisible(versions_visible);
     ui_->back_from_versions->setEnabled(!busy_);
     ui_->refresh_version_list->setEnabled(!busy_);
@@ -396,8 +398,6 @@ void DriveSyncDialog::refresh_controls() {
     ui_->download_version->setEnabled(can_download);
     ui_->delete_selected_version->setVisible(versions_visible);
     ui_->delete_selected_version->setEnabled(!busy_ && version_selected);
-    ui_->open_novels->setVisible(sync_visible);
-    ui_->open_novels->setEnabled(!busy_);
     ui_->novels->setVisible(novels_visible);
     ui_->back_from_novels->setEnabled(!busy_);
     ui_->refresh_novel_list->setEnabled(!busy_);
@@ -408,7 +408,7 @@ void DriveSyncDialog::refresh_controls() {
     ui_->resume_novel->setEnabled(!busy_ && selected_count == 1);
     ui_->delete_novel->setVisible(novels_visible);
     ui_->delete_novel->setEnabled(!busy_ && selected_count > 0);
-    ui_->disconnect->setVisible(sync_visible);
+    ui_->disconnect->setVisible(home_visible);
     ui_->disconnect->setEnabled(!busy_);
 }
 
@@ -432,7 +432,7 @@ void DriveSyncDialog::update_transfer_progress(qint64 transferred, qint64 total)
 
 void DriveSyncDialog::sync(Operation operation, std::optional<RemoteFile> selected) {
     if (!started_ || busy_ || (selected && selected->id.isEmpty())) return;
-    if (operation == Operation::Check && (versions_open_ || novels_open_) && isVisible()) return;
+    if (operation == Operation::Check && (view_ == View::Versions || view_ == View::Novels) && isVisible()) return;
     if ((operation == Operation::Check || operation == Operation::Download || operation == Operation::Publish) &&
         !can_apply_())
         return;

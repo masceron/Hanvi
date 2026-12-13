@@ -99,6 +99,12 @@ QPushButton#rename_chapter:hover:enabled, QPushButton#remove_chapter:hover:enabl
     border-color: #52525e;
 }
 
+DriveSyncDialog QPushButton#open_dictionary,
+DriveSyncDialog QPushButton#open_novels {
+    padding: 14px 18px;
+    font-weight: 600;
+}
+
 DriveSyncDialog QPushButton#connect_google:enabled,
 DriveSyncDialog QPushButton#publish:enabled,
 DriveSyncDialog QPushButton#use_version:enabled,

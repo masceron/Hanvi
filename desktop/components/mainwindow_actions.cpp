@@ -414,7 +414,7 @@ void MainWindow::setup_hamburger_menu(const QString &dictionary_path, Dictionary
     drive_sync_ = new DriveSyncDialog(dictionary_path, dictionary_access, [this] {
         return isVisible() && ui->reload_dictionary->isEnabled() && !QApplication::activeModalWidget();
     }, this);
-    connect(ui->drive_sync, &QAction::triggered, drive_sync_, &DriveSyncDialog::show_dictionary);
+    connect(ui->drive_sync, &QAction::triggered, drive_sync_, &DriveSyncDialog::show_sync);
     connect(drive_sync_, &DriveSyncDialog::notice, this, [this](const QString &message) {
         ui->statusbar->showMessage(message, 10'000);
     });

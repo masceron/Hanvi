@@ -29,7 +29,7 @@ public:
 
     void start();
 
-    void show_dictionary();
+    void show_sync();
 
     void show_novels();
 
@@ -61,6 +61,8 @@ private:
         Check, Publish, Download, Versions, ExportVersion, DeleteVersion,
         Novels, SyncNovels, OpenNovel, DeleteNovel
     };
+
+    enum class View { Home, Dictionary, Versions, Novels };
 
     struct NovelFile {
         QString id;
@@ -113,6 +115,8 @@ private:
     void forget_sign_in(const QString &message);
 
     void refresh_controls();
+
+    void switch_view(View view);
 
     void update_transfer_progress(qint64 transferred, qint64 total);
 
@@ -186,6 +190,5 @@ private:
     bool busy_ = false;
     bool authorizing_ = false;
     bool started_ = false;
-    bool versions_open_ = false;
-    bool novels_open_ = false;
+    View view_ = View::Home;
 };

@@ -16,6 +16,7 @@ const baselineKey = 'hanvi-drive-baseline'
 const clientIdKey = 'hanvi-drive-web-client-id'
 const transferLock = 'hanvi-drive-transfer'
 type Operation = 'check' | 'publish' | 'download'
+type DriveView = 'home' | 'dictionary' | 'versions' | 'novels'
 type Conflict = { file: DriveFile; local: string; selected?: DriveFile }
 
 function TransferProgress({ percent, label }: { percent: number | null; label: string }) {
@@ -89,21 +90,22 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
   const [scriptReady, setScriptReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<Message | null>(authorization
-    ? 'Connected to Google Drive.' : 'Connect your Google account to sync the dictionary.')
+    ? 'Connected to Google Drive.' : 'Connect your Google account to sync dictionaries and novels.')
   const [conflict, setConflict] = useState<Conflict | null>(null)
-  const [versionsOpen, setVersionsOpen] = useState(false)
+  const [view, setView] = useState<DriveView>('home')
   const [versions, setVersions] = useState<DriveFile[]>([])
   const [versionId, setVersionId] = useState('')
   const [versionToDelete, setVersionToDelete] = useState<DriveFile | null>(null)
   const selectedVersion = versions.find((file) => file.id === versionId) ?? versions[0]
-  const [novelsOpen, setNovelsOpen] = useState(false)
   const [cloudNovels, setCloudNovels] = useState<CloudNovel[]>([])
   const [novelId, setNovelId] = useState('')
   const [novelToDelete, setNovelToDelete] = useState<CloudNovel | null>(null)
   const selectedNovel = cloudNovels.find((copy) => copy.state.id === novelId) ?? cloudNovels[0]
-  const showingNovels = openNovels || novelsOpen
+  const showingNovels = openNovels || view === 'novels'
   const browsingNovels = showingNovels && Boolean(authorization)
-  const showingVersions = !showingNovels && Boolean(authorization) && versionsOpen
+  const showingHome = !openNovels && Boolean(authorization) && view === 'home'
+  const showingDictionary = !openNovels && Boolean(authorization) && view === 'dictionary'
+  const showingVersions = !openNovels && Boolean(authorization) && view === 'versions'
   const [exportMessage, setExportMessage] = useState<Message | null>(null)
   const [progress, setProgress] = useState<number | null>()
   const working = useRef(false)
@@ -154,7 +156,8 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
       setStatus('Downloading novel…')
       const { text, reading } = await readCloudNovel(drive, copy)
       await onOpenNovel(copy.fingerprint, text, reading)
-      setNovelsOpen(false)
+      setStatus(null)
+      setView('home')
     })
   }
 
@@ -201,9 +204,9 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
     }, { needsLocalDictionary: false })
   }
 
-  function closeVersions() {
-    setVersionsOpen(false)
-    setStatus('Connected to Google Drive.')
+  function navigate(next: DriveView) {
+    if (showingNovels || view === 'versions' || next === 'novels') setStatus(null)
+    setView(next)
   }
 
   async function reconcile(drive: GoogleDrive, operation: Operation, selected?: DriveFile, confirm?: Conflict) {
@@ -308,7 +311,7 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
   }
 
   const check = useEffectEvent(() => {
-    if (!conflict && !(open && (versionsOpen || showingNovels)) && document.visibilityState === 'visible') void run('check')
+    if (!conflict && !(open && (view === 'versions' || showingNovels)) && document.visibilityState === 'visible') void run('check')
   })
   useEffect(() => {
     saveDriveSession(clientId, authorization)
@@ -357,7 +360,7 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
       .then((access) => {
         saveDriveAccountHint(clientId, null)
         setConflict(null)
-        setVersionsOpen(false)
+        setView('home')
         setVersions([])
         setCloudNovels([])
         setAuthorization(access)
@@ -380,15 +383,16 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
   const sizeFormat = showingVersions ? new Intl.NumberFormat(language, {
     style: 'unit', unit: 'megabyte', maximumFractionDigits: 1,
   }) : null
+  const title = showingNovels ? t("Drive novels") : showingVersions ? t("Drive versions")
+    : showingDictionary ? t("Drive dictionary") : t("Google Drive Sync")
 
   return (
     <>
       <Modal
-        title={showingNovels ? t("Drive novels") : showingVersions ? t("Drive versions") : t("Google Drive Sync")}
+        title={title}
         className={`confirm-dialog drive-sync-dialog${browsingNovels || showingVersions ? ' drive-list-dialog' : ''}`}
         onClose={() => {
-          if (showingVersions) closeVersions()
-          setNovelsOpen(false)
+          navigate('home')
           setNovelToDelete(null)
           onClose()
         }}
@@ -414,13 +418,14 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
                 onClick={() => { if (selectedVersion) void run('download', selectedVersion) }}>{t("Use version")}</button>
             </>
           )
+          if (showingDictionary) return closeButton
           return <>
             <div className="drive-account-actions">
               {authorization && (
                 <button className="btn" disabled={busy} onClick={() => {
                   saveDriveAccountHint(clientId, null)
                   setAuthorization(null)
-                  setVersionsOpen(false)
+                  setView('home')
                   setVersions([])
                   setCloudNovels([])
                   setStatus('Disconnected from Google Drive.')
@@ -433,13 +438,39 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
         }}
       >
         <div className="popup-body confirm-body">
-          {status && <p role="status">{t(status)}</p>}
+          {status && !showingHome && <p role="status">{t(status)}</p>}
           {progress !== undefined && <TransferProgress percent={progress} label={t("Drive transfer progress")} />}
+          {showingHome && (
+            <div className="drive-home-choices">
+              <button className="btn" disabled={busy} onClick={() => navigate('dictionary')}>{t("Dictionary")}</button>
+              <button className="btn" disabled={busy} onClick={() => navigate('novels')}>{t("Novels")}</button>
+            </div>
+          )}
+          {showingDictionary && (
+            <>
+              <div className="drive-list-toolbar">
+                <button className="btn drive-list-back" disabled={busy} title={t("Back to Drive Sync")}
+                  onClick={() => navigate('home')}>{t("Back")}</button>
+                <button className="btn" disabled={busy || !canApply} onClick={() => void run('check')}>{t("Check now")}</button>
+              </div>
+              <div className="drive-sync-actions">
+                <button className="btn btn-primary" disabled={busy || !canApply} title={t("Publishing keeps the five newest versions on Drive.")}
+                  onClick={() => void run('publish')}>{t("Publish to Drive")}</button>
+                <button className="btn" disabled={busy || !canApply} title={t("Use the newest dictionary on Drive.")}
+                  onClick={() => void run('download')}>{t("Use newest copy")}</button>
+              </div>
+              <button className="btn" disabled={busy} onClick={() => {
+                navigate('versions')
+                setVersions([])
+                void refreshVersions()
+              }}>{t("Version history")}</button>
+            </>
+          )}
           {browsingNovels && (
             <>
               <div className="drive-list-toolbar">
                 {!openNovels && <button className="btn drive-list-back" disabled={busy} title={t("Back to Drive Sync")}
-                  onClick={() => { setNovelsOpen(false); setStatus('Connected to Google Drive.') }}>{t("Back")}</button>}
+                  onClick={() => navigate('home')}>{t("Back")}</button>}
                 <button className="btn" disabled={busy} onClick={() => void transfer(refreshNovels,
                   { needsLocalDictionary: false })}>{t("Refresh")}</button>
                 <button className="btn" disabled={busy || !canApply}
@@ -459,7 +490,7 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
             <>
               <div className="drive-list-toolbar">
                 <button className="btn drive-list-back" disabled={busy}
-                  title={t("Back to Drive Sync")} onClick={closeVersions}>{t("Back")}</button>
+                  title={t("Back to Drive dictionary")} onClick={() => navigate('dictionary')}>{t("Back")}</button>
                 <button className="btn" disabled={busy} onClick={() => void refreshVersions()}>{t("Refresh")}</button>
               </div>
               {selectedVersion && <DriveCardList label={t("Drive versions")} disabled={busy}
@@ -473,39 +504,21 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
             </>
           )}
           {!authorization && (
-            <label>
-              {t("Web client ID")}
-              <input
-                className="dict-input"
-                value={webClientId}
-                disabled={busy}
-                autoComplete="off"
-                spellCheck={false}
-                placeholder={defaultDriveClientId ? t("Use this site’s default client ID") : undefined}
-                onChange={(event) => setWebClientId(event.target.value)}
-              />
-            </label>
-          )}
-          {(!authorization || (!showingNovels && !showingVersions)) && (
-            <div className="drive-sync-actions">
-              {authorization ? (
-                <>
-                  <button className="btn" disabled={busy} onClick={() => void run('check')}>{t("Check now")}</button>
-                  <button className="btn btn-primary" disabled={busy} title={t("Publishing keeps the five newest versions on Drive.")}
-                    onClick={() => void run('publish')}>{t("Publish to Drive")}</button>
-                  <button className="btn" disabled={busy} title={t("Use the newest dictionary on Drive.")}
-                    onClick={() => void run('download')}>{t("Use Drive copy")}</button>
-                  <button className="btn" disabled={busy} onClick={() => {
-                    setVersionsOpen(true)
-                    setVersions([])
-                    void refreshVersions()
-                  }}>{t("Drive versions")}</button>
-                  <button className="btn" disabled={busy} onClick={() => setNovelsOpen(true)}>{t("Drive novels")}</button>
-                </>
-              ) : (
-                <button className="btn btn-primary" disabled={!canConnect} onClick={() => connect()}>{t("Connect Google Drive")}</button>
-              )}
-            </div>
+            <>
+              <label>
+                {t("Web client ID")}
+                <input
+                  className="dict-input"
+                  value={webClientId}
+                  disabled={busy}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={defaultDriveClientId ? t("Use this site’s default client ID") : undefined}
+                  onChange={(event) => setWebClientId(event.target.value)}
+                />
+              </label>
+              <button className="btn btn-primary" disabled={!canConnect} onClick={() => connect()}>{t("Connect Google Drive")}</button>
+            </>
           )}
         </div>
       </Modal>
