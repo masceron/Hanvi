@@ -657,6 +657,95 @@ body {
   margin-inline-end: auto;
 }
 
+.drive-list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.drive-list-back,
+.drive-list-delete {
+  margin-inline-end: auto;
+}
+
+.drive-list-dialog .btn {
+  min-height: 40px;
+}
+
+.drive-card-list {
+  display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+  min-block-size: 0;
+  max-block-size: min(52dvh, 410px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.drive-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-block-size: 60px;
+  padding: 10px 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.drive-card input {
+  inline-size: 16px;
+  block-size: 16px;
+  margin: 0;
+  accent-color: var(--accent-purple);
+}
+
+.drive-card:hover {
+  background: var(--bg-hover);
+}
+
+.drive-card:has(input:checked) {
+  border-color: var(--accent-purple);
+  background: var(--selection-bg);
+  color: var(--selection-text);
+}
+
+.drive-card:has(input:focus-visible) {
+  outline: 2px solid var(--accent-purple);
+  outline-offset: -2px;
+}
+
+.drive-card-list:disabled .drive-card {
+  cursor: default;
+}
+
+.drive-card-copy {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.drive-card-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.drive-card-details {
+  font-size: 12px;
+  line-height: 1.4;
+  opacity: 0.78;
+}
+
 .drive-progress {
   display: flex;
   align-items: center;

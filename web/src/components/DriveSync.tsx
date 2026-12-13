@@ -1,7 +1,7 @@
 import { useLocale } from '../locale'
 import { errorMessage, message, type Message } from '../i18n'
 import * as Comlink from 'comlink'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { core } from '../core/client'
 import { authorizeDrive, defaultDriveClientId, DriveRequestError, GoogleDrive, loadDriveAuthorization,
   readDriveAccountHint, readDriveSession, sameDriveFile, saveDriveAccountHint, saveDriveSession,
@@ -24,6 +24,31 @@ function TransferProgress({ percent, label }: { percent: number | null; label: s
       <progress max={100} value={percent ?? undefined} aria-label={label} />
       {percent !== null && <span aria-hidden="true">{percent}%</span>}
     </div>
+  )
+}
+
+interface DriveCardListProps {
+  label: string
+  rows: { id: string; title: string; details: string }[]
+  selectedId: string
+  disabled: boolean
+  onSelect: (id: string) => void
+}
+
+function DriveCardList({ label, rows, selectedId, disabled, onSelect }: DriveCardListProps) {
+  const group = useId()
+  return (
+    <fieldset className="drive-card-list" aria-label={label} disabled={disabled}>
+      {rows.map(({ id, title, details }) => (
+        <label className="drive-card" key={id}>
+          <input type="radio" name={group} checked={id === selectedId} onChange={() => onSelect(id)} />
+          <span className="drive-card-copy">
+            <span className="drive-card-title">{title}</span>
+            {details && <span className="drive-card-details">{details}</span>}
+          </span>
+        </label>
+      ))}
+    </fieldset>
   )
 }
 
@@ -71,13 +96,14 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
   const [versionId, setVersionId] = useState('')
   const [versionToDelete, setVersionToDelete] = useState<DriveFile | null>(null)
   const selectedVersion = versions.find((file) => file.id === versionId) ?? versions[0]
-  const showingVersions = Boolean(authorization) && versionsOpen
   const [novelsOpen, setNovelsOpen] = useState(false)
   const [cloudNovels, setCloudNovels] = useState<CloudNovel[]>([])
   const [novelId, setNovelId] = useState('')
   const [novelToDelete, setNovelToDelete] = useState<CloudNovel | null>(null)
   const selectedNovel = cloudNovels.find((copy) => copy.state.id === novelId) ?? cloudNovels[0]
   const showingNovels = openNovels || novelsOpen
+  const browsingNovels = showingNovels && Boolean(authorization)
+  const showingVersions = !showingNovels && Boolean(authorization) && versionsOpen
   const [exportMessage, setExportMessage] = useState<Message | null>(null)
   const [progress, setProgress] = useState<number | null>()
   const working = useRef(false)
@@ -123,6 +149,24 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
     setStatus(novels.length ? null : 'No novels on Drive.')
   }
 
+  function resumeNovel(copy: CloudNovel) {
+    return transfer(async (drive) => {
+      setStatus('Downloading novel…')
+      const { text, reading } = await readCloudNovel(drive, copy)
+      await onOpenNovel(copy.fingerprint, text, reading)
+      setNovelsOpen(false)
+    })
+  }
+
+  function syncRecentNovels() {
+    return transfer(async (drive) => {
+      setStatus('Syncing recent novels…')
+      const count = await publishNovels(drive, recentNovelsForDrive())
+      await refreshNovels(drive)
+      setStatus(count ? message('Synced {0} recent novel(s).', count) : 'No recent novel files are available to sync.')
+    })
+  }
+
   const loadNovels = useEffectEvent(() => void transfer(refreshNovels, { needsLocalDictionary: false }))
   useEffect(() => {
     if (!open || !showingNovels || !authorization) return
@@ -138,6 +182,14 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
     const bytes = await drive.download(file, reportProgress)
     const sqlite = await core.decodeDriveSnapshot(Comlink.transfer(bytes, [bytes.buffer]), file.sqliteSha256)
     download('dict.drive.db', sqlite)
+  }
+
+  function downloadVersion(file: DriveFile) {
+    return transfer(async (drive) => {
+      setStatus('Downloading the Drive dictionary…')
+      await exportDriveCopy(drive, file, setProgress)
+      setStatus('Check your downloads for the exported dictionary.')
+    }, { needsLocalDictionary: false })
   }
 
   function refreshVersions() {
@@ -318,19 +370,51 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
   }
 
   if (!open) return null
+
+  function formatDate(value?: string, timeStyle: 'short' | 'medium' = 'short') {
+    const date = new Date(value ?? '')
+    return Number.isNaN(date.getTime()) ? t("Unknown date")
+      : date.toLocaleString(language, { dateStyle: 'short', timeStyle })
+  }
+
+  const sizeFormat = showingVersions ? new Intl.NumberFormat(language, {
+    style: 'unit', unit: 'megabyte', maximumFractionDigits: 1,
+  }) : null
+
   return (
     <>
       <Modal
         title={showingNovels ? t("Drive novels") : showingVersions ? t("Drive versions") : t("Google Drive Sync")}
-        className="confirm-dialog drive-sync-dialog"
+        className={`confirm-dialog drive-sync-dialog${browsingNovels || showingVersions ? ' drive-list-dialog' : ''}`}
         onClose={() => {
           if (showingVersions) closeVersions()
           setNovelsOpen(false)
           setNovelToDelete(null)
           onClose()
         }}
-        footer={(close) => (
-          <>
+        footer={(close) => {
+          const closeButton = <button className="btn close-popup-btn" onClick={close}>{t("Close")}</button>
+          if (browsingNovels) return (
+            <>
+              <button className="btn btn-danger-outline drive-list-delete" disabled={busy || !selectedNovel}
+                onClick={() => setNovelToDelete(selectedNovel ?? null)}>{t("Delete from Drive")}</button>
+              {closeButton}
+              <button className="btn btn-primary" disabled={busy || !canApply || !selectedNovel}
+                onClick={() => { if (selectedNovel) void resumeNovel(selectedNovel) }}>{t("Resume reading")}</button>
+            </>
+          )
+          if (showingVersions) return (
+            <>
+              <button className="btn btn-danger-outline drive-list-delete" disabled={busy || !selectedVersion}
+                onClick={() => setVersionToDelete(selectedVersion ?? null)}>{t("Delete")}</button>
+              {closeButton}
+              <button className="btn" disabled={busy || !selectedVersion?.sha256Checksum}
+                onClick={() => { if (selectedVersion) void downloadVersion(selectedVersion) }}>{t("Download…")}</button>
+              <button className="btn btn-primary" disabled={busy || !canApply || !selectedVersion?.sha256Checksum}
+                onClick={() => { if (selectedVersion) void run('download', selectedVersion) }}>{t("Use version")}</button>
+            </>
+          )
+          return <>
             <div className="drive-account-actions">
               {authorization && (
                 <button className="btn" disabled={busy} onClick={() => {
@@ -344,84 +428,48 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
               )}
               <button className="btn" disabled={!canConnect} onClick={() => connect(true)}>{t("Switch account")}</button>
             </div>
-            <button className="btn close-popup-btn" onClick={close}>{t("Close")}</button>
+            {closeButton}
           </>
-        )}
+        }}
       >
         <div className="popup-body confirm-body">
           {status && <p role="status">{t(status)}</p>}
           {progress !== undefined && <TransferProgress percent={progress} label={t("Drive transfer progress")} />}
-          {showingNovels && authorization && (
+          {browsingNovels && (
             <>
-              <p>{t("Sync sends the available recent novels and their reading state to Google Drive.")}</p>
-              {selectedNovel && (
-                <>
-                  <select className="dict-input" aria-label={t("Drive novels")} size={Math.min(8, Math.max(2, cloudNovels.length))}
-                    disabled={busy} value={selectedNovel.state.id} onChange={(event) => setNovelId(event.target.value)}>
-                    {cloudNovels.map((copy) => (
-                      <option key={copy.state.id} value={copy.state.id}>
-                        {copy.state.description || copy.fingerprint.slice(0, 8)} · {new Date(copy.state.modifiedTime).toLocaleString(language)} · {copy.device.slice(0, 8)}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="drive-sync-actions">
-                    <button className="btn" disabled={busy || !canApply} onClick={() => void transfer(async (drive) => {
-                      setStatus('Downloading novel…')
-                      const { text, reading } = await readCloudNovel(drive, selectedNovel)
-                      await onOpenNovel(selectedNovel.fingerprint, text, reading)
-                      setNovelsOpen(false)
-                    })}>{t("Resume selected copy")}</button>
-                    <button className="btn btn-danger-outline" disabled={busy}
-                      onClick={() => setNovelToDelete(selectedNovel)}>{t("Delete from Drive")}</button>
-                  </div>
-                </>
-              )}
-              <div className="drive-sync-actions">
-                <button className="btn btn-primary" disabled={busy || !canApply} onClick={() => void transfer(async (drive) => {
-                  setStatus('Syncing recent novels…')
-                  const count = await publishNovels(drive, recentNovelsForDrive())
-                  await refreshNovels(drive)
-                  setStatus(count ? message('Synced {0} recent novel(s).', count) : 'No recent novel files are available to sync.')
-                })}>{t("Sync recent novels")}</button>
+              <div className="drive-list-toolbar">
+                {!openNovels && <button className="btn drive-list-back" disabled={busy} title={t("Back to Drive Sync")}
+                  onClick={() => { setNovelsOpen(false); setStatus('Connected to Google Drive.') }}>{t("Back")}</button>}
                 <button className="btn" disabled={busy} onClick={() => void transfer(refreshNovels,
                   { needsLocalDictionary: false })}>{t("Refresh")}</button>
-                {!openNovels && <button className="btn" disabled={busy}
-                  onClick={() => { setNovelsOpen(false); setStatus('Connected to Google Drive.') }}>{t("Back to Drive Sync")}</button>}
+                <button className="btn" disabled={busy || !canApply}
+                  title={t("Sync sends the available recent novels and their reading state to Google Drive.")}
+                  onClick={() => void syncRecentNovels()}>{t("Sync recent novels")}</button>
               </div>
+              {selectedNovel && <DriveCardList label={t("Drive novels")} disabled={busy}
+                selectedId={selectedNovel.state.id} onSelect={setNovelId}
+                rows={cloudNovels.map((copy) => ({
+                  id: copy.state.id,
+                  title: copy.state.description || copy.fingerprint.slice(0, 8),
+                  details: `${formatDate(copy.state.modifiedTime)} · ${t(message("Device {0}", copy.device.slice(0, 8)))}`,
+                }))} />}
             </>
           )}
-          {!showingNovels && showingVersions && (
+          {showingVersions && (
             <>
-              {selectedVersion && (
-                <>
-                  <select className="dict-input" aria-label={t("Drive versions")} size={Math.min(6, Math.max(2, versions.length))}
-                    disabled={busy} value={selectedVersion.id} onChange={(event) => setVersionId(event.target.value)}>
-                    {versions.map((file, index) => (
-                      <option key={file.id} value={file.id}>
-                        {file.createdTime ? new Date(file.createdTime).toLocaleString(language) : t("Unknown date")}
-                        {file.size ? ` · ${new Intl.NumberFormat(language, { style: 'unit', unit: 'megabyte',
-                          maximumFractionDigits: 1 }).format(file.size / 1e6)}` : ''}
-                        {index === 0 ? ` · ${t("Newest")}` : ''}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="drive-sync-actions">
-                    <button className="btn btn-primary" disabled={busy || !canApply || !selectedVersion.sha256Checksum}
-                      onClick={() => void run('download', selectedVersion)}>{t("Use selected version")}</button>
-                    <button className="btn" disabled={busy || !selectedVersion.sha256Checksum} onClick={() => void transfer(async (drive) => {
-                      setStatus('Downloading the Drive dictionary…')
-                      await exportDriveCopy(drive, selectedVersion, setProgress)
-                      setStatus('Check your downloads for the exported dictionary.')
-                    }, { needsLocalDictionary: false })}>{t("Download…")}</button>
-                    <button className="btn btn-danger-outline" disabled={busy}
-                      onClick={() => setVersionToDelete(selectedVersion)}>{t("Delete")}</button>
-                  </div>
-                </>
-              )}
-              <div className="drive-sync-actions">
-                <button className="btn" disabled={busy} onClick={closeVersions}>{t("Back to Drive Sync")}</button>
+              <div className="drive-list-toolbar">
+                <button className="btn drive-list-back" disabled={busy}
+                  title={t("Back to Drive Sync")} onClick={closeVersions}>{t("Back")}</button>
                 <button className="btn" disabled={busy} onClick={() => void refreshVersions()}>{t("Refresh")}</button>
               </div>
+              {selectedVersion && <DriveCardList label={t("Drive versions")} disabled={busy}
+                selectedId={selectedVersion.id} onSelect={setVersionId}
+                rows={versions.map((file, index) => ({
+                  id: file.id,
+                  title: formatDate(file.createdTime, 'medium'),
+                  details: [index === 0 && t("Newest"), file.size && sizeFormat?.format(file.size / 1e6)]
+                    .filter(Boolean).join(' · '),
+                }))} />}
             </>
           )}
           {!authorization && (

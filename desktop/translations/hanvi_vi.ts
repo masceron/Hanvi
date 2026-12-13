@@ -517,8 +517,8 @@
         <translation>Mới nhất</translation>
     </message>
     <message>
-        <source>Use selected version</source>
-        <translation>Dùng phiên bản đã chọn</translation>
+        <source>Use version</source>
+        <translation>Dùng phiên bản</translation>
     </message>
     <message>
         <source>Download…</source>

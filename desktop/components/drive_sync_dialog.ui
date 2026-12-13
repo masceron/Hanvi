@@ -101,37 +101,42 @@
     <widget class="QWidget" name="versions" native="true">
      <property name="visible"><bool>false</bool></property>
      <layout class="QVBoxLayout" name="version_layout">
+      <property name="spacing"><number>10</number></property>
       <property name="leftMargin"><number>0</number></property>
       <property name="topMargin"><number>0</number></property>
       <property name="rightMargin"><number>0</number></property>
       <property name="bottomMargin"><number>0</number></property>
       <item>
-       <widget class="QListWidget" name="version_list">
-        <property name="minimumSize"><size><width>0</width><height>120</height></size></property>
-        <property name="accessibleName"><string>Drive versions</string></property>
-       </widget>
-      </item>
-      <item>
-       <layout class="QHBoxLayout" name="version_actions">
+       <layout class="QHBoxLayout" name="version_toolbar">
         <item>
-         <widget class="QPushButton" name="use_version">
-          <property name="text"><string>Use selected version</string></property>
+         <widget class="QPushButton" name="back_from_versions">
+          <property name="text"><string>Back</string></property>
+          <property name="toolTip"><string>Back to Drive Sync</string></property>
           <property name="autoDefault"><bool>false</bool></property>
          </widget>
         </item>
         <item>
-         <widget class="QPushButton" name="download_version">
-          <property name="text"><string>Download…</string></property>
-          <property name="autoDefault"><bool>false</bool></property>
-         </widget>
+         <spacer name="version_toolbar_spacer">
+          <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
+         </spacer>
         </item>
         <item>
-         <widget class="QPushButton" name="delete_selected_version">
-          <property name="text"><string>Delete</string></property>
+         <widget class="QPushButton" name="refresh_version_list">
+          <property name="text"><string>Refresh</string></property>
           <property name="autoDefault"><bool>false</bool></property>
          </widget>
         </item>
        </layout>
+      </item>
+      <item>
+       <widget class="QListWidget" name="version_list">
+        <property name="minimumSize"><size><width>0</width><height>350</height></size></property>
+        <property name="accessibleName"><string>Drive versions</string></property>
+        <property name="horizontalScrollBarPolicy"><enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum></property>
+        <property name="verticalScrollMode"><enum>QAbstractItemView::ScrollMode::ScrollPerPixel</enum></property>
+        <property name="spacing"><number>4</number></property>
+        <property name="uniformItemSizes"><bool>true</bool></property>
+       </widget>
       </item>
      </layout>
     </widget>
@@ -213,8 +218,29 @@
       </widget>
      </item>
      <item>
+      <widget class="QPushButton" name="delete_selected_version">
+       <property name="visible"><bool>false</bool></property>
+       <property name="text"><string>Delete</string></property>
+       <property name="autoDefault"><bool>false</bool></property>
+      </widget>
+     </item>
+     <item>
       <widget class="QDialogButtonBox" name="buttons">
        <property name="standardButtons"><set>QDialogButtonBox::StandardButton::Close</set></property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="download_version">
+       <property name="visible"><bool>false</bool></property>
+       <property name="text"><string>Download…</string></property>
+       <property name="autoDefault"><bool>false</bool></property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="use_version">
+       <property name="visible"><bool>false</bool></property>
+       <property name="text"><string>Use version</string></property>
+       <property name="autoDefault"><bool>false</bool></property>
       </widget>
      </item>
      <item>

@@ -55,27 +55,27 @@ QListWidget#chapter_list {
     border: none;
 }
 
-QListWidget#novel_list {
+QListWidget#novel_list, QListWidget#version_list {
     border: none;
 }
 
-QListWidget#chapter_list::item, QListWidget#novel_list::item {
+QListWidget#chapter_list::item, QListWidget#novel_list::item, QListWidget#version_list::item {
     background-color: #222129;
     border: 1px solid #3c3b46;
     border-radius: 9px;
 }
 
-QListWidget#chapter_list::item:hover, QListWidget#novel_list::item:hover {
+QListWidget#chapter_list::item:hover, QListWidget#novel_list::item:hover, QListWidget#version_list::item:hover {
     background-color: #2b2a33;
     border-color: #52525e;
 }
 
-QListWidget#chapter_list::item:selected, QListWidget#novel_list::item:selected {
+QListWidget#chapter_list::item:selected, QListWidget#novel_list::item:selected, QListWidget#version_list::item:selected {
     background-color: #214283;
     border-color: #6164f6;
 }
 
-QListWidget#chapter_list::item:focus, QListWidget#novel_list::item:focus {
+QListWidget#chapter_list::item:focus, QListWidget#novel_list::item:focus, QListWidget#version_list::item:focus {
     border-color: #61ccff;
 }
 
@@ -101,6 +101,7 @@ QPushButton#rename_chapter:hover:enabled, QPushButton#remove_chapter:hover:enabl
 
 DriveSyncDialog QPushButton#connect_google:enabled,
 DriveSyncDialog QPushButton#publish:enabled,
+DriveSyncDialog QPushButton#use_version:enabled,
 DriveSyncDialog QPushButton#resume_novel:enabled {
     background-color: #4b4ec4;
     border-color: #6164f6;
@@ -110,6 +111,7 @@ DriveSyncDialog QPushButton#resume_novel:enabled {
 
 DriveSyncDialog QPushButton#connect_google:hover:enabled,
 DriveSyncDialog QPushButton#publish:hover:enabled,
+DriveSyncDialog QPushButton#use_version:hover:enabled,
 DriveSyncDialog QPushButton#resume_novel:hover:enabled {
     background-color: #494ccf;
 }
@@ -120,6 +122,7 @@ DriveSyncDialog QPushButton#use_drive:enabled {
 }
 
 DriveSyncDialog QPushButton#disconnect:enabled,
+DriveSyncDialog QPushButton#delete_selected_version:enabled,
 DriveSyncDialog QPushButton#delete_novel:enabled {
     border-color: #c25252;
 }

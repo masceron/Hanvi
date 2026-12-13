@@ -92,6 +92,7 @@ QPushButton:checked { color: #ffffff; }
 QPushButton#mark_chapter:enabled { color: #ffffff; }
 DriveSyncDialog QPushButton#connect_google:enabled,
 DriveSyncDialog QPushButton#publish:enabled,
+DriveSyncDialog QPushButton#use_version:enabled,
 DriveSyncDialog QPushButton#resume_novel:enabled { color: #ffffff; }
 QPushButton#window_close_btn:hover, QPushButton#window_close_btn:pressed { color: #ffffff; }
 QPushButton#delete_button:hover, QPushButton#clear_history_button:hover,
