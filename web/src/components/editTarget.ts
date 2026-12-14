@@ -2,9 +2,8 @@ import type { Paragraph, Rule, Token } from '../core/types'
 
 export type Role = 'cn' | 'sv' | 'vn'
 
-// `token` is set when the text is exactly one token, whose translation can then be picked for that
-// occurrence alone.
-export type EditTarget = { kind: 'text'; text: string; token?: Token } | { kind: 'rule'; rule: Rule }
+// Whole-token selections carry their original boundaries for occurrence picks.
+export type EditTarget = { kind: 'text'; text: string; tokens?: Token[] } | { kind: 'rule'; rule: Rule }
 
 // The token a TokenView span shows: the paragraph's index is on its <p>, the token's on the span.
 export function tokenOfSpan(span: HTMLElement, paragraphs: Paragraph[]): Token {
@@ -41,7 +40,7 @@ export function editTargetOfTokens(tokens: Token[]): EditTarget | null {
   if (rule) return { kind: 'rule', rule }
   const text = tokens.map((t) => t.cn).join('')
   if (!text) return null
-  return tokens.length === 1 ? { kind: 'text', text, token: tokens[0] } : { kind: 'text', text }
+  return { kind: 'text', text, tokens }
 }
 
 interface Piece {

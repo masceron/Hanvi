@@ -7,7 +7,7 @@ Module.preRun = [() => {
     FS.writeFile('/opencc/' + name, fs.readFileSync('opencc/' + name))
   }
   FS.mkdir('/train')
-  FS.mount(NODEFS, { root: process.env.HANVI_PGO_CORPUS }, '/train')
+  FS.mount(NODEFS, { root: fs.realpathSync(process.env.HANVI_PGO_CORPUS) }, '/train')
   FS.mkdir('/profiles')
   FS.mount(NODEFS, { root: process.cwd() }, '/profiles')
   ENV.LLVM_PROFILE_FILE = '/profiles/bench.profraw'

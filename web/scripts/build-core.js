@@ -312,13 +312,12 @@ function main() {
   console.log(`[build-core] Using OpenCC data directory at: ${openccDir}`)
 
   const cacheFile = path.join(wasmBuildDir, 'CMakeCache.txt')
-  const wasmPgo = env.HANVI_WASM_PGO === '1' ? 'ON' : 'OFF'
-  let needsConfigure = !fs.existsSync(cacheFile)
+  const cacheContent = fs.existsSync(cacheFile) ? fs.readFileSync(cacheFile, 'utf8') : ''
+  const configuredPgo = cacheContent.match(/^HANVI_WASM_PGO:BOOL=(.*)$/m)?.[1].trim() ?? 'OFF'
+  const wasmPgo = env.HANVI_WASM_PGO === undefined ? configuredPgo : env.HANVI_WASM_PGO === '1' ? 'ON' : 'OFF'
+  let needsConfigure = !cacheContent || configuredPgo !== wasmPgo
 
-  if (!needsConfigure) {
-    const cacheContent = fs.readFileSync(cacheFile, 'utf8')
-    const configuredPgo = cacheContent.match(/^HANVI_WASM_PGO:BOOL=(.*)$/m)?.[1].trim() ?? 'OFF'
-    needsConfigure = configuredPgo !== wasmPgo
+  if (cacheContent) {
     const match = cacheContent.match(/HANVI_OPENCC_DATA_DIR:PATH=(.*)/)
     if (!match || !match[1] || !fs.existsSync(match[1].trim())) {
       console.log('[build-core] Reconfiguring WebAssembly build because cached OpenCC directory is invalid or missing.')
@@ -326,6 +325,7 @@ function main() {
     }
   }
 
+  console.log(`[build-core] WebAssembly PGO: ${wasmPgo}`)
   if (needsConfigure) {
     console.log('[build-core] Configuring WebAssembly build with emcmake...')
     const cmakeArgs = [

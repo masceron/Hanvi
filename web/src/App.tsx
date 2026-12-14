@@ -49,7 +49,7 @@ type CoreStatus =
 
 type Dialog =
   | { kind: 'drive'; novels?: boolean }
-  | { kind: 'dict'; text: string; token?: Token; picked?: string | null }
+  | { kind: 'dict'; text: string; tokens?: Token[]; picks: Map<number, string> }
   | { kind: 'rule'; rule: Rule }
   | { kind: 'entries'; source: EntriesSource }
   | { kind: 'namesets' }
@@ -793,18 +793,16 @@ export default function App() {
   }
 
   const handleEditRequest = useCallback((target: EditTarget) => {
-    setDialog(
-      target.kind === 'rule'
-        ? { kind: 'rule', rule: target.rule }
-        : {
-            kind: 'dict',
-            text: target.text,
-            token: target.token,
-            // As picked, not as shown: the token's vn may carry a sentence's capital.
-            picked: target.token && (overrides.current.find((o) => o.offset === target.token!.offset &&
-              o.cn === target.token!.cn)?.vn ?? null),
-          },
-    )
+    if (target.kind === 'rule') {
+      setDialog({ kind: 'rule', rule: target.rule })
+      return
+    }
+    const picks = new Map<number, string>()
+    for (const token of target.tokens ?? []) {
+      const override = overrides.current.find((o) => o.offset === token.offset && o.cn === token.cn)
+      if (override) picks.set(token.id, override.vn)
+    }
+    setDialog({ kind: 'dict', text: target.text, tokens: target.tokens, picks })
   }, [])
 
   // Picks a translation for one occurrence of a word, or (null) goes back to the dictionary's. The
@@ -1377,8 +1375,9 @@ export default function App() {
       {dialog?.kind === 'dict' && (
         <DictPopup
           text={dialog.text}
-          token={dialog.token}
-          picked={dialog.picked ?? null}
+          tokens={dialog.tokens}
+          initialPicks={dialog.picks}
+          canChooseCharacter={isMobile}
           activeNameSet={activeNameset}
           onOverride={handleOverride}
           onClose={dialogClosed}

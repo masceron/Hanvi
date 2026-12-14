@@ -1857,6 +1857,8 @@ body {
 }
 
 .dict-original {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-family: 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
   font-size: 30px;
   font-weight: 700;
@@ -1865,6 +1867,30 @@ body {
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
   text-align: center;
   user-select: text;
+}
+
+.dict-character-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  max-height: 144px;
+  padding: 2px;
+  overflow-y: auto;
+}
+
+.btn.dict-character {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  font: 600 20px 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+}
+
+.btn.dict-character[aria-pressed='true'] {
+  background: var(--selection-bg);
+  border-color: var(--accent-purple);
+  color: var(--selection-text);
 }
 
 .dict-sv-pill {

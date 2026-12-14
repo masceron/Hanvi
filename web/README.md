@@ -15,7 +15,9 @@ npm run preview
 
 `npm run build:core` rebuilds WebAssembly. `npm run dev` starts the UI development server. The build generates OpenCC dictionaries when needed.
 
-For WASM PGO, use Emscripten 7.0.1, put UTF-8 `.txt` files in the repository's `train/` directory, and set `HANVI_WASM_PGO=1` during the build. Delete `cmake-build-wasm/pgo` to retrain after changing the converter.
+For WASM PGO, use Emscripten 7.0.1, put UTF-8 `.txt` files in `train/`, and build with `HANVI_WASM_PGO=1`. The build remembers this setting until you set `HANVI_WASM_PGO=0`. Delete `cmake-build-wasm/pgo` to retrain after changing the converter.
+
+For non-ASCII training filenames on Windows, use a Ninja executable that reports UTF-8 from `ninja -t wincodepage`.
 
 ## Deploy
 
