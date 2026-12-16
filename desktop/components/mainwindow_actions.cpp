@@ -396,13 +396,6 @@ void MainWindow::setup_hamburger_menu(const QString &dictionary_path, Dictionary
                 QCoreApplication::quit();
             });
 
-    connect(ui->reconvert, &QAction::triggered, this, [this] {
-        if (auto *cur = current_tab(); cur && !cur->input_text.isEmpty()) {
-            cur->current_doc = nullptr;
-            convert_and_display(true);
-        }
-    });
-
     updates_ = new UpdateDialog(this);
     connect(ui->check_for_updates, &QAction::triggered, updates_, [dialog = updates_] { dialog->check(true); });
     connect(updates_, &UpdateDialog::availability_changed, this, [this](bool available) {

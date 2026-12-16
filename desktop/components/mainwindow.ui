@@ -750,13 +750,6 @@
      <addaction name="save_to_file"/>
      <addaction name="append_to_file"/>
     </widget>
-    <widget class="QMenu" name="reading_menu">
-     <property name="title">
-      <string>Reading</string>
-     </property>
-     <addaction name="show_novel_fixes"/>
-     <addaction name="reconvert"/>
-    </widget>
     <widget class="QMenu" name="dictionary_menu">
      <property name="title">
       <string>Dictionary</string>
@@ -792,7 +785,7 @@
     <addaction name="save_menu"/>
     <addaction name="copy_vietnamese"/>
     <addaction name="separator"/>
-    <addaction name="reading_menu"/>
+    <addaction name="show_novel_fixes"/>
     <addaction name="dictionary_menu"/>
     <addaction name="drive_sync"/>
     <addaction name="separator"/>
@@ -894,14 +887,6 @@
    </property>
   </action>
   <action name="switch_language"/>
-  <action name="reconvert">
-   <property name="text">
-    <string>Re-convert</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+R</string>
-   </property>
-  </action>
   <action name="reload_dictionary">
    <property name="text">
     <string>Reload Dictionary</string>
@@ -950,7 +935,6 @@
   <addaction name="edit_phrases"/>
   <addaction name="edit_global_names"/>
   <addaction name="show_history"/>
-  <addaction name="reconvert"/>
   <addaction name="reload_dictionary"/>
   <addaction name="new_tab"/>
   <addaction name="close_tab"/>

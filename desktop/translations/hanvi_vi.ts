@@ -886,10 +886,6 @@
         <translation>Truyện đọc gần đây</translation>
     </message>
     <message>
-        <source>Reading</source>
-        <translation>Đọc truyện</translation>
-    </message>
-    <message>
         <source>Dictionary</source>
         <translation>Từ điển</translation>
     </message>
@@ -992,14 +988,6 @@
     <message>
         <source>Appearance...</source>
         <translation>Giao diện…</translation>
-    </message>
-    <message>
-        <source>Re-convert</source>
-        <translation>Chuyển ngữ lại</translation>
-    </message>
-    <message>
-        <source>Ctrl+R</source>
-        <translation>Ctrl+R</translation>
     </message>
     <message>
         <source>Reload Dictionary</source>
