@@ -333,7 +333,7 @@ void MainWindow::setup_hamburger_menu(const QString &dictionary_path, Dictionary
     });
 
     const auto running_language = appearance_.language;
-    auto *language_menu = new QMenu(tr("Language"), ui->hamburger_menu);
+    auto *language_menu = new QMenu(tr("Language"), ui->settings_menu);
     language_menu->setObjectName(QStringLiteral("language_menu"));
     ui->switch_language->setText(language_menu->title());
     ui->switch_language->setMenu(language_menu);

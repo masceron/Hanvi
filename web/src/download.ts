@@ -1,5 +1,18 @@
 import { checkAppendTarget } from './openNovelSource'
 
+export function sanitizeFileNamePart(name: string): string {
+  let cleaned = ''
+  for (const ch of name) {
+    const code = ch.charCodeAt(0)
+    if (code < 0x20 || code === 0x7f || '<>:"/\\|?*'.includes(ch)) {
+      cleaned += ' '
+    } else {
+      cleaned += ch
+    }
+  }
+  return cleaned.replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '')
+}
+
 // Offers text, or a binary file, to the user as a downloaded file.
 export function download(fileName: string, data: string | Uint8Array<ArrayBuffer>) {
   const type = typeof data === 'string' ? 'text/plain;charset=utf-8' : 'application/octet-stream'

@@ -38,6 +38,7 @@ struct ThemeColors {
     QColor search_active_bg{255, 150, 0};
     QColor search_active_text{0x00, 0x00, 0x00};
     QString icon_color{QStringLiteral("#cfcfd8")};
+    QColor drive_novel_text{0x8a, 0xb4, 0xf8};
 };
 
 [[nodiscard]] AppearanceSettings load_appearance();

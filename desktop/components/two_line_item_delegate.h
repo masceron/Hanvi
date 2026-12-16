@@ -29,7 +29,8 @@ public:
         title_font.setWeight(QFont::DemiBold);
         const QFontMetrics title_metrics(title_font);
         painter->setFont(title_font);
-        painter->setPen(text_color);
+        const auto foreground = index.data(Qt::ForegroundRole);
+        painter->setPen(foreground.isValid() ? foreground.value<QBrush>().color() : text_color);
         const int baseline = row.rect.top() + 10 + title_metrics.ascent();
         painter->drawText(text.left(), baseline,
                           title_metrics.elidedText(title, Qt::ElideRight, text.width()));

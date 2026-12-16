@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>RecentNovelsDialog</class>
+ <widget class="QDialog" name="RecentNovelsDialog">
+  <property name="geometry"><rect><x>0</x><y>0</y><width>540</width><height>420</height></rect></property>
+  <layout class="QVBoxLayout" name="layout">
+   <item>
+    <widget class="QListWidget" name="recent_novel_list">
+     <property name="horizontalScrollBarPolicy"><enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum></property>
+     <property name="verticalScrollMode"><enum>QAbstractItemView::ScrollMode::ScrollPerPixel</enum></property>
+     <property name="spacing"><number>4</number></property>
+     <property name="uniformItemSizes"><bool>true</bool></property>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="actions">
+     <item>
+      <spacer name="action_spacer">
+       <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="QPushButton" name="cancel_recent_removal">
+       <property name="text"><string>Cancel</string></property>
+       <property name="default"><bool>true</bool></property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="remove_recent_entry">
+       <property name="text"><string>Remove</string></property>
+       <property name="autoDefault"><bool>false</bool></property>
+       <property name="enabled"><bool>false</bool></property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections>
+  <connection>
+   <sender>cancel_recent_removal</sender>
+   <signal>clicked()</signal>
+   <receiver>RecentNovelsDialog</receiver>
+   <slot>reject()</slot>
+  </connection>
+  <connection>
+   <sender>remove_recent_entry</sender>
+   <signal>clicked()</signal>
+   <receiver>RecentNovelsDialog</receiver>
+   <slot>accept()</slot>
+  </connection>
+ </connections>
+</ui>

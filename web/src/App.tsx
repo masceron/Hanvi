@@ -30,7 +30,7 @@ import type { DocumentState, NameSet, ReadingScroll, Rule, Token, TokenOverride 
 import { readClipboard, writeClipboard } from './clipboard'
 import { copyChapterMarkers, editChapterMarker, loadChapterMarkers, mergeChapterMarkers } from './chapterMarkers'
 import type { NovelReadingState } from './core/driveNovels'
-import { appendText, download } from './download'
+import { appendText, download, sanitizeFileNamePart } from './download'
 import { useIsMobileBrowser, type FlatToken, type TokenSelection } from './mobile'
 import { checkAppendTarget, setOpenNovelSource } from './openNovelSource'
 import {
@@ -106,19 +106,6 @@ const INITIAL_DOCUMENT: DocumentState = {
   nameSetId: -1,
   chapters: [],
   document: null,
-}
-
-function sanitizeFileNamePart(name: string): string {
-  let cleaned = ''
-  for (const ch of name) {
-    const code = ch.charCodeAt(0)
-    if (code < 0x20 || code === 0x7f || '<>:"/\\|?*'.includes(ch)) {
-      cleaned += ' '
-    } else {
-      cleaned += ch
-    }
-  }
-  return cleaned.replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '')
 }
 
 async function suggestSaveFileName(title: string, fromFile: boolean): Promise<string> {

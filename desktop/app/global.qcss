@@ -55,27 +55,31 @@ QListWidget#chapter_list {
     border: none;
 }
 
-QListWidget#novel_list, QListWidget#version_list {
+QListWidget#novel_list, QListWidget#version_list, QListWidget#recent_novel_list {
     border: none;
 }
 
-QListWidget#chapter_list::item, QListWidget#novel_list::item, QListWidget#version_list::item {
+QListWidget#chapter_list::item, QListWidget#novel_list::item,
+QListWidget#version_list::item, QListWidget#recent_novel_list::item {
     background-color: #222129;
     border: 1px solid #3c3b46;
     border-radius: 9px;
 }
 
-QListWidget#chapter_list::item:hover, QListWidget#novel_list::item:hover, QListWidget#version_list::item:hover {
+QListWidget#chapter_list::item:hover, QListWidget#novel_list::item:hover,
+QListWidget#version_list::item:hover, QListWidget#recent_novel_list::item:hover {
     background-color: #2b2a33;
     border-color: #52525e;
 }
 
-QListWidget#chapter_list::item:selected, QListWidget#novel_list::item:selected, QListWidget#version_list::item:selected {
+QListWidget#chapter_list::item:selected, QListWidget#novel_list::item:selected,
+QListWidget#version_list::item:selected, QListWidget#recent_novel_list::item:selected {
     background-color: #214283;
     border-color: #6164f6;
 }
 
-QListWidget#chapter_list::item:focus, QListWidget#novel_list::item:focus, QListWidget#version_list::item:focus {
+QListWidget#chapter_list::item:focus, QListWidget#novel_list::item:focus,
+QListWidget#version_list::item:focus, QListWidget#recent_novel_list::item:focus {
     border-color: #61ccff;
 }
 
@@ -129,7 +133,8 @@ DriveSyncDialog QPushButton#use_drive:enabled {
 
 DriveSyncDialog QPushButton#disconnect:enabled,
 DriveSyncDialog QPushButton#delete_selected_version:enabled,
-DriveSyncDialog QPushButton#delete_novel:enabled {
+DriveSyncDialog QPushButton#delete_novel:enabled,
+QPushButton#remove_recent_entry:enabled {
     border-color: #c25252;
 }
 

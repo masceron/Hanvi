@@ -391,6 +391,8 @@ export const vietnamese = {
   "This deletes this text version and all its saved reading states from Drive. Local copies stay on this device.": "Bản văn này và mọi trạng thái đọc của bản sẽ bị xóa khỏi Drive. Các bản trên thiết bị vẫn được giữ.",
   "Syncing recent novels…": "Đang đồng bộ truyện gần đây…",
   "Downloading novel…": "Đang tải truyện…",
+  "Download source": "Tải văn bản gốc",
+  "Check your downloads for the novel text.": "Hãy kiểm tra thư mục tải xuống để tìm văn bản truyện.",
   "No novels on Drive.": "Không có truyện trên Drive.",
   "Invalid novel file on Drive.": "Tệp truyện trên Drive không hợp lệ.",
   "Could not compress the novel for Drive.": "Không thể nén truyện để tải lên Drive.",

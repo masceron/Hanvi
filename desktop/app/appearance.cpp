@@ -169,6 +169,7 @@ ThemeColors theme_colors_for(const ThemeId theme) {
                 .search_active_bg = QColor(0xeb, 0x8c, 0x00),
                 .search_active_text = QColor(0xff, 0xff, 0xff),
                 .icon_color = QStringLiteral("#564532"),
+                .drive_novel_text = QColor(0x17, 0x4e, 0xa6),
             };
         case ThemeId::Light:
             return {
@@ -183,6 +184,7 @@ ThemeColors theme_colors_for(const ThemeId theme) {
                 .search_active_bg = QColor(0xf5, 0x9e, 0x0b),
                 .search_active_text = QColor(0xff, 0xff, 0xff),
                 .icon_color = QStringLiteral("#3f3f46"),
+                .drive_novel_text = QColor(0x17, 0x4e, 0xa6),
             };
     }
     return {};

@@ -75,17 +75,22 @@ export async function publishNovels(drive: GoogleDrive, novels: AsyncIterable<No
   return published.size
 }
 
+export async function readCloudNovelText(drive: GoogleDrive, copy: CloudNovel) {
+  const compressed = await drive.readNovelFile(copy.text, compressedTextLimit)
+  const bytes = await core.decompressDriveNovel(transfer(compressed, [compressed.buffer]), textLimit)
+  if (await sha256(bytes) !== copy.fingerprint) throw new Error('Invalid novel file on Drive.')
+  const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+  if (!text.trim()) throw new Error('Invalid novel file on Drive.')
+  return text
+}
+
 export async function readCloudNovel(drive: GoogleDrive, copy: CloudNovel) {
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
   const state = JSON.parse(decoder.decode(await drive.readNovelFile(copy.state, stateLimit))) as Partial<NovelReadingState>
   if (!state || typeof state.title !== 'string' || !state.title.trim() || !Array.isArray(state.chapters) || !Array.isArray(state.overrides)) {
     throw new Error('Invalid novel file on Drive.')
   }
-  const compressed = await drive.readNovelFile(copy.text, compressedTextLimit)
-  const bytes = await core.decompressDriveNovel(transfer(compressed, [compressed.buffer]), textLimit)
-  if (await sha256(bytes) !== copy.fingerprint) throw new Error('Invalid novel file on Drive.')
-  const text = decoder.decode(bytes)
-  if (!text.trim()) throw new Error('Invalid novel file on Drive.')
+  const text = await readCloudNovelText(drive, copy)
   const fits = (offset: number) => Number.isSafeInteger(offset) && offset >= 0 && offset < text.length
   return { text, reading: {
     title: state.title.trim().slice(0, 256), offset: fits(state.offset ?? -1) ? state.offset! : 0,

@@ -1,22 +1,28 @@
 #include "mainwindow.h"
 #include "ui_mainwindow.h"
+#include "ui_recent_novels_dialog.h"
 #include "app/desktop_io.h"
 #include "core/dict.h"
 #include "documents/document_session.h"
 #include "drive_sync_dialog.h"
+#include "two_line_item_delegate.h"
 
 #include <QCloseEvent>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QInputDialog>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPainter>
 #include <QSaveFile>
 #include <QSignalBlocker>
 #include <algorithm>
 
 namespace {
+    QString recent_title(const RecentNovel &novel) {
+        return novel.title.isEmpty() ? QFileInfo(novel.path).fileName() : novel.title;
+    }
+
     RecentNovel reading_state(const NovelTab &tab) {
         return {
             .path = tab.source_path,
@@ -35,13 +41,32 @@ namespace {
 void MainWindow::setup_recent_novels_menu() {
     connect(ui->recent_novels_menu, &QMenu::aboutToShow, this, &MainWindow::rebuild_recent_novels);
     connect(ui->remove_recent_novel, &QAction::triggered, this, [this] {
-        QStringList paths;
-        for (const auto &novel: load_recent_novels()) paths.append(QDir::toNativeSeparators(novel.path));
-        if (paths.isEmpty()) return;
-        bool accepted = false;
-        const auto selected = QInputDialog::getItem(this, tr("Remove from Recent Novels"),
-                                                    tr("Novel to remove from the list"), paths, 0, false, &accepted);
-        if (accepted && !remove_recent_novel(QDir::fromNativeSeparators(selected)))
+        const auto novels = load_recent_novels();
+        if (novels.isEmpty()) return;
+
+        QDialog dialog(this);
+        Ui::RecentNovelsDialog view;
+        view.setupUi(&dialog);
+        dialog.setWindowTitle(tr("Remove from Recent Novels"));
+        auto *list = view.recent_novel_list;
+        list->setAccessibleName(dialog.windowTitle());
+        list->setItemDelegate(new TwoLineItemDelegate(list));
+        const auto drive_color = theme_colors_for(appearance_.theme).drive_novel_text;
+        for (const auto &novel: novels) {
+            auto *item = new QListWidgetItem(recent_title(novel), list);
+            const bool from_drive = is_cached_drive_novel(novel.path);
+            const auto location = from_drive ? tr("Google Drive")
+                : QDir::toNativeSeparators(QFileInfo(novel.path).absolutePath());
+            item->setData(Qt::AccessibleDescriptionRole, location);
+            item->setToolTip(QStringLiteral("<p>%1<br>%2</p>").arg(item->text().toHtmlEscaped(),
+                (from_drive ? location : QDir::toNativeSeparators(novel.path)).toHtmlEscaped()));
+            if (from_drive) item->setForeground(drive_color);
+        }
+        connect(list, &QListWidget::itemSelectionChanged, &dialog, [list, remove = view.remove_recent_entry] {
+            remove->setEnabled(!list->selectedItems().isEmpty());
+        });
+        if (dialog.exec() == QDialog::Accepted && list->currentRow() >= 0 &&
+            !remove_recent_novel(novels.at(list->currentRow()).path))
             ui->statusbar->showMessage(tr("Could not update Recent Novels."), 5000);
     });
 }
@@ -57,16 +82,28 @@ void MainWindow::rebuild_recent_novels() {
         menu->addAction(tr("No recent novels"))->setEnabled(false);
         return;
     }
+    QPixmap drive_marker(12, 12);
+    drive_marker.fill(Qt::transparent);
+    QPainter painter(&drive_marker);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(theme_colors_for(appearance_.theme).drive_novel_text);
+    painter.drawEllipse(QRectF(2, 2, 8, 8));
+    painter.end();
+    const QIcon drive_icon(drive_marker);
+
     for (const auto &novel: novels) {
         const QFileInfo file(novel.path);
-        auto label = novel.title.isEmpty() ? file.fileName() : novel.title;
-        if (std::ranges::count_if(novels, [&](const RecentNovel &other) {
+        auto label = recent_title(novel);
+        const bool from_drive = is_cached_drive_novel(novel.path);
+        if (!from_drive && std::ranges::count_if(novels, [&](const RecentNovel &other) {
             return same_novel_path(label, QFileInfo(other.path).fileName());
         }) > 1) {
             label += QStringLiteral(" (%1)").arg(QDir::toNativeSeparators(file.absolutePath()));
         }
         auto *action = menu->addAction(label.replace(u'&', QStringLiteral("&&")));
-        action->setToolTip(QDir::toNativeSeparators(novel.path));
+        if (from_drive) action->setIcon(drive_icon);
+        action->setToolTip(from_drive ? tr("Google Drive") : QDir::toNativeSeparators(novel.path));
         connect(action, &QAction::triggered, this, [this, path = novel.path] { open_recent_novel(path); });
     }
     menu->addSeparator();

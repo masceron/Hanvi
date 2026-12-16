@@ -886,6 +886,22 @@
         <translation>Truyện đọc gần đây</translation>
     </message>
     <message>
+        <source>Reading</source>
+        <translation>Đọc truyện</translation>
+    </message>
+    <message>
+        <source>Dictionary</source>
+        <translation>Từ điển</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>Thẻ</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Cài đặt</translation>
+    </message>
+    <message>
         <source>Novel Fixes…</source>
         <translation>Chỉnh sửa trong truyện…</translation>
     </message>
@@ -950,16 +966,16 @@
         <translation>Quản lý bộ tên…</translation>
     </message>
     <message>
-        <source>Dictionary: Phrases...</source>
-        <translation>Từ điển cụm từ…</translation>
+        <source>Phrases...</source>
+        <translation>Cụm từ…</translation>
     </message>
     <message>
         <source>Ctrl+D</source>
         <translation>Ctrl+D</translation>
     </message>
     <message>
-        <source>Dictionary: Global Names...</source>
-        <translation>Từ điển tên riêng dùng chung…</translation>
+        <source>Global Names...</source>
+        <translation>Tên riêng dùng chung…</translation>
     </message>
     <message>
         <source>Ctrl+Shift+D</source>
@@ -1202,16 +1218,16 @@
         <translation>Xóa khỏi danh sách đọc gần đây</translation>
     </message>
     <message>
-        <source>Novel to remove from the list</source>
-        <translation>Chọn truyện cần xóa khỏi danh sách</translation>
-    </message>
-    <message>
         <source>Could not update Recent Novels.</source>
         <translation>Không cập nhật được danh sách đọc gần đây.</translation>
     </message>
     <message>
         <source>No recent novels</source>
         <translation>Chưa có truyện đọc gần đây</translation>
+    </message>
+    <message>
+        <source>Google Drive</source>
+        <translation>Google Drive</translation>
     </message>
     <message>
         <source>Missing Novel</source>
@@ -1454,6 +1470,17 @@ Cơ sở dữ liệu chưa bị thay đổi.</translation>
     <message>
         <source>Hanvi Update</source>
         <translation>Cập nhật Hanvi</translation>
+    </message>
+</context>
+<context>
+    <name>RecentNovelsDialog</name>
+    <message>
+        <source>Cancel</source>
+        <translation>Hủy</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Xóa</translation>
     </message>
 </context>
 <context>

@@ -750,29 +750,54 @@
      <addaction name="save_to_file"/>
      <addaction name="append_to_file"/>
     </widget>
+    <widget class="QMenu" name="reading_menu">
+     <property name="title">
+      <string>Reading</string>
+     </property>
+     <addaction name="show_novel_fixes"/>
+     <addaction name="reconvert"/>
+    </widget>
+    <widget class="QMenu" name="dictionary_menu">
+     <property name="title">
+      <string>Dictionary</string>
+     </property>
+     <addaction name="edit_phrases"/>
+     <addaction name="edit_global_names"/>
+     <addaction name="separator"/>
+     <addaction name="edit_active_nameset"/>
+     <addaction name="manage_namesets"/>
+     <addaction name="separator"/>
+     <addaction name="show_history"/>
+     <addaction name="reload_dictionary"/>
+    </widget>
+    <widget class="QMenu" name="tabs_menu">
+     <property name="title">
+      <string>Tabs</string>
+     </property>
+     <addaction name="new_tab"/>
+     <addaction name="close_tab"/>
+    </widget>
+    <widget class="QMenu" name="settings_menu">
+     <property name="title">
+      <string>Settings</string>
+     </property>
+     <addaction name="show_appearance"/>
+     <addaction name="switch_language"/>
+     <addaction name="separator"/>
+     <addaction name="check_for_updates"/>
+    </widget>
     <addaction name="read_from_file"/>
     <addaction name="recent_novels_menu"/>
-    <addaction name="show_novel_fixes"/>
     <addaction name="paste_menu"/>
     <addaction name="save_menu"/>
     <addaction name="copy_vietnamese"/>
     <addaction name="separator"/>
-    <addaction name="edit_active_nameset"/>
-    <addaction name="manage_namesets"/>
-    <addaction name="separator"/>
-    <addaction name="edit_phrases"/>
-    <addaction name="edit_global_names"/>
-    <addaction name="show_history"/>
-    <addaction name="show_appearance"/>
-    <addaction name="switch_language"/>
-    <addaction name="reconvert"/>
-    <addaction name="reload_dictionary"/>
+    <addaction name="reading_menu"/>
+    <addaction name="dictionary_menu"/>
     <addaction name="drive_sync"/>
     <addaction name="separator"/>
-    <addaction name="new_tab"/>
-    <addaction name="close_tab"/>
-    <addaction name="separator"/>
-    <addaction name="check_for_updates"/>
+    <addaction name="tabs_menu"/>
+    <addaction name="settings_menu"/>
     <addaction name="exit_app"/>
    </widget>
   </widget>
@@ -836,7 +861,7 @@
   </action>
   <action name="edit_phrases">
    <property name="text">
-    <string>Dictionary: Phrases...</string>
+    <string>Phrases...</string>
    </property>
    <property name="shortcut">
     <string>Ctrl+D</string>
@@ -844,7 +869,7 @@
   </action>
   <action name="edit_global_names">
    <property name="text">
-    <string>Dictionary: Global Names...</string>
+    <string>Global Names...</string>
    </property>
    <property name="shortcut">
     <string>Ctrl+Shift+D</string>

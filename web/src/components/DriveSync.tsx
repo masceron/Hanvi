@@ -6,9 +6,9 @@ import { core } from '../core/client'
 import { authorizeDrive, defaultDriveClientId, DriveRequestError, GoogleDrive, loadDriveAuthorization,
   readDriveAccountHint, readDriveSession, sameDriveFile, saveDriveAccountHint, saveDriveSession,
   type DriveBaseline, type DriveFile } from '../core/drive'
-import { deleteCloudNovel, listCloudNovels, publishNovels, readCloudNovel, type CloudNovel,
+import { deleteCloudNovel, listCloudNovels, publishNovels, readCloudNovel, readCloudNovelText, type CloudNovel,
   type NovelReadingState } from '../core/driveNovels'
-import { download } from '../download'
+import { download, sanitizeFileNamePart } from '../download'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Modal } from './Modal'
 
@@ -159,6 +159,16 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
       setStatus(null)
       setView('home')
     })
+  }
+
+  function downloadNovelSource(copy: CloudNovel) {
+    return transfer(async (drive) => {
+      setStatus('Downloading novel…')
+      const text = await readCloudNovelText(drive, copy)
+      const title = sanitizeFileNamePart(copy.state.description ?? '').replace(/\.txt$/i, '')
+      download(`${title || copy.fingerprint.slice(0, 8)}.txt`, text)
+      setStatus('Check your downloads for the novel text.')
+    }, { needsLocalDictionary: false })
   }
 
   function syncRecentNovels() {
@@ -403,6 +413,8 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
               <button className="btn btn-danger-outline drive-list-delete" disabled={busy || !selectedNovel}
                 onClick={() => setNovelToDelete(selectedNovel ?? null)}>{t("Delete from Drive")}</button>
               {closeButton}
+              <button className="btn" disabled={busy || !selectedNovel}
+                onClick={() => { if (selectedNovel) void downloadNovelSource(selectedNovel) }}>{t("Download source")}</button>
               <button className="btn btn-primary" disabled={busy || !canApply || !selectedNovel}
                 onClick={() => { if (selectedNovel) void resumeNovel(selectedNovel) }}>{t("Resume reading")}</button>
             </>
