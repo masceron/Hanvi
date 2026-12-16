@@ -61,9 +61,9 @@ QVariant EntriesModel::data(const QModelIndex &index, const int role) const {
         if (index.column() == 1 && is_phrases_mode_) {
             QString tooltip = item.translated;
             tooltip.replace(u'\x1F', QStringLiteral("\n• "));
-            return QStringLiteral("• ") + tooltip;
+            return hanvi::plain_text_tooltip(QStringLiteral("• ") + tooltip);
         }
-        return item.translated;
+        return hanvi::plain_text_tooltip(item.translated);
     }
 
     return {};

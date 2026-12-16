@@ -187,7 +187,7 @@ int MainWindow::add_novel_tab(std::unique_ptr<NovelTab> tab, const bool reuse_em
         if (converting_tab_index == index) converting_tab_index = -1;
         tabs[index] = std::move(tab);
         ui->tab_bar->setTabText(index, title);
-        ui->tab_bar->setTabToolTip(index, path);
+        ui->tab_bar->setTabToolTip(index, hanvi::plain_text_tooltip(path));
         active_tab_index = -1;
         switch_to_tab(index);
         return index;
@@ -200,7 +200,7 @@ int MainWindow::add_novel_tab(std::unique_ptr<NovelTab> tab, const bool reuse_em
     ui->tab_bar->blockSignals(true);
     ui->tab_bar->addTab(title);
     if (!path.isEmpty()) {
-        ui->tab_bar->setTabToolTip(new_index, path);
+        ui->tab_bar->setTabToolTip(new_index, hanvi::plain_text_tooltip(path));
     }
     ui->tab_bar->setCurrentIndex(new_index);
     ui->tab_bar->blockSignals(false);

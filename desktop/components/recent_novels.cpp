@@ -5,6 +5,7 @@
 #include "core/dict.h"
 #include "documents/document_session.h"
 #include "drive_sync_dialog.h"
+#include "qt_utils.h"
 #include "two_line_item_delegate.h"
 
 #include <QCloseEvent>
@@ -103,7 +104,8 @@ void MainWindow::rebuild_recent_novels() {
         }
         auto *action = menu->addAction(label.replace(u'&', QStringLiteral("&&")));
         if (from_drive) action->setIcon(drive_icon);
-        action->setToolTip(from_drive ? tr("Google Drive") : QDir::toNativeSeparators(novel.path));
+        action->setToolTip(hanvi::plain_text_tooltip(from_drive ? tr("Google Drive")
+                                                               : QDir::toNativeSeparators(novel.path)));
         connect(action, &QAction::triggered, this, [this, path = novel.path] { open_recent_novel(path); });
     }
     menu->addSeparator();

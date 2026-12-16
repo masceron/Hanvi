@@ -2,6 +2,7 @@
 #include "ui_mainwindow.h"
 
 #include "documents/document_session.h"
+#include "qt_utils.h"
 #include "two_line_item_delegate.h"
 
 #include <QInputDialog>
@@ -98,7 +99,7 @@ void MainWindow::refresh_contents(std::optional<size_t> selected) const {
             if (chapter.offset >= static_cast<size_t>(tab->input_text.size())) continue;
             const auto page = tr("Page %1").arg(tab->page_at_offset(chapter.offset) + 1);
             auto *item = new QListWidgetItem(chapter.title, list);
-            item->setToolTip(chapter.title + QStringLiteral("\n") + page);
+            item->setToolTip(hanvi::plain_text_tooltip(chapter.title + u'\n' + page));
             item->setData(Qt::AccessibleDescriptionRole, page);
             item->setData(Qt::UserRole, QVariant::fromValue(static_cast<qulonglong>(chapter.offset)));
             if (selected == chapter.offset) list->setCurrentItem(item);

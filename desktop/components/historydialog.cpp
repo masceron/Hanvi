@@ -155,7 +155,7 @@ void HistoryDialog::populate(std::vector<HistoryAction> actions, const int selec
         };
         for (int column = 0; column < cells.size(); ++column) {
             auto *item = new QTableWidgetItem(cells[column]);
-            if (column == 3) item->setToolTip(cells[column]);
+            if (column == 3) item->setToolTip(hanvi::plain_text_tooltip(cells[column]));
             if (action.state != UndoState::Undoable) item->setForeground(QColor(0x80, 0x80, 0x8c));
             table_->setItem(row, column, item);
         }

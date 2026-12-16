@@ -3,12 +3,18 @@
 #include <QString>
 #include <QStringView>
 #include <QList>
+#include <QTextDocument>
 #include <string>
 #include <string_view>
 #include <vector>
 #include "core/io.h"
 
 namespace hanvi {
+    inline QString plain_text_tooltip(const QString &text) {
+        // Tooltips accept rich text, so escape literal text while preserving line breaks.
+        return text.isEmpty() ? QString{} : Qt::convertFromPlainText(text, Qt::WhiteSpaceNormal);
+    }
+
     inline std::u16string_view q_to_u16(const QStringView sv) noexcept {
         return {sv.utf16(), static_cast<size_t>(sv.size())};
     }
