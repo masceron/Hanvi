@@ -6,7 +6,7 @@ import { core } from '../core/client'
 import { authorizeDrive, defaultDriveClientId, DriveRequestError, GoogleDrive, loadDriveAuthorization,
   readDriveAccountHint, readDriveSession, sameDriveFile, saveDriveAccountHint, saveDriveSession,
   type DriveBaseline, type DriveFile } from '../core/drive'
-import { deleteCloudNovel, listCloudNovels, publishNovels, readCloudNovel, readCloudNovelText, type CloudNovel,
+import { cloudNovelDeviceLabel, deleteCloudNovel, listCloudNovels, publishNovels, readCloudNovel, readCloudNovelText, type CloudNovel,
   type NovelReadingState } from '../core/driveNovels'
 import { download, sanitizeFileNamePart } from '../download'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -494,7 +494,8 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
                 rows={cloudNovels.map((copy) => ({
                   id: copy.state.id,
                   title: copy.state.description || copy.fingerprint.slice(0, 8),
-                  details: `${formatDate(copy.state.modifiedTime)} · ${t(message("Device {0}", copy.device.slice(0, 8)))}`,
+                  details: `${formatDate(copy.state.modifiedTime)} · ${cloudNovelDeviceLabel(copy, cloudNovels) ||
+                    t(message("Device {0}", copy.device.slice(0, 8)))}`,
                 }))} />}
             </>
           )}

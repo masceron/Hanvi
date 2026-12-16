@@ -17,6 +17,7 @@
 #include <QRegularExpression>
 #include <QSignalBlocker>
 #include <QStringDecoder>
+#include <QSysInfo>
 #include <QUrlQuery>
 #include <QtConcurrentRun>
 #include <algorithm>
@@ -25,7 +26,8 @@
 namespace {
     const QString api = QStringLiteral("https://www.googleapis.com/drive/v3/files");
     const QString upload_api = QStringLiteral("https://www.googleapis.com/upload/drive/v3/files");
-    const QString fields = QStringLiteral("id,name,description,modifiedTime,sha256Checksum,size");
+    const QString fields = QStringLiteral("id,name,description,modifiedTime,sha256Checksum,size,appProperties");
+    const QString device_property = QStringLiteral("hanviDevice");
     const QString prefix = QStringLiteral("hanvi.novel.v1.");
     constexpr qint64 text_limit = 32 * 1024 * 1024;
     constexpr qint64 state_limit = 2 * 1024 * 1024;
@@ -34,6 +36,22 @@ namespace {
 
     QByteArray hash(const QByteArray &bytes) {
         return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
+    }
+
+    QString desktop_device_label() {
+#ifdef Q_OS_WIN
+        const auto platform = QStringLiteral("Windows");
+#elif defined(Q_OS_MACOS)
+        const auto platform = QStringLiteral("macOS");
+#elif defined(Q_OS_LINUX)
+        const auto platform = QStringLiteral("Linux");
+#else
+        const auto platform = QStringLiteral("Hanvi Desktop");
+#endif
+        // Leave room for the property key and platform within Drive's 124-byte UTF-8 limit.
+        auto computer = QSysInfo::machineHostName().simplified().left(24);
+        if (!computer.isEmpty() && computer.back().isHighSurrogate()) computer.chop(1);
+        return computer.isEmpty() ? platform : platform + QStringLiteral(" · ") + computer;
     }
 
     QString text_name(const QString &fingerprint) { return prefix + "text." + fingerprint + ".txt.zst"; }
@@ -147,7 +165,8 @@ void DriveSyncDialog::find_novel_files(NovelFilesHandler handler, const QString 
             if (id.isEmpty() || std::ranges::find(found, id, &NovelFile::id) != found.end()) continue;
             found.append({id, file.value("name").toString(), file.value("description").toString(),
                 file.value("modifiedTime").toString(), file.value("sha256Checksum").toString().toLatin1(),
-                file.value("size").toString().toLongLong()});
+                file.value("size").toString().toLongLong(),
+                file.value("appProperties").toObject().value(device_property).toString().simplified()});
         }
         if (const auto next = list.value("nextPageToken").toString(); !next.isEmpty()) {
             find_novel_files(std::move(handler), next, std::move(found));
@@ -186,7 +205,17 @@ void DriveSyncDialog::refresh_novels(const QString &message) {
             const auto time = QDateTime::fromString(state.modified, Qt::ISODate).toLocalTime();
             const auto title = state.title.isEmpty() ? fingerprint.left(8) : state.title.simplified().left(256);
             const auto date = time.isValid() ? QLocale().toString(time, QLocale::ShortFormat) : tr("Unknown date");
-            const auto details = QStringLiteral("%1 · %2").arg(date, tr("Device %1").arg(device.left(8)));
+            auto device_label = state.device_label;
+            const auto short_id = device.left(8);
+            if (device_label.isEmpty()) {
+                device_label = tr("Device %1").arg(short_id);
+            } else if (std::ranges::any_of(files, [&](const auto &other) {
+                return other.name != state.name && other.device_label == device_label &&
+                       reading_name.match(other.name).captured(1) == fingerprint;
+            })) {
+                device_label += QStringLiteral(" (%1)").arg(short_id);
+            }
+            const auto details = QStringLiteral("%1 · %2").arg(date, device_label);
             auto *item = new QListWidgetItem(title, ui_->novel_list);
             item->setData(Qt::AccessibleDescriptionRole, details);
             item->setToolTip(QStringLiteral("<p>%1<br>%2</p>").arg(title.toHtmlEscaped(), details.toHtmlEscaped()));
@@ -234,14 +263,15 @@ void DriveSyncDialog::publish_novels(QList<RecentNovel> recent, const QList<Nove
         });
         const auto existing = std::ranges::find(files, name, &NovelFile::name);
         const auto previous = existing != files.end() ? *existing : NovelFile{};
-        const auto save_reading = [this, name, title, source, reading, previous, next](QByteArray text_frame) {
+        const auto device_label = desktop_device_label();
+        const auto save_reading = [this, name, title, source, reading, previous, next, device_label](QByteArray text_frame) {
             // The list only displays complete pairs, so publishing the small state first is safe to retry.
             const auto save_text = [this, source, text_frame = std::move(text_frame), next] {
                 if (text_frame.isEmpty()) next();
                 else upload_novel_file(source, {}, text_frame, {}, next);
             };
-            if (previous.checksum == hash(reading)) save_text();
-            else upload_novel_file(name, title, reading, previous.id, save_text);
+            if (previous.device_label == device_label && previous.checksum == hash(reading)) save_text();
+            else upload_novel_file(name, title, reading, previous.id, save_text, device_label);
         };
         if (already_uploaded) {
             save_reading({});
@@ -257,7 +287,7 @@ void DriveSyncDialog::publish_novels(QList<RecentNovel> recent, const QList<Nove
 }
 
 void DriveSyncDialog::upload_novel_file(const QString &name, const QString &title, const QByteArray &bytes,
-                                        const QString &existing, std::function<void()> done) {
+                                        const QString &existing, std::function<void()> done, const QString &device_label) {
     QUrl url(existing.isEmpty() ? upload_api : upload_api + '/' + file_id(existing));
     url.setQuery("uploadType=resumable&fields=" + fields);
     QNetworkRequest start(url);
@@ -265,6 +295,7 @@ void DriveSyncDialog::upload_novel_file(const QString &name, const QString &titl
     start.setRawHeader("X-Upload-Content-Type", "application/octet-stream");
     start.setRawHeader("X-Upload-Content-Length", QByteArray::number(bytes.size()));
     QJsonObject metadata{{"name", name}, {"description", title}};
+    if (!device_label.isEmpty()) metadata.insert("appProperties", QJsonObject{{device_property, device_label}});
     if (existing.isEmpty()) metadata.insert("parents", QJsonArray{"appDataFolder"});
     request(start, existing.isEmpty() ? "POST" : "PATCH", QJsonDocument(metadata).toJson(QJsonDocument::Compact),
         [this, name, bytes, done](QNetworkReply &reply) {

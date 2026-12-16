@@ -173,9 +173,10 @@ export interface NovelDriveFile {
   modifiedTime: string
   sha256Checksum: string
   size: string
+  appProperties?: { hanviDevice?: string }
 }
 
-const novelFields = 'id,name,description,modifiedTime,sha256Checksum,size'
+const novelFields = 'id,name,description,modifiedTime,sha256Checksum,size,appProperties'
 
 function driveFile(value: DriveMetadata): DriveFile | undefined {
   if (!value?.id || ![fileName, previousName, legacyName, archiveName(value.id)].includes(value.name)) return undefined
@@ -243,9 +244,10 @@ export class GoogleDrive {
     return bytes
   }
 
-  async writeNovelFile(name: string, description: string, bytes: Uint8Array<ArrayBuffer>, existing?: NovelDriveFile) {
+  async writeNovelFile(name: string, description: string, bytes: Uint8Array<ArrayBuffer>, existing?: NovelDriveFile,
+    deviceLabel?: string) {
     const checksum = await sha256(bytes)
-    if (existing?.sha256Checksum === checksum) return
+    if (existing?.sha256Checksum === checksum && existing.appProperties?.hanviDevice === deviceLabel) return
     const query = new URLSearchParams({ uploadType: 'resumable', fields: novelFields })
     const target = existing ? `${uploadApi}/${encodeURIComponent(existing.id)}` : uploadApi
     const reply = await this.request(`${target}?${query}`, {
@@ -253,7 +255,9 @@ export class GoogleDrive {
         'Content-Type': 'application/json', 'X-Upload-Content-Type': 'application/octet-stream',
         'X-Upload-Content-Length': String(bytes.length),
       },
-      body: JSON.stringify({ name, description, ...(!existing && { parents: ['appDataFolder'] }) }),
+      body: JSON.stringify({ name, description, ...(!existing && { parents: ['appDataFolder'] }),
+        ...(deviceLabel && { appProperties: { hanviDevice: deviceLabel } }),
+      }),
     })
     const location = reply.headers.get('Location')
     const url = location && new URL(location)

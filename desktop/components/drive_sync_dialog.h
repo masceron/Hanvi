@@ -71,6 +71,7 @@ private:
         QString modified;
         QByteArray checksum;
         qint64 size = 0;
+        QString device_label;
     };
 
     struct NovelCopy {
@@ -165,7 +166,7 @@ private:
                         QSet<QString> published = {});
 
     void upload_novel_file(const QString &name, const QString &title, const QByteArray &bytes,
-                           const QString &existing, std::function<void()> done);
+                           const QString &existing, std::function<void()> done, const QString &device_label = {});
 
     void download_novel_file(const NovelFile &file, qint64 limit, const QByteArray &text_fingerprint,
                              std::function<void(QByteArray)> done);

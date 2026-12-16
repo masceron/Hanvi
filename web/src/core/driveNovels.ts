@@ -15,6 +15,30 @@ const compressedTextLimit = textLimit + textLimit / 256
 const stateLimit = 2 * 1024 * 1024
 const deviceKey = 'hanvi.driveNovelDevice'
 
+function browserDeviceLabel() {
+  const { userAgent, maxTouchPoints } = navigator
+  const browsers = [
+    [/\bEdg(?:A|iOS)?\//, 'Edge'],
+    [/\b(?:OPR|OPiOS)\//, 'Opera'],
+    [/\bSamsungBrowser\//, 'Samsung Internet'],
+    [/\b(?:Firefox|FxiOS)\//, 'Firefox'],
+    [/\b(?:Chrome|CriOS)\//, 'Chrome'],
+    [/\bVersion\/.*\bSafari\//, 'Safari'],
+  ] as const
+  const platforms = [
+    [/\bAndroid\b/, 'Android'],
+    [/\biPhone\b/, 'iPhone'],
+    [/\biPad\b/, 'iPad'],
+    [/\bCrOS\b/, 'ChromeOS'],
+    [/\bWindows\b/, 'Windows'],
+    [/\bMacintosh\b/, maxTouchPoints > 1 ? 'iPad' : 'macOS'],
+    [/\bLinux\b/, 'Linux'],
+  ] as const
+  const browser = browsers.find(([pattern]) => pattern.test(userAgent))?.[1]
+  const platform = platforms.find(([pattern]) => pattern.test(userAgent))?.[1]
+  return platform ? `${browser ?? 'Web'} on ${platform}` : browser ?? 'Hanvi Web'
+}
+
 export interface NovelReadingState {
   title: string
   offset: number
@@ -29,6 +53,14 @@ export interface CloudNovel {
   device: string
   text: NovelDriveFile
   state: NovelDriveFile
+}
+
+export function cloudNovelDeviceLabel(copy: CloudNovel, novels: CloudNovel[]) {
+  const label = copy.state.appProperties?.hanviDevice?.trim()
+  if (!label) return ''
+  const ambiguous = novels.some((other) => other.fingerprint === copy.fingerprint && other.device !== copy.device &&
+    other.state.appProperties?.hanviDevice?.trim() === label)
+  return ambiguous ? `${label} (${copy.device.slice(0, 8)})` : label
 }
 
 function findText(files: NovelDriveFile[], fingerprint: string) {
@@ -57,6 +89,7 @@ export async function publishNovels(drive: GoogleDrive, novels: AsyncIterable<No
   }
   const files = await drive.novelFiles()
   const published = new Set<string>()
+  const deviceLabel = browserDeviceLabel()
   for await (const { text, ...state } of novels) {
     const bytes = new TextEncoder().encode(text)
     const reading = new TextEncoder().encode(JSON.stringify(state))
@@ -67,7 +100,7 @@ export async function publishNovels(drive: GoogleDrive, novels: AsyncIterable<No
     const packedText = findText(files, fingerprint) ? null
       : await core.compressDriveNovel(transfer(bytes, [bytes.buffer]), textLimit)
     await drive.writeNovelFile(metadataName, state.title.replace(/\s+/g, ' ').slice(0, 256), reading,
-      files.find((file) => file.name === metadataName))
+      files.find((file) => file.name === metadataName), deviceLabel)
     // The list only shows complete pairs. A failed first upload leaves a small retryable state file.
     if (packedText) await drive.writeNovelFile(textName(fingerprint), '', packedText)
     published.add(fingerprint)
