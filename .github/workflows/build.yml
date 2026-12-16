@@ -134,12 +134,12 @@ jobs:
       - name: Install LLVM-MinGW
         if: runner.os == 'Windows'
         run: |
-          $version = '20261202'
+          $version = '20261215'
           $name = "llvm-mingw-$version-ucrt-x86_64"
           $archive = Join-Path $env:RUNNER_TEMP "$name.zip"
           curl.exe -fsSL --retry 3 --output $archive "https://github.com/mstorsjo/llvm-mingw/releases/download/$version/$name.zip"
           if ($LASTEXITCODE -ne 0) { throw "LLVM-MinGW download failed." }
-          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne '89853ceeae5863c9e69b13576d0da910b586aff5b250a3a4c2951cd71b497158') {
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne '3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797') {
             throw "LLVM-MinGW SHA-256 did not match the pinned archive."
           }
           7z x $archive "-o$env:RUNNER_TEMP" -y
