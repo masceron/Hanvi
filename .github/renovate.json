@@ -1,0 +1,43 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "enabledManagers": ["custom.regex"],
+  "automerge": false,
+  "digest": { "enabled": false },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github\\/workflows\\/build\\.yml$/"],
+      "matchStrings": [
+        "LLVM_MINGW_VERSION: '(?<currentValue>[0-9]{8})'\\r?\\n[ \\t]+LLVM_MINGW_SHA256: '(?<currentDigest>[a-f0-9]{64})'"
+      ],
+      "depNameTemplate": "mstorsjo/llvm-mingw",
+      "datasourceTemplate": "custom.llvm-mingw",
+      "versioningTemplate": "regex:^(?<major>[0-9]{4})(?<minor>[0-9]{2})(?<patch>[0-9]{2})$"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^core\\/CMakeLists\\.txt$/"],
+      "matchStrings": [
+        "GIT_REPOSITORY[ \\t]+https://github\\.com/meta/zstd\\.git[ \\t]*\\r?\\n[ \\t]+GIT_TAG[ \\t]+(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)[ \\t]*(?:\\r?\\n|$)"
+      ],
+      "depNameTemplate": "meta/zstd",
+      "datasourceTemplate": "custom.github-stable-releases",
+      "versioningTemplate": "semver"
+    }
+  ],
+  "customDatasources": {
+    "github-stable-releases": {
+      "defaultRegistryUrlTemplate": "https://api.github.com/repos/{{packageName}}/releases?per_page=30",
+      "transformTemplates": [
+        "{'sourceUrl': 'https://github.com/{{packageName}}', 'releases': [$[draft = false and prerelease = false].{'version': tag_name, 'releaseTimestamp': published_at, 'changelogUrl': html_url}]}"
+      ]
+    },
+    "llvm-mingw": {
+      "defaultRegistryUrlTemplate": "https://api.github.com/repos/mstorsjo/llvm-mingw/releases?per_page=30",
+      "transformTemplates": [
+        "[$map($[draft = false and prerelease = false], function($release) { ($tag := $release.tag_name; $asset := $release.assets[name = ('llvm-mingw-' & $tag & '-ucrt-x86_64.zip') and state = 'uploaded' and ($type(digest) = 'string' ? $contains(digest, /^sha256:[a-f0-9]{64}$/) : false)]; $count($asset) = 1 ? {'version': $tag, 'digest': $substringAfter($asset.digest, ':'), 'releaseTimestamp': $release.published_at, 'changelogUrl': $release.html_url}) })]",
+        "{'sourceUrl': 'https://github.com/mstorsjo/llvm-mingw', 'releases': $}"
+      ]
+    }
+  }
+}
