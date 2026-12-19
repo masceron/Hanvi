@@ -358,6 +358,7 @@ body {
 .menu-item .shortcut {
   font-size: 11px;
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .menu-submenu > summary {
@@ -368,16 +369,21 @@ body {
   display: none;
 }
 
-.menu-submenu[open] .menu-submenu-chevron {
+.menu-submenu-chevron {
+  flex-shrink: 0;
+}
+
+.menu-submenu[open] > summary > .menu-submenu-chevron {
   transform: rotate(90deg);
 }
 
-.menu-submenu-option {
-  padding-inline-start: 24px;
+.menu-submenu-items {
+  padding-inline-start: 14px;
 }
 
 .menu-separator {
   flex: 0 0 1px;
+  height: 1px;
   background-color: var(--border-subtle);
   margin: 4px 6px;
 }

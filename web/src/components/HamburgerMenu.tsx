@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
-import type { Language } from '../i18n'
+import { useEffect, useId, useRef } from 'react'
+import type { ReactNode } from 'react'
+import type { Language, MessageKey } from '../i18n'
 import { ChevronRightIcon, HamburgerIcon } from '../icons/SvgIcons'
 import { useLocale } from '../locale'
 
@@ -7,6 +8,20 @@ const languages = [
   { value: 'en', name: 'English' },
   { value: 'vi', name: 'Tiếng Việt' },
 ] as const
+
+function MenuSection({ label, name, children }: { label: string; name?: string; children: ReactNode }) {
+  return (
+    <details className="menu-submenu" name={name}>
+      <summary className="menu-item">
+        <span>{label}</span>
+        <ChevronRightIcon className="menu-submenu-chevron" aria-hidden="true" />
+      </summary>
+      <div className="menu-submenu-items" role="group" aria-label={label}>
+        {children}
+      </div>
+    </details>
+  )
+}
 
 interface HamburgerMenuProps {
   isOpen: boolean
@@ -63,6 +78,7 @@ export function HamburgerMenu({
 }: HamburgerMenuProps) {
   const { language, t } = useLocale()
   const containerRef = useRef<HTMLDivElement>(null)
+  const menuGroup = useId()
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -78,12 +94,25 @@ export function HamburgerMenu({
     }
   }, [isOpen, onClose])
 
+  function item(label: MessageKey, action: () => void, shortcut?: string) {
+    return (
+      <button type="button" className="menu-item" onClick={() => {
+        action()
+        onClose()
+      }}>
+        <span>{t(label)}</span>
+        {shortcut && <span className="shortcut">{shortcut}</span>}
+      </button>
+    )
+  }
+
   return (
     <div className="hamburger-container" ref={containerRef}>
       <button
         className="hamburger-btn"
         onClick={onToggle}
-        title={t("Menu (File, Settings, Namesets)")}
+        type="button"
+        title={t('Menu')}
         aria-expanded={isOpen}
       >
         <HamburgerIcon />
@@ -91,175 +120,51 @@ export function HamburgerMenu({
 
       {isOpen && (
         <div className="dropdown-menu">
-          <button
-            className="menu-item"
-            onClick={() => {
-              onOpenFile()
-              onClose()
-            }}
-          >
-            <span>{t("Open File…")}</span>
-            <span className="shortcut">Ctrl+O</span>
-          </button>
+          {item('Open File…', onOpenFile, 'Ctrl+O')}
+          {item('Recent Novels…', onOpenRecentNovels)}
 
-          <button className="menu-item" onClick={() => {
-            onOpenRecentNovels()
-            onClose()
-          }}>
-            <span>{t("Recent Novels…")}</span>
-          </button>
+          <MenuSection label={t('Paste…')} name={menuGroup}>
+            {item('Replace text', () => onReadClipboard(), 'Ctrl+V')}
+            {item('Append text', () => onReadClipboard(true), 'Ctrl+Shift+V')}
+          </MenuSection>
 
-          <button className="menu-item" onClick={() => {
-            onOpenNovelFixes()
-            onClose()
-          }}>
-            <span>{t('Novel Fixes…')}</span>
-          </button>
+          <MenuSection label={t('Save…')} name={menuGroup}>
+            {item('To a new file', () => onSaveToFile(), 'Ctrl+S')}
+            {item('To an existing file', () => onSaveToFile(true), 'Ctrl+Shift+S')}
+          </MenuSection>
 
-          <details className="menu-submenu">
-            <summary className="menu-item">
-              <span>{t('Paste…')}</span>
-              <ChevronRightIcon className="menu-submenu-chevron" aria-hidden="true" />
-            </summary>
-            <div role="group" aria-label={t('Paste…')}>
-              <button className="menu-item menu-submenu-option" onClick={() => {
-                onReadClipboard()
-                onClose()
-              }}>
-                <span>{t('Replace text')}</span>
-                <span className="shortcut">Ctrl+V</span>
-              </button>
-              <button className="menu-item menu-submenu-option" onClick={() => {
-                onReadClipboard(true)
-                onClose()
-              }}>
-                <span>{t('Append text')}</span>
-                <span className="shortcut">Ctrl+Shift+V</span>
-              </button>
-            </div>
-          </details>
-
-          <details className="menu-submenu">
-            <summary className="menu-item">
-              <span>{t('Save…')}</span>
-              <ChevronRightIcon className="menu-submenu-chevron" aria-hidden="true" />
-            </summary>
-            <div role="group" aria-label={t('Save…')}>
-              <button className="menu-item menu-submenu-option" onClick={() => {
-                onSaveToFile()
-                onClose()
-              }}>
-                <span>{t('To a new file')}</span>
-                <span className="shortcut">Ctrl+S</span>
-              </button>
-              <button className="menu-item menu-submenu-option" onClick={() => {
-                onSaveToFile(true)
-                onClose()
-              }}>
-                <span>{t('To an existing file')}</span>
-                <span className="shortcut">Ctrl+Shift+S</span>
-              </button>
-            </div>
-          </details>
-
-          <button
-            className="menu-item"
-            onClick={() => {
-              onCopyVietnamese()
-              onClose()
-            }}
-          >
-            <span>{t("Copy Vietnamese")}</span>
-            <span className="shortcut">Ctrl+Shift+C</span>
-          </button>
+          {item('Copy Vietnamese', onCopyVietnamese, 'Ctrl+Shift+C')}
 
           <div className="menu-separator" />
+          {item('Novel Fixes…', onOpenNovelFixes)}
 
-          <button
-            className="menu-item"
-            onClick={() => {
-              onOpenNamesetChooser()
-              onClose()
-            }}
-          >
-            <span>{t("Choose Nameset…")}</span>
-          </button>
+          <MenuSection label={t('Dictionary')} name={menuGroup}>
+            {item('Phrases…', onOpenPhrases, 'Ctrl+D')}
+            {item('Global Names…', onOpenNames, 'Ctrl+Shift+D')}
+            <div className="menu-separator" />
+            {item('Choose Nameset…', onOpenNamesetChooser)}
+            {item('Active Nameset Entries…', onOpenNamesetEntries)}
+            {item('Namesets Manager…', onOpenNamesetsManager)}
+            <div className="menu-separator" />
+            {item('Recent Changes…', onOpenHistory, 'Ctrl+H')}
+            {item('Reload Dictionary', onReloadDict)}
+            {item('Re-convert', onReconvert, 'Ctrl+R')}
+            <div className="menu-separator" />
+            {item('Export Dictionary…', onExportDict)}
+            {item('Import Dictionary…', onImportDict)}
+            {item('Reset to Bundled Dictionary…', onResetDict)}
+          </MenuSection>
 
-          <button
-            className="menu-item"
-            onClick={() => {
-              onOpenNamesetEntries()
-              onClose()
-            }}
-          >
-            <span>{t("Active Nameset Entries…")}</span>
-          </button>
-
-          <button
-            className="menu-item"
-            onClick={() => {
-              onOpenNamesetsManager()
-              onClose()
-            }}
-          >
-            <span>{t("Namesets Manager…")}</span>
-          </button>
-
+          {item('Google Drive Sync…', onDriveSync)}
           <div className="menu-separator" />
 
-          <button
-            className="menu-item"
-            onClick={() => {
-              onOpenPhrases()
-              onClose()
-            }}
-          >
-            <span>{t("Dictionary: Phrases…")}</span>
-            <span className="shortcut">Ctrl+D</span>
-          </button>
-
-          <button
-            className="menu-item"
-            onClick={() => {
-              onOpenNames()
-              onClose()
-            }}
-          >
-            <span>{t("Dictionary: Global Names…")}</span>
-            <span className="shortcut">Ctrl+Shift+D</span>
-          </button>
-
-          <button
-            className="menu-item"
-            onClick={() => {
-              onOpenHistory()
-              onClose()
-            }}
-          >
-            <span>{t("Recent Changes…")}</span>
-            <span className="shortcut">Ctrl+H</span>
-          </button>
-
-          <button
-            className="menu-item"
-            onClick={() => {
-              onOpenAppearance()
-              onClose()
-            }}
-          >
-            <span>{t("Appearance…")}</span>
-          </button>
-
-          <details className="menu-submenu">
-            <summary className="menu-item">
-              <span>{t('Language')}</span>
-              <ChevronRightIcon className="menu-submenu-chevron" aria-hidden="true" />
-            </summary>
-            <div role="group" aria-label={t('Language')}>
+          <MenuSection label={t('Settings')} name={menuGroup}>
+            {item('Appearance…', onOpenAppearance)}
+            <MenuSection label={t('Language')}>
               {languages.map(({ value, name }) => (
                 <button
                   key={value}
-                  className="menu-item menu-submenu-option"
+                  className="menu-item"
                   type="button"
                   lang={value}
                   aria-pressed={language === value}
@@ -269,67 +174,8 @@ export function HamburgerMenu({
                   {language === value && <span aria-hidden="true">✓</span>}
                 </button>
               ))}
-            </div>
-          </details>
-
-          <div className="menu-separator" />
-
-          <button
-            className="menu-item"
-            onClick={() => {
-              onReconvert()
-              onClose()
-            }}
-          >
-            <span>{t("Re-convert")}</span>
-            <span className="shortcut">Ctrl+R</span>
-          </button>
-
-          <button
-            className="menu-item"
-            onClick={() => {
-              onReloadDict()
-              onClose()
-            }}
-          >
-            <span>{t("Reload Dictionary")}</span>
-          </button>
-
-          <div className="menu-separator" />
-
-          <button className="menu-item" onClick={() => { onDriveSync(); onClose() }}>
-            <span>{t("Google Drive Sync…")}</span>
-          </button>
-
-          <button
-            className="menu-item"
-            onClick={() => {
-              onExportDict()
-              onClose()
-            }}
-          >
-            <span>{t("Export Dictionary…")}</span>
-          </button>
-
-          <button
-            className="menu-item"
-            onClick={() => {
-              onImportDict()
-              onClose()
-            }}
-          >
-            <span>{t("Import Dictionary…")}</span>
-          </button>
-
-          <button
-            className="menu-item"
-            onClick={() => {
-              onResetDict()
-              onClose()
-            }}
-          >
-            <span>{t("Reset to Bundled Dictionary…")}</span>
-          </button>
+            </MenuSection>
+          </MenuSection>
 
           {storageNote && <div className="menu-note">{storageNote}</div>}
         </div>
