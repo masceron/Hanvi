@@ -659,6 +659,18 @@ body {
   min-width: max-content;
 }
 
+.drive-timings summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+.drive-timings pre {
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
 .drive-account-actions {
   margin-inline-end: auto;
 }

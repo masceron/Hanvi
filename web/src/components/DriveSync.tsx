@@ -2,12 +2,14 @@ import { useLocale } from '../locale'
 import { errorMessage, message, type Message } from '../i18n'
 import * as Comlink from 'comlink'
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { writeClipboard } from '../clipboard'
 import { core } from '../core/client'
 import { authorizeDrive, defaultDriveClientId, DriveRequestError, GoogleDrive, loadDriveAuthorization,
   readDriveAccountHint, readDriveSession, sameDriveFile, saveDriveAccountHint, saveDriveSession,
   type DriveBaseline, type DriveFile } from '../core/drive'
 import { cloudNovelDeviceLabel, deleteCloudNovel, listCloudNovels, publishNovels, readCloudNovel, readCloudNovelText, type CloudNovel,
   type NovelReadingState } from '../core/driveNovels'
+import { timeDriveStep, type DriveTiming } from '../core/driveTiming'
 import { download, sanitizeFileNamePart } from '../download'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Modal } from './Modal'
@@ -19,6 +21,18 @@ const syncInterval = 60_000
 type Operation = 'check' | 'automatic' | 'exit' | 'publish' | 'download'
 type DriveView = 'home' | 'dictionary' | 'versions' | 'novels'
 type Conflict = { file: DriveFile; local: string; selected?: DriveFile }
+type TransferReports = Partial<Record<'Upload' | 'Download', string>>
+
+function formatTimingReport(direction: 'Upload' | 'Download', timings: DriveTiming[], total: number,
+  sqliteBytes: number, wireBytes: number) {
+  const mb = (bytes: number) => `${(bytes / 1e6).toFixed(2)} MB`
+  const ms = (duration: number) => `${Math.round(duration)} ms`
+  const steps = timings.flatMap(({ step, ms: duration, details }) => [
+    `${step}: ${ms(duration)}`,
+    ...(details?.map((detail) => `  ${detail.step}: ${ms(detail.ms)}`) ?? []),
+  ])
+  return [`${direction} (${mb(sqliteBytes)} SQLite, ${mb(wireBytes)} on Drive)`, ...steps, `Total: ${ms(total)}`].join('\n')
+}
 
 function TransferProgress({ percent, label }: { percent: number | null; label: string }) {
   return (
@@ -109,6 +123,9 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
   const showingVersions = !openNovels && Boolean(authorization) && view === 'versions'
   const [exportMessage, setExportMessage] = useState<Message | null>(null)
   const [progress, setProgress] = useState<number | null>()
+  const [timingReports, setTimingReports] = useState<TransferReports>({})
+  const [timingCopyMessage, setTimingCopyMessage] = useState<Message | null>(null)
+  const timingText = [timingReports.Upload, timingReports.Download].filter(Boolean).join('\n\n')
   const working = useRef(false)
   const declined = useRef<DriveFile | null>(null)
   const allowed = useRef(canApply)
@@ -227,8 +244,15 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
 
   async function reconcile(drive: GoogleDrive, operation: Operation, selected?: DriveFile, confirm?: Conflict) {
     if (!allowed.current) return
+    const started = performance.now()
+    const timings: DriveTiming[] = []
+    const report = (direction: 'Upload' | 'Download', sqliteBytes: number, wireBytes: number) => {
+      const text = formatTimingReport(direction, timings, performance.now() - started, sqliteBytes, wireBytes)
+      setTimingReports((reports) => ({ ...reports, [direction]: text }))
+      setTimingCopyMessage(null)
+    }
     const baseline = readBaseline()
-    const files = await drive.find()
+    const files = await timeDriveStep(timings, 'List Drive versions', () => drive.find())
     const newest = files[0] ?? null
     const remote = selected ? files.find((file) => sameDriveFile(file, selected)) ?? null : newest
     if (selected && !remote) throw new Error('The Drive copy changed. Check again.')
@@ -254,7 +278,7 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
       return
     }
 
-    const local = await core.driveFingerprint()
+    const local = await timeDriveStep(timings, 'Read local dictionary fingerprint (worker)', () => core.driveFingerprint())
     const remember = (file: DriveFile, fingerprint: string, olderVersion = false) =>
       localStorage.setItem(baselineKey, JSON.stringify({ file, local: fingerprint, olderVersion } satisfies DriveBaseline))
 
@@ -286,19 +310,24 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
     if (publishing) {
       if (!allowed.current) return
       setStatus('Preparing the dictionary for upload…')
+      const prepareStarted = performance.now()
       const snapshot = await core.driveSnapshot(local)
+      timings.push({ step: 'Prepare upload (worker total)', ms: performance.now() - prepareStarted, details: snapshot.timings })
       const parent = files.find((file) => file.id === baseline?.file?.id)
-      const { file, cleanupPending } = await drive.publish(snapshot, remote, parent?.id, (percent) => {
-        setStatus('Uploading the dictionary to Drive…')
-        setProgress(percent)
-      })
+      const { file, cleanupPending } = await timeDriveStep(timings, 'Publish on Drive', () =>
+        drive.publish(snapshot, remote, parent?.id, (percent) => {
+          setStatus('Uploading the dictionary to Drive…')
+          setProgress(percent)
+        }))
       remember(file, local)
+      report('Upload', snapshot.sqliteBytes, snapshot.bytes.byteLength)
       setStatus(cleanupPending ? 'Published to Drive. Old versions could not all be deleted.' : 'Published the local dictionary to Drive.')
     } else if (remote) {
       setStatus('Downloading the Drive dictionary…')
-      const bytes = await drive.download(remote, setProgress)
+      const bytes = await timeDriveStep(timings, 'Download and verify compressed file', () => drive.download(remote, setProgress))
+      const wireBytes = bytes.byteLength
       setProgress(undefined)
-      const latest = await drive.find()
+      const latest = await timeDriveStep(timings, 'Recheck Drive versions', () => drive.find())
       const available = selected ? latest.some((file) => sameDriveFile(file, remote)) : sameDriveFile(latest[0] ?? null, remote)
       if (!available) throw new Error('The Drive copy changed. Check again.')
       if (!allowed.current) {
@@ -306,11 +335,14 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
         return
       }
       setStatus('Verifying the Drive dictionary…')
-      const fingerprint = await core.applyDriveSnapshot(Comlink.transfer(bytes, [bytes.buffer]), local, remote.sqliteSha256)
-      await refreshReader.current()
+      const applyStarted = performance.now()
+      const applied = await core.applyDriveSnapshot(Comlink.transfer(bytes, [bytes.buffer]), local, remote.sqliteSha256)
+      timings.push({ step: 'Apply download (worker total)', ms: performance.now() - applyStarted, details: applied.timings })
+      await timeDriveStep(timings, 'Refresh reader', refreshReader.current)
       const restoringOlderVersion = !!selected && remote.id !== latest[0]?.id
       if (restoringOlderVersion) declined.current = latest[0] ?? null
-      remember(remote, fingerprint, restoringOlderVersion)
+      remember(remote, applied.fingerprint, restoringOlderVersion)
+      report('Download', applied.sqliteBytes, wireBytes)
       setStatus('Loaded the Drive dictionary.')
     }
   }
@@ -502,6 +534,17 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
                 setVersions([])
                 void refreshVersions()
               }}>{t("Version history")}</button>
+              {timingText && (
+                <details className="drive-timings">
+                  <summary>{t("Dictionary sync timings")}</summary>
+                  <pre>{timingText}</pre>
+                  <button className="btn" onClick={async () => {
+                    setTimingCopyMessage(await writeClipboard(timingText)
+                      ? 'Sync timings copied.' : 'Could not copy the sync timings.')
+                  }}>{t("Copy timings")}</button>
+                  {timingCopyMessage && <p role="status">{t(timingCopyMessage)}</p>}
+                </details>
+              )}
             </>
           )}
           {browsingNovels && (
