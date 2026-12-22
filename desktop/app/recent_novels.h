@@ -6,6 +6,7 @@
 #include <QList>
 #include <QMap>
 #include <QString>
+#include <QStringList>
 
 #include "core/aligned_document.h"
 
@@ -58,6 +59,10 @@ struct RecentNovel {
 [[nodiscard]] bool import_drive_novel(RecentNovel &novel, const QString &text, const QJsonObject &state);
 
 [[nodiscard]] QString drive_novel_device();
+
+[[nodiscard]] QStringList published_drive_novels();
+
+void remember_published_drive_novel(const QString &fingerprint);
 
 [[nodiscard]] QDir drive_novel_cache();
 

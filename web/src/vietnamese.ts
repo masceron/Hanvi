@@ -355,6 +355,7 @@ export const vietnamese = {
   "Use the newest dictionary on Drive.": "Dùng từ điển mới nhất trên Drive.",
   "Published to Drive. Old versions could not all be deleted.": "Đã tải lên Drive. Không thể xóa hết các phiên bản cũ.",
   "Would you like to export your local dictionary first?": "Bạn có muốn xuất từ điển trên thiết bị trước không?",
+  "This will overwrite the local dictionary with the selected Drive copy.": "Bản đã chọn trên Drive sẽ ghi đè từ điển trên thiết bị.",
   "Back to Drive Sync": "Quay lại đồng bộ Drive",
   "Back to Drive dictionary": "Quay lại từ điển trên Drive",
   "Refresh": "Làm mới",

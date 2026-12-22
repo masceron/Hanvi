@@ -11,6 +11,7 @@
 #include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QDir>
+#include <QEventLoop>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHostAddress>
@@ -182,8 +183,15 @@ DriveSyncDialog::DriveSyncDialog(QString dictionary_path, DictionaryAccess &acce
         const auto selected = std::exchange(selected_after_authorization_, std::nullopt);
         const auto connected = [this, operation, selected](bool saved) {
             ui_->session_only->setVisible(!saved);
-            finish(tr("Connected to Google Drive."));
-            sync(operation, selected);
+            ui_->status->setText(tr("Connected to Google Drive."));
+            busy_ = false;
+            if (operation == Operation::Automatic && automatic_stage_ == AutomaticStage::Idle) {
+                finish();
+                if (!exiting_) sync_automatically();
+            } else {
+                refresh_controls();
+                sync(operation, selected);
+            }
         };
         if (oauth_.refreshToken().isEmpty()) connected(false);
         else store_refresh_token(oauth_.refreshToken(), connected);
@@ -205,11 +213,9 @@ DriveSyncDialog::DriveSyncDialog(QString dictionary_path, DictionaryAccess &acce
     });
 
     poll_.setInterval(60'000);
-    connect(&poll_, &QTimer::timeout, this, [this] {
-        if (QApplication::applicationState() == Qt::ApplicationActive) sync(Operation::Check);
-    });
+    connect(&poll_, &QTimer::timeout, this, &DriveSyncDialog::sync_automatically);
     connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
-        if (state == Qt::ApplicationActive) sync(Operation::Check);
+        if (state == Qt::ApplicationActive && !exiting_) sync_automatically();
     });
     connect(ui_->connect_google, &QPushButton::clicked, this, &DriveSyncDialog::connect_google);
     connect(ui_->disconnect, &QPushButton::clicked, this, [this] {
@@ -291,7 +297,7 @@ void DriveSyncDialog::start() {
             return;
         }
         finish();
-        sync(Operation::Check);
+        if (!exiting_) sync_automatically();
     });
     job->start();
 }
@@ -324,6 +330,7 @@ void DriveSyncDialog::store_refresh_token(const QString &token, std::function<vo
 void DriveSyncDialog::forget_sign_in(const QString &message) {
     oauth_.setToken({});
     oauth_.setRefreshToken({});
+    declined_version_.reset();
     ui_->session_only->hide();
     if (view_ != View::Novels) view_ = View::Home;
     novels_.clear();
@@ -353,7 +360,7 @@ void DriveSyncDialog::connect_google() {
         return;
     }
     busy_ = authorizing_ = true;
-    after_authorization_ = view_ == View::Novels ? Operation::Novels : Operation::Check;
+    after_authorization_ = view_ == View::Novels ? Operation::Novels : Operation::Automatic;
     selected_after_authorization_.reset();
     callback_.error_code.clear();
     callback_.error_message.clear();
@@ -419,6 +426,39 @@ void DriveSyncDialog::finish(const QString &message, bool notify) {
     if (!message.isEmpty()) ui_->status->setText(message);
     if (notify && changed) emit notice(message);
     refresh_controls();
+    const auto stage = std::exchange(automatic_stage_, AutomaticStage::Idle);
+    const auto expires = oauth_.expirationAt();
+    if (stage == AutomaticStage::Dictionary && !oauth_.token().isEmpty() && can_apply_() &&
+        (!expires.isValid() || expires > QDateTime::currentDateTime().addSecs(30))) {
+        automatic_stage_ = AutomaticStage::Novels;
+        sync(Operation::SyncNovels);
+    } else {
+        emit sync_finished();
+    }
+}
+
+void DriveSyncDialog::sync_automatically() {
+    if (!started_ || busy_ || !can_apply_() || (oauth_.token().isEmpty() && oauth_.refreshToken().isEmpty())) return;
+    if (!exiting_ && isVisible() && (view_ == View::Versions || view_ == View::Novels)) return;
+    automatic_stage_ = AutomaticStage::Dictionary;
+    sync(Operation::Automatic);
+}
+
+void DriveSyncDialog::sync_on_exit() {
+    if (exiting_ || !can_apply_() || (oauth_.token().isEmpty() && oauth_.refreshToken().isEmpty()) || callback_.isListening()) return;
+    exiting_ = true;
+    const QScopeGuard resume([this] { exiting_ = false; });
+    QEventLoop loop;
+    QTimer deadline;
+    deadline.setSingleShot(true);
+    connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
+    connect(this, &DriveSyncDialog::sync_finished, &loop, &QEventLoop::quit);
+    emit notice(tr("Syncing with Google Drive before closing…"));
+    deadline.start(15'000);
+    if (busy_) loop.exec(QEventLoop::ExcludeUserInputEvents);
+    if (!deadline.isActive() || busy_) return;
+    sync_automatically();
+    if (busy_) loop.exec(QEventLoop::ExcludeUserInputEvents);
 }
 
 void DriveSyncDialog::update_transfer_progress(qint64 transferred, qint64 total) {
@@ -438,7 +478,10 @@ void DriveSyncDialog::sync(Operation operation, std::optional<RemoteFile> select
         return;
     if (oauth_.token().isEmpty() || (oauth_.expirationAt().isValid() &&
                                      oauth_.expirationAt() <= QDateTime::currentDateTime().addSecs(30))) {
-        if (oauth_.refreshToken().isEmpty()) return;
+        if (oauth_.refreshToken().isEmpty()) {
+            finish(tr("Google Drive access expired. Connect again."));
+            return;
+        }
         busy_ = authorizing_ = true;
         after_authorization_ = operation;
         selected_after_authorization_ = std::move(selected);
@@ -639,16 +682,22 @@ void DriveSyncDialog::reconcile(Operation operation, const std::optional<RemoteF
     const auto baseline = QJsonDocument::fromJson(read_file(path_ + ".drive.json")).object();
     const auto old_id = baseline.value("id").toString();
     const bool same_file = remote && remote->lineage == baseline.value("lineage").toString(old_id);
-    const bool remote_changed = !same_file || remote->content_hash() != baseline.value("remote").toString().toLatin1();
-    if (operation != Operation::Publish && !remote) {
+    const bool at_baseline = same_file && remote->id == old_id &&
+                             remote->content_hash() == baseline.value("remote").toString().toLatin1();
+    const bool automatic = operation == Operation::Automatic;
+    const bool first_publish = automatic && !remote && old_id.isEmpty();
+    if (operation != Operation::Publish && !remote && !first_publish) {
         finish(tr("Drive has no dictionary yet. Publish this dictionary to start."));
         return;
     }
-    if (operation == Operation::Check && !remote_changed) {
+    const auto baseline_date = QDateTime::fromString(baseline.value("created").toString(), Qt::ISODate);
+    const auto remote_date = remote ? QDateTime::fromString(remote->created, Qt::ISODate) : QDateTime{};
+    if ((operation == Operation::Check && at_baseline) ||
+        (automatic && baseline_date.isValid() && remote_date.isValid() && remote_date < baseline_date)) {
         finish(tr("The Drive dictionary is unchanged."));
         return;
     }
-    if (operation != Operation::Publish && remote->hash.isEmpty()) {
+    if (operation != Operation::Publish && remote && remote->hash.isEmpty()) {
         finish(tr("Google Drive did not return the dictionary checksum. Check again."));
         return;
     }
@@ -657,27 +706,32 @@ void DriveSyncDialog::reconcile(Operation operation, const std::optional<RemoteF
         finish(tr("Could not read the local dictionary."));
         return;
     }
-    if (operation == Operation::Publish) {
-        ui_->status->setText(tr("Preparing the dictionary for upload…"));
-        publish(local, remote, old_id);
+    const bool local_changed = local != baseline.value("local").toString().toLatin1();
+    if (automatic && at_baseline && (!local_changed || baseline.value("olderVersion").toBool())) {
+        finish(tr("The Drive dictionary is unchanged."));
         return;
     }
-    if (remote->content_hash() == local) {
+    if (operation != Operation::Publish && remote && remote->content_hash() == local) {
         finish(remember(*remote, local, older_version)
                    ? tr("Both copies match.")
                    : tr("Could not save Drive sync state."));
         return;
     }
-    const bool local_changed = !same_file || local != baseline.value("local").toString().toLatin1();
-    const bool follows_baseline = !baseline.value("olderVersion").toBool() &&
-                                  (remote->id == old_id || remote->parent_id == old_id);
-    if (older_version || local_changed || (operation == Operation::Check && !follows_baseline)) {
-        if (operation == Operation::Check) {
-            finish(tr("Drive has a different dictionary. Open Google Drive Sync to choose a copy."), true);
-            return;
-        }
+    if (operation == Operation::Publish || first_publish || (automatic && at_baseline)) {
+        ui_->status->setText(tr("Preparing the dictionary for upload…"));
+        publish(local, remote, old_id);
+        return;
+    }
+    if (exiting_ || (automatic && (declined_version_ == remote ||
+                                  QApplication::applicationState() != Qt::ApplicationActive))) {
+        finish(tr("Drive has a different dictionary. Open Google Drive Sync to choose a copy."), true);
+        return;
+    }
+    {
         QMessageBox prompt(QMessageBox::Question, tr("Replace the local dictionary?"),
-                           tr("Would you like to export your local dictionary first?"), QMessageBox::Cancel, this);
+                           tr("This will overwrite the local dictionary with the selected Drive copy."),
+                           QMessageBox::Cancel, isVisible() ? this : parentWidget());
+        prompt.setInformativeText(tr("Would you like to export your local dictionary first?"));
         auto *export_button = prompt.addButton(tr("Export local copy…"), QMessageBox::ActionRole);
         auto *replace_button = prompt.addButton(tr("Replace local copy"), QMessageBox::DestructiveRole);
         prompt.setDefaultButton(QMessageBox::Cancel);
@@ -687,6 +741,7 @@ void DriveSyncDialog::reconcile(Operation operation, const std::optional<RemoteF
             return;
         }
         if (prompt.clickedButton() != replace_button) {
+            declined_version_ = remote;
             finish();
             return;
         }
@@ -698,7 +753,10 @@ void DriveSyncDialog::reconcile(Operation operation, const std::optional<RemoteF
             const bool still_newest = !files.isEmpty() && files.front() == *remote;
             if (selected ? !files.contains(*remote) : !still_newest)
                 finish(tr("The Drive copy changed. Check again."));
-            else apply(*remote, local, bytes, selected && !still_newest);
+            else {
+                if (selected && !still_newest) declined_version_ = files.front();
+                apply(*remote, local, bytes, selected && !still_newest);
+            }
         });
     });
 }
@@ -955,6 +1013,7 @@ bool DriveSyncDialog::remember(const RemoteFile &remote, const QByteArray &local
     if (local_hash.isEmpty()) return false;
     return save_file(path_ + ".drive.json", QJsonDocument(QJsonObject{
                          {"id", remote.id}, {"lineage", remote.lineage},
+                         {"created", remote.created},
                          {"remote", QString::fromLatin1(remote.content_hash())},
                          {"local", QString::fromLatin1(local_hash)},
                          {"olderVersion", older_version}

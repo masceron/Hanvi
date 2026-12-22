@@ -29,11 +29,15 @@ public:
 
     void start();
 
+    void sync_on_exit();
+
     void show_sync();
 
     void show_novels();
 
 signals:
+    void sync_finished();
+
     void dictionary_about_to_change();
 
     void dictionary_changed();
@@ -58,11 +62,12 @@ private:
     };
 
     enum class Operation {
-        Check, Publish, Download, Versions, ExportVersion, DeleteVersion,
+        Check, Automatic, Publish, Download, Versions, ExportVersion, DeleteVersion,
         Novels, SyncNovels, OpenNovel, DeleteNovel
     };
 
     enum class View { Home, Dictionary, Versions, Novels };
+    enum class AutomaticStage { Idle, Dictionary, Novels };
 
     struct NovelFile {
         QString id;
@@ -122,6 +127,8 @@ private:
     void update_transfer_progress(qint64 transferred, qint64 total);
 
     void finish(const QString &message = {}, bool notify = false);
+
+    void sync_automatically();
 
     void sync(Operation operation, std::optional<RemoteFile> selected = {});
 
@@ -187,9 +194,12 @@ private:
     QList<RemoteFile> versions_;
     QList<NovelCopy> novels_;
     std::optional<RemoteFile> selected_after_authorization_;
+    std::optional<RemoteFile> declined_version_;
     Operation after_authorization_ = Operation::Check;
+    AutomaticStage automatic_stage_ = AutomaticStage::Idle;
     bool busy_ = false;
     bool authorizing_ = false;
     bool started_ = false;
+    bool exiting_ = false;
     View view_ = View::Home;
 };

@@ -77,7 +77,7 @@ export interface DriveFile {
 }
 
 export interface DriveBaseline {
-  file: { id: string; lineage?: string; sha256Checksum: string; sqliteSha256?: string }
+  file: { id: string; createdTime?: string; lineage?: string; sha256Checksum: string; sqliteSha256?: string }
   local: string
   olderVersion?: boolean
 }

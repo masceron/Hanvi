@@ -20,13 +20,9 @@ See the [core guide](core/README.md) for integration and benchmarks.
 
 For profile-guided optimization (PGO), put UTF-8 `.txt` files in `train/` and configure a native Clang Release build with `llvm-profdata` available. CMake retrains when the texts or `dict.db` change. Delete `build/pgo` to retrain after code changes. Set `-DHANVI_PGO=OFF` to disable PGO.
 
-## Google Drive dictionary sync
+## Google Drive sync
 
-Enable the Drive API in Google Cloud and add `https://www.googleapis.com/auth/drive.appdata` to OAuth consent. Create both OAuth clients in the same project to share a dictionary across desktop and web.
-
-Publishing keeps the five newest Drive versions, including copies from the old archive list. **Use Drive copy** loads the newest. Open **Drive versions** to use, download, or delete a specific copy. Update all clients to see newly published versions.
-
-Open **Recent Novels → Drive novels → Sync recent novels** to upload the available recent texts and reading states. On another device, choose a saved copy to resume. Hanvi creates a local copy for offline reading and keeps each device’s saved state on Drive. Local fixes and chapter titles take precedence when they conflict. **Delete from Drive** removes that text version and its synced reading states.
+Enable the Drive API in Google Cloud and add `https://www.googleapis.com/auth/drive.appdata` to OAuth consent. Create both OAuth clients in the same project to share dictionaries and texts across desktop and web.
 
 ## Acknowledgments
 

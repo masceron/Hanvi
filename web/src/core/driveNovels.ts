@@ -14,6 +14,16 @@ const textLimit = 32 * 1024 * 1024
 const compressedTextLimit = textLimit + textLimit / 256
 const stateLimit = 2 * 1024 * 1024
 const deviceKey = 'hanvi.driveNovelDevice'
+const publishedKey = 'hanvi.drivePublishedNovels'
+
+function readPublishedNovels(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(publishedKey) ?? '[]')
+    return Array.isArray(saved) ? saved.filter((fingerprint) => typeof fingerprint === 'string') : []
+  } catch {
+    return []
+  }
+}
 
 function browserDeviceLabel() {
   const { userAgent, maxTouchPoints } = navigator
@@ -81,7 +91,7 @@ export function listCloudNovels(files: NovelDriveFile[]): CloudNovel[] {
   return [...copies.values()]
 }
 
-export async function publishNovels(drive: GoogleDrive, novels: AsyncIterable<NovelReadingState & { text: string }>) {
+export async function publishNovels(drive: GoogleDrive, novels: AsyncIterable<NovelReadingState & { text: string }>, automatic = false) {
   let device = localStorage.getItem(deviceKey)
   if (!device || !/^[a-f0-9-]{36}$/.test(device)) {
     device = crypto.randomUUID()
@@ -89,6 +99,7 @@ export async function publishNovels(drive: GoogleDrive, novels: AsyncIterable<No
   }
   const files = await drive.novelFiles()
   const published = new Set<string>()
+  let known = readPublishedNovels()
   const deviceLabel = browserDeviceLabel()
   for await (const { text, ...state } of novels) {
     const bytes = new TextEncoder().encode(text)
@@ -97,13 +108,20 @@ export async function publishNovels(drive: GoogleDrive, novels: AsyncIterable<No
     const fingerprint = await sha256(bytes)
     if (published.has(fingerprint)) continue
     const metadataName = stateName(fingerprint, device)
-    const packedText = findText(files, fingerprint) ? null
+    const remoteText = findText(files, fingerprint)
+    // A manual sync can restore a novel after it was deleted from Drive.
+    if (automatic && !remoteText && known.includes(fingerprint)) continue
+    const packedText = remoteText ? null
       : await core.compressDriveNovel(transfer(bytes, [bytes.buffer]), textLimit)
     await drive.writeNovelFile(metadataName, state.title.replace(/\s+/g, ' ').slice(0, 256), reading,
       files.find((file) => file.name === metadataName), deviceLabel)
     // The list only shows complete pairs. A failed first upload leaves a small retryable state file.
     if (packedText) await drive.writeNovelFile(textName(fingerprint), '', packedText)
     published.add(fingerprint)
+    if (!known.includes(fingerprint)) {
+      known = [fingerprint, ...known].slice(0, 100)
+      localStorage.setItem(publishedKey, JSON.stringify(known))
+    }
   }
   return published.size
 }

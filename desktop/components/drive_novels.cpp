@@ -82,8 +82,11 @@ void DriveSyncDialog::sync_novels(Operation operation) {
         emit novel_sync_requested();
         const auto device = drive_novel_device();
         if (device.isEmpty()) { finish(tr("Could not save Drive sync state.")); return; }
-        ui_->status->setText(tr("Syncing recent novels…"));
-        find_novel_files([this, recent = load_recent_novels(), device](const auto &files) {
+        const auto recent = load_recent_novels();
+        const bool automatic = automatic_stage_ == AutomaticStage::Novels;
+        if (automatic && recent.isEmpty()) { finish(); return; }
+        if (!automatic) ui_->status->setText(tr("Syncing recent novels…"));
+        find_novel_files([this, recent, device](const auto &files) {
             publish_novels(recent, files, device);
         });
         return;
@@ -231,6 +234,7 @@ void DriveSyncDialog::refresh_novels(const QString &message) {
 void DriveSyncDialog::publish_novels(QList<RecentNovel> recent, const QList<NovelFile> &files, const QString &device,
                                      QSet<QString> published) {
     if (recent.isEmpty()) {
+        if (automatic_stage_ == AutomaticStage::Novels) { finish(); return; }
         const auto report = published.isEmpty() ? tr("No recent novel files are available to sync.")
             : tr("Synced %1 recent novel(s).").arg(published.size());
         refresh_novels(report);
@@ -239,12 +243,12 @@ void DriveSyncDialog::publish_novels(QList<RecentNovel> recent, const QList<Nove
     const auto novel = recent.takeFirst();
     QtConcurrent::run([novel] {
         if (QFileInfo(novel.path).size() > text_limit || novel.text_signature.isEmpty()) return QString{};
-        return is_cached_drive_novel(novel.path) ? read_cached_drive_novel(novel.path)
-            : load_from_file(novel.path).value_or(QString{});
-    }).then(this, [this, novel, recent, files, device, published](QString raw) mutable {
-        if (!can_apply_()) { finish(tr("Finish the current edit before syncing recent novels.")); return; }
-        auto text = is_cached_drive_novel(novel.path) ? std::move(raw) : to_qstring(normalize_text(q_to_u16(raw)));
+        auto text = is_cached_drive_novel(novel.path) ? read_cached_drive_novel(novel.path)
+            : to_qstring(normalize_text(q_to_u16(load_from_file(novel.path).value_or(QString{}))));
         if (novel_text_signature(text) != novel.text_signature) text.clear();
+        return text;
+    }).then(this, [this, novel, recent, files, device, published](const QString &text) mutable {
+        if (!can_apply_()) { finish(tr("Finish the current edit before syncing recent novels.")); return; }
         const auto body = text.toUtf8();
         const auto state = text.isEmpty() ? QJsonObject{} : drive_novel_reading(novel, text);
         const auto reading = QJsonDocument(state).toJson(QJsonDocument::Compact);
@@ -254,13 +258,21 @@ void DriveSyncDialog::publish_novels(QList<RecentNovel> recent, const QList<Nove
             return;
         }
         published.insert(fingerprint);
-        const auto next = [this, recent, files, device, published] { publish_novels(recent, files, device, published); };
         const auto name = prefix + "state." + fingerprint + '.' + device + ".json";
         const auto title = state.value("title").toString().simplified().left(256);
         const auto source = text_name(fingerprint);
         const bool already_uploaded = std::ranges::any_of(files, [&](const auto &file) {
             return is_novel_text(file, source);
         });
+        // A manual sync can restore a novel after it was deleted from Drive.
+        if (automatic_stage_ == AutomaticStage::Novels && !already_uploaded && published_drive_novels().contains(fingerprint)) {
+            publish_novels(recent, files, device, published);
+            return;
+        }
+        const auto next = [this, recent, files, device, published, fingerprint] {
+            remember_published_drive_novel(fingerprint);
+            publish_novels(recent, files, device, published);
+        };
         const auto existing = std::ranges::find(files, name, &NovelFile::name);
         const auto previous = existing != files.end() ? *existing : NovelFile{};
         const auto device_label = desktop_device_label();

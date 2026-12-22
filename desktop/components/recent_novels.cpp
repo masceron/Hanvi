@@ -355,5 +355,6 @@ void MainWindow::closeEvent(QCloseEvent *event) {
     dictionary_watcher.waitForFinished();
     watcher.waitForFinished();
     plain_watcher.waitForFinished();
+    if (drive_sync_) drive_sync_->sync_on_exit();
     QMainWindow::closeEvent(event);
 }

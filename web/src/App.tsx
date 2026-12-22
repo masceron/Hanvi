@@ -549,8 +549,12 @@ export default function App() {
         try { if (handle) text = await core.normalize(await (await handle.getFile()).text()) } catch { continue }
       }
       if (!text || await fingerprintText(text) !== recent.fingerprint) continue
-      const pages = paginate(text, recent.pageLength)
-      yield { text, title: recent.name, offset: recent.sourceOffset ?? pageStartOffset(pages, Math.min(recent.page, pages.length - 1)),
+      let offset = recent.sourceOffset
+      if (offset === undefined) {
+        const pages = paginate(text, recent.pageLength)
+        offset = pageStartOffset(pages, Math.min(recent.page, pages.length - 1))
+      }
+      yield { text, title: recent.name, offset,
         pageLength: recent.pageLength, nameset: namesets.find((set) => set.id === recent.nameSetId)?.title ?? '',
         overrides: recent.overrides, chapters: loadChapterMarkers(recent.fingerprint) }
     }

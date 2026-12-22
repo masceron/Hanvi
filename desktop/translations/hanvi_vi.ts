@@ -389,6 +389,14 @@
         <translation>Bạn có muốn xuất từ điển trên máy tính trước không?</translation>
     </message>
     <message>
+        <source>This will overwrite the local dictionary with the selected Drive copy.</source>
+        <translation>Bản đã chọn trên Drive sẽ ghi đè từ điển trên thiết bị.</translation>
+    </message>
+    <message>
+        <source>Syncing with Google Drive before closing…</source>
+        <translation>Đang đồng bộ với Google Drive trước khi đóng…</translation>
+    </message>
+    <message>
         <source>Export local copy…</source>
         <translation>Xuất bản trên thiết bị…</translation>
     </message>

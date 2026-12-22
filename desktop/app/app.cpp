@@ -25,6 +25,7 @@ QString dict_db_path() {
 
 namespace {
     constexpr qsizetype recent_novel_limit = 10;
+    const auto published_novels_key = QStringLiteral("drivePublishedNovels");
 
     // Desktop settings, beside appearance.json.
     QString settings_file_path() {
@@ -272,6 +273,23 @@ QString drive_novel_device() {
     return write_settings(settings) ? device : QString{};
 }
 
+QStringList published_drive_novels() {
+    QStringList fingerprints;
+    for (const auto &value: read_settings().value(published_novels_key).toArray())
+        if (value.isString()) fingerprints.append(value.toString());
+    return fingerprints;
+}
+
+void remember_published_drive_novel(const QString &fingerprint) {
+    auto settings = read_settings();
+    auto fingerprints = settings.value(published_novels_key).toArray();
+    if (fingerprints.contains(fingerprint)) return;
+    fingerprints.prepend(fingerprint);
+    if (fingerprints.size() > 100) fingerprints.removeLast();
+    settings.insert(published_novels_key, fingerprints);
+    write_settings(settings);
+}
+
 QDir drive_novel_cache() {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("drive-novels");
 }
@@ -289,13 +307,12 @@ QString read_cached_drive_novel(const QString &path) {
 }
 
 QJsonObject drive_novel_reading(const RecentNovel &novel, const QString &text) {
-    const auto pages = paginate_q(text, std::clamp(novel.page_length, 1000, 50000));
-    const auto offset = novel.source_offset >= 0
-                            ? novel.source_offset
-                            : pages.isEmpty()
-                                  ? 0
-                                  : pages.at(std::min<qsizetype>(novel.page, pages.size() - 1)).data() - text.
-                                    constData();
+    auto offset = novel.source_offset;
+    if (offset < 0) {
+        const auto pages = paginate_q(text, std::clamp(novel.page_length, 1000, 50000));
+        offset = pages.isEmpty() ? 0
+            : pages.at(std::min<qsizetype>(novel.page, pages.size() - 1)).data() - text.constData();
+    }
     const auto nameset = std::ranges::find(hanvi::name_sets, novel.name_set_id, &hanvi::NameSet::index);
     const auto title = novel.title.isEmpty() ? QFileInfo(novel.path).fileName() : novel.title;
     return {

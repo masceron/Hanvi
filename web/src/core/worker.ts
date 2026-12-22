@@ -34,6 +34,7 @@ let ready: Promise<void> | undefined
 let storage: FileSystemDirectoryHandle | null = null
 let loadedVersion = 0
 let savedChanges = 0
+let driveHash: { changes: number; fingerprint: Promise<string> } | undefined
 let onExternalChange: (() => void) | undefined
 let onSaveError: ((message: string) => void) | undefined
 
@@ -118,6 +119,7 @@ async function load() {
 // Swaps the open dictionary for another copy.
 function replaceDb(bytes: Uint8Array) {
   if (!hanvi.closeDb()) throw new Error('The local dictionary is busy.')
+  driveHash = undefined
   hanvi.FS.writeFile(DB_PATH, bytes)
   hanvi.reopenDict(DB_PATH)
   savedChanges = hanvi.dbChangeCount()
@@ -167,7 +169,9 @@ async function withDriveDictionary<T>(task: () => Promise<T>): Promise<T> {
 function dictionaryHash(): Promise<string> {
   // Use the same SQLite backup format as OPFS and Drive. The open file has its own
   // change counter and schema cookie, even when its contents match the backup.
-  return sha256(snapshot())
+  const changes = hanvi.dbChangeCount()
+  if (driveHash?.changes !== changes) driveHash = { changes, fingerprint: sha256(snapshot()) }
+  return driveHash.fingerprint
 }
 
 async function snapshotForDrive(expectedLocal: string): Promise<Uint8Array<ArrayBuffer>> {

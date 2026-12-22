@@ -15,7 +15,8 @@ import { Modal } from './Modal'
 const baselineKey = 'hanvi-drive-baseline'
 const clientIdKey = 'hanvi-drive-web-client-id'
 const transferLock = 'hanvi-drive-transfer'
-type Operation = 'check' | 'publish' | 'download'
+const syncInterval = 60_000
+type Operation = 'check' | 'automatic' | 'exit' | 'publish' | 'download'
 type DriveView = 'home' | 'dictionary' | 'versions' | 'novels'
 type Conflict = { file: DriveFile; local: string; selected?: DriveFile }
 
@@ -109,6 +110,7 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
   const [exportMessage, setExportMessage] = useState<Message | null>(null)
   const [progress, setProgress] = useState<number | null>()
   const working = useRef(false)
+  const declined = useRef<DriveFile | null>(null)
   const allowed = useRef(canApply)
   const refreshReader = useRef(onApplied)
   const configured = clientId !== ''
@@ -120,6 +122,11 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
     if (!open || !configured || scriptReady) return
     void loadDriveAuthorization().then(() => setScriptReady(true), (error: Error) => setStatus(errorMessage(error)))
   }, [open, configured, scriptReady])
+
+  function reportError(error: unknown) {
+    if (error instanceof DriveRequestError && error.status === 401) setAuthorization(null)
+    setStatus(errorMessage(error))
+  }
 
   async function transfer(task: (drive: GoogleDrive) => Promise<void>, { quiet = false, needsLocalDictionary = true } = {}) {
     if (!authorization || working.current || (needsLocalDictionary && !allowed.current)) return
@@ -136,8 +143,7 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
         await task(drive)
       }
     } catch (error) {
-      if (error instanceof DriveRequestError && error.status === 401) setAuthorization(null)
-      setStatus(errorMessage(error))
+      reportError(error)
     } finally {
       setProgress(undefined)
       working.current = false
@@ -231,50 +237,54 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
     const baselineLineage = baseline?.file?.lineage ?? baseline?.file?.id
     const sameLineage = remote !== null && remote.lineage === baselineLineage
     const baselineHash = baseline?.file?.sqliteSha256 || baseline?.file?.sha256Checksum
-    const remoteChanged = !sameLineage || remoteHash !== baselineHash
-    if (operation !== 'publish' && !remote) {
+    const atBaseline = sameLineage && remote?.id === baseline?.file?.id && remoteHash === baselineHash
+    const automatic = operation === 'automatic' || operation === 'exit'
+    const firstPublish = automatic && !remote && !baseline?.file
+    if (operation !== 'publish' && !remote && !firstPublish) {
       setStatus('Drive has no dictionary yet. Publish this dictionary to start.')
       return
     }
-    if (operation === 'check' && !remoteChanged) {
+    if ((operation === 'check' && atBaseline) || (automatic && remote && baseline?.file?.createdTime &&
+      Date.parse(remote.createdTime) < Date.parse(baseline.file.createdTime))) {
       setStatus('The Drive dictionary is unchanged.')
       return
     }
-    if (operation !== 'publish' && !remoteHash) {
+    if (operation !== 'publish' && remote && !remoteHash) {
       setStatus('Google Drive did not return the dictionary checksum. Check again.')
       return
     }
 
     const local = await core.driveFingerprint()
-    const localChanged = !sameLineage || local !== baseline?.local
     const remember = (file: DriveFile, fingerprint: string, olderVersion = false) =>
       localStorage.setItem(baselineKey, JSON.stringify({ file, local: fingerprint, olderVersion } satisfies DriveBaseline))
 
     if (confirm && (!sameDriveFile(remote, confirm.file) || confirm.local !== local)) {
       throw new Error('A dictionary changed since the prompt. Check again.')
     }
+    if (atBaseline && automatic && (local === baseline?.local || baseline?.olderVersion)) {
+      setStatus('The Drive dictionary is unchanged.')
+      return
+    }
     if (operation !== 'publish' && remote && remoteHash === local) {
       remember(remote, local, olderVersion)
       setStatus('Both copies match.')
       return
     }
-    const followsBaseline = !baseline?.olderVersion &&
-      (remote?.id === baseline?.file?.id || remote?.parentId === baseline?.file?.id)
-    const needsConfirmation = remote && operation !== 'publish' && (olderVersion || localChanged ||
-      (operation === 'check' && !followsBaseline))
-    if (needsConfirmation && !confirm) {
-      if (operation !== 'check') {
+    const publishing = operation === 'publish' || firstPublish || (automatic && atBaseline)
+    if (remote && !publishing && !confirm) {
+      if (operation !== 'exit' && document.visibilityState === 'visible' && allowed.current &&
+        (!automatic || !sameDriveFile(declined.current, remote))) {
         setExportMessage(null)
         setConflict({ file: remote, local, selected })
-      } else {
-        const message = 'Drive has a different dictionary. Open Google Drive Sync to choose a copy.'
-        setStatus(message)
-        if (status !== message) onUpdateAvailable(message)
       }
+      const message = 'Drive has a different dictionary. Open Google Drive Sync to choose a copy.'
+      setStatus(message)
+      if (status !== message) onUpdateAvailable(message)
       return
     }
 
-    if (operation === 'publish') {
+    if (publishing) {
+      if (!allowed.current) return
       setStatus('Preparing the dictionary for upload…')
       const snapshot = await core.driveSnapshot(local)
       const parent = files.find((file) => file.id === baseline?.file?.id)
@@ -298,7 +308,9 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
       setStatus('Verifying the Drive dictionary…')
       const fingerprint = await core.applyDriveSnapshot(Comlink.transfer(bytes, [bytes.buffer]), local, remote.sqliteSha256)
       await refreshReader.current()
-      remember(remote, fingerprint, !!selected && remote.id !== latest[0]?.id)
+      const restoringOlderVersion = !!selected && remote.id !== latest[0]?.id
+      if (restoringOlderVersion) declined.current = latest[0] ?? null
+      remember(remote, fingerprint, restoringOlderVersion)
       setStatus('Loaded the Drive dictionary.')
     }
   }
@@ -320,8 +332,19 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
     }
   }
 
-  const check = useEffectEvent(() => {
-    if (!conflict && !(open && (view === 'versions' || showingNovels)) && document.visibilityState === 'visible') void run('check')
+  const syncAutomatically = useEffectEvent((leaving: boolean) => {
+    if (!leaving && open && (view === 'versions' || showingNovels)) return
+    void transfer(async (drive) => {
+      if (!conflict) {
+        try {
+          await reconcile(drive, leaving ? 'exit' : 'automatic')
+        } catch (error) {
+          reportError(error)
+          if (error instanceof DriveRequestError && error.status === 401) return
+        }
+      }
+      await publishNovels(drive, recentNovelsForDrive(), true)
+    }, { quiet: true })
   })
   useEffect(() => {
     saveDriveSession(clientId, authorization)
@@ -335,14 +358,18 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
 
   useEffect(() => {
     if (!authorization || !canApply) return
-    const initial = window.setTimeout(() => check(), 0)
-    const timer = window.setInterval(() => check(), 60_000)
-    const onFocus = () => check()
-    window.addEventListener('focus', onFocus)
+    const syncVisible = () => { if (document.visibilityState === 'visible') syncAutomatically(false) }
+    const syncOnVisibilityChange = () => syncAutomatically(document.visibilityState !== 'visible')
+    const syncOnPageHide = () => syncAutomatically(true)
+    const initial = window.setTimeout(syncVisible, 0)
+    const timer = window.setInterval(syncVisible, syncInterval)
+    document.addEventListener('visibilitychange', syncOnVisibilityChange)
+    window.addEventListener('pagehide', syncOnPageHide)
     return () => {
       window.clearTimeout(initial)
       window.clearInterval(timer)
-      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', syncOnVisibilityChange)
+      window.removeEventListener('pagehide', syncOnPageHide)
     }
   }, [authorization, canApply])
 
@@ -369,6 +396,7 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
     void authorizeDrive(clientId, chooseAccount)
       .then((access) => {
         saveDriveAccountHint(clientId, null)
+        declined.current = null
         setConflict(null)
         setView('home')
         setVersions([])
@@ -381,8 +409,6 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
         setBusy(false)
       })
   }
-
-  if (!open) return null
 
   function formatDate(value?: string, timeStyle: 'short' | 'medium' = 'short') {
     const date = new Date(value ?? '')
@@ -398,7 +424,7 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
 
   return (
     <>
-      <Modal
+      {open && <Modal
         title={title}
         className={`confirm-dialog drive-sync-dialog${browsingNovels || showingVersions ? ' drive-list-dialog' : ''}`}
         onClose={() => {
@@ -534,8 +560,8 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
             </>
           )}
         </div>
-      </Modal>
-      {showingNovels && novelToDelete && (
+      </Modal>}
+      {open && showingNovels && novelToDelete && (
         <ConfirmDialog title={t("Delete novel from Drive?")} confirmLabel={t("Delete from Drive")} busy={busy}
           onClose={() => setNovelToDelete(null)} onConfirm={() => void transfer(async (drive) => {
             await deleteCloudNovel(drive, novelToDelete.fingerprint)
@@ -544,7 +570,7 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
           <p>{t("This deletes this text version and all its saved reading states from Drive. Local copies stay on this device.")}</p>
         </ConfirmDialog>
       )}
-      {showingVersions && versionToDelete && (
+      {open && showingVersions && versionToDelete && (
         <ConfirmDialog title={t("Delete Drive version?")} confirmLabel={t("Delete")} busy={busy}
           onClose={() => setVersionToDelete(null)} onConfirm={() => {
             void transfer(async (drive) => {
@@ -556,7 +582,7 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
           <p>{t("This permanently deletes the selected version from Google Drive.")}</p>
         </ConfirmDialog>
       )}
-      {conflict && (
+      {canApply && conflict && (
         <ConfirmDialog
           title={t("Replace the local dictionary?")}
           confirmLabel={t("Replace local copy")}
@@ -566,8 +592,12 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
           }}
           busy={busy}
           onConfirm={() => void run('download', conflict.selected, conflict)}
-          onClose={() => setConflict(null)}
+          onClose={() => {
+            declined.current = conflict.file
+            setConflict(null)
+          }}
         >
+          <p>{t("This will overwrite the local dictionary with the selected Drive copy.")}</p>
           <p>{t("Would you like to export your local dictionary first?")}</p>
           {exportMessage && <p role="status">{t(exportMessage)}</p>}
         </ConfirmDialog>
