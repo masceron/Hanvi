@@ -11,7 +11,7 @@ namespace hanvi {
         if (plain.empty() || plain.size() > limit || limit > max_compressed_snapshot_size) return {};
 
         std::string compressed(ZSTD_compressBound(plain.size()), '\0');
-        const auto size = ZSTD_compress(compressed.data(), compressed.size(), plain.data(), plain.size(), 9);
+        const auto size = ZSTD_compress(compressed.data(), compressed.size(), plain.data(), plain.size(), 3);
         if (ZSTD_isError(size)) return {};
         compressed.resize(size);
         return compressed;

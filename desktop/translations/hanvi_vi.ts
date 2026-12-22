@@ -193,6 +193,18 @@
 <context>
     <name>DriveSyncDialog</name>
     <message>
+        <source>Dictionary sync timings</source>
+        <translation>Thời gian đồng bộ từ điển</translation>
+    </message>
+    <message>
+        <source>Dictionary transfer timings appear here.</source>
+        <translation>Thời gian tải từ điển lên và xuống sẽ hiển thị ở đây.</translation>
+    </message>
+    <message>
+        <source>Copy timings</source>
+        <translation>Sao chép kết quả đo</translation>
+    </message>
+    <message>
         <source>Google Drive Sync</source>
         <translation>Đồng bộ Google Drive</translation>
     </message>

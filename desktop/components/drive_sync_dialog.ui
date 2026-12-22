@@ -142,6 +142,40 @@
     </widget>
    </item>
    <item>
+    <widget class="QPushButton" name="toggle_timings">
+     <property name="visible"><bool>false</bool></property>
+     <property name="text"><string>Dictionary sync timings</string></property>
+     <property name="checkable"><bool>true</bool></property>
+     <property name="autoDefault"><bool>false</bool></property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QWidget" name="timings_panel">
+     <property name="visible"><bool>false</bool></property>
+     <layout class="QVBoxLayout" name="timings_layout">
+      <property name="leftMargin"><number>0</number></property>
+      <property name="topMargin"><number>0</number></property>
+      <property name="rightMargin"><number>0</number></property>
+      <property name="bottomMargin"><number>0</number></property>
+      <item>
+       <widget class="QPlainTextEdit" name="timing_log">
+        <property name="minimumSize"><size><width>0</width><height>250</height></size></property>
+        <property name="accessibleName"><string>Dictionary sync timings</string></property>
+        <property name="readOnly"><bool>true</bool></property>
+        <property name="placeholderText"><string>Dictionary transfer timings appear here.</string></property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="copy_timings">
+        <property name="text"><string>Copy timings</string></property>
+        <property name="enabled"><bool>false</bool></property>
+        <property name="autoDefault"><bool>false</bool></property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
     <widget class="QWidget" name="versions" native="true">
      <property name="visible"><bool>false</bool></property>
      <layout class="QVBoxLayout" name="version_layout">

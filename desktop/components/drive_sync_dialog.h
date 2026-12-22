@@ -1,12 +1,14 @@
 #pragma once
 
 #include <QDialog>
+#include <QElapsedTimer>
 #include <QList>
 #include <QJsonObject>
 #include <QSet>
 #include <QNetworkAccessManager>
 #include <QOAuth2AuthorizationCodeFlow>
 #include <QOAuthHttpServerReplyHandler>
+#include <QStringList>
 #include <QTimer>
 #include <functional>
 #include <optional>
@@ -108,6 +110,8 @@ private:
         QByteArray bytes;
         QByteArray hash;
         QByteArray sqlite_hash;
+        qint64 compress_ms = 0;
+        qint64 hash_ms = 0;
     };
 
     using RemoteHandler = std::function<void(const QList<RemoteFile> &)>;
@@ -126,13 +130,19 @@ private:
 
     void update_transfer_progress(qint64 transferred, qint64 total);
 
+    void start_timing(const QString &direction, qint64 list_ms, qint64 local_ms);
+    void time_step(QString step);
+    void finish_timing(const QString &message);
+    void refresh_timing_log();
+
     void finish(const QString &message = {}, bool notify = false);
 
     void sync_automatically();
 
     void sync(Operation operation, std::optional<RemoteFile> selected = {});
 
-    void reconcile(Operation operation, const std::optional<RemoteFile> &remote, bool selected, bool older_version);
+    void reconcile(Operation operation, const std::optional<RemoteFile> &remote, bool selected, bool older_version,
+                   qint64 list_ms);
 
     static std::optional<RemoteFile> remote_file(const QJsonObject &file);
 
@@ -191,6 +201,12 @@ private:
     OAuthReplyHandler callback_;
     QTimer poll_;
     QTimer auth_timeout_;
+    QElapsedTimer transfer_timer_;
+    QElapsedTimer step_timer_;
+    qint64 timing_preflight_ms_ = 0;
+    QString timing_step_;
+    QStringList timing_lines_;
+    QStringList timing_history_;
     QList<RemoteFile> versions_;
     QList<NovelCopy> novels_;
     std::optional<RemoteFile> selected_after_authorization_;
