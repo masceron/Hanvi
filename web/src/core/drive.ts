@@ -124,7 +124,8 @@ export function loadDriveAuthorization(): Promise<void> {
   })
 }
 
-export function authorizeDrive(clientId: string, chooseAccount: boolean): Promise<DriveAuthorization> {
+export function authorizeDrive(clientId: string, prompt: '' | 'none' | 'select_account',
+  account = readDriveAccountHint(clientId)): Promise<DriveAuthorization> {
   return new Promise((resolve, reject) => {
     const library = oauth()
     if (!library) throw new Error('Google sign-in is unavailable.')
@@ -132,20 +133,40 @@ export function authorizeDrive(clientId: string, chooseAccount: boolean): Promis
       client_id: clientId,
       scope,
       include_granted_scopes: false,
-      login_hint: chooseAccount ? undefined : readDriveAccountHint(clientId),
+      login_hint: prompt === 'select_account' ? undefined : account,
       callback: (response) => {
-        if (response.error || !response.access_token || !response.scope?.split(' ').includes(scope)) {
+        const lifetime = Number(response.expires_in)
+        if (response.error || !response.access_token || !response.scope?.split(' ').includes(scope) ||
+          !Number.isFinite(lifetime) || lifetime <= 0) {
           reject(new Error('Google Drive access was not granted.'))
           return
         }
-        resolve({ token: response.access_token, expiresAt: Date.now() + response.expires_in * 1000 })
+        resolve({ token: response.access_token, expiresAt: Date.now() + lifetime * 1000 })
       },
       error_callback: (error) => {
         reject(new Error(error.type === 'popup_closed' ? 'Google sign-in was canceled.' : 'Could not open Google sign-in.'))
       },
     })
-    client.requestAccessToken({ prompt: chooseAccount ? 'select_account' : '' })
+    client.requestAccessToken({ prompt })
   })
+}
+
+export async function restoreDriveAuthorization(clientId: string, account: string): Promise<DriveAuthorization> {
+  const failed = () => new Error('Could not reconnect to Google Drive automatically. Connect again.')
+  const request = authorizeDrive(clientId, 'none', account).then(async (access) => {
+    const email = await new GoogleDrive(access.token).accountEmail()
+    // A login hint is only a hint. Check the account before allowing background sync.
+    if (email?.toLowerCase() !== account.toLowerCase() || readDriveAccountHint(clientId) !== account) throw failed()
+    return access
+  })
+  let timer: number | undefined
+  try {
+    return await Promise.race([request, new Promise<never>((_, reject) => {
+      timer = window.setTimeout(() => reject(failed()), 10_000)
+    })])
+  } finally {
+    window.clearTimeout(timer)
+  }
 }
 
 export class DriveRequestError extends Error {

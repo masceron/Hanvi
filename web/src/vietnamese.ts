@@ -152,6 +152,8 @@ export const vietnamese = {
   "Drive dictionary": "Từ điển trên Drive",
   "Version history": "Lịch sử phiên bản",
   "Disconnected from Google Drive.": "Đã ngắt kết nối với Google Drive.",
+  "Reconnecting to Google Drive…": "Đang kết nối lại với Google Drive…",
+  "Could not reconnect to Google Drive automatically. Connect again.": "Không thể tự động kết nối lại với Google Drive. Hãy kết nối lại.",
   "Disconnect": "Ngắt kết nối",
   "Switch account": "Đổi tài khoản",
   "Drive transfer progress": "Tiến độ truyền dữ liệu với Drive",

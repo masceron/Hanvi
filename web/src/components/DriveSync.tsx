@@ -1,11 +1,11 @@
 import { useLocale } from '../locale'
 import { errorMessage, message, type Message } from '../i18n'
 import * as Comlink from 'comlink'
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { writeClipboard } from '../clipboard'
 import { core } from '../core/client'
 import { authorizeDrive, defaultDriveClientId, DriveRequestError, GoogleDrive, loadDriveAuthorization,
-  readDriveAccountHint, readDriveSession, sameDriveFile, saveDriveAccountHint, saveDriveSession,
+  readDriveAccountHint, readDriveSession, restoreDriveAuthorization, sameDriveFile, saveDriveAccountHint, saveDriveSession,
   type DriveBaseline, type DriveFile } from '../core/drive'
 import { cloudNovelDeviceLabel, deleteCloudNovel, listCloudNovels, publishNovels, readCloudNovel, readCloudNovelText, type CloudNovel,
   type NovelReadingState } from '../core/driveNovels'
@@ -84,7 +84,12 @@ function readClientId(): string {
   }
 }
 
+export interface DriveSyncHandle {
+  restoreConnection: () => void
+}
+
 interface DriveSyncProps {
+  ref?: Ref<DriveSyncHandle>
   open: boolean
   openNovels: boolean
   canApply: boolean
@@ -95,7 +100,7 @@ interface DriveSyncProps {
   onUpdateAvailable: (message: Message) => void
 }
 
-export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, onOpenNovel,
+export function DriveSync({ ref, open, openNovels, canApply, recentNovelsForDrive, onOpenNovel,
   onClose, onApplied, onUpdateAvailable }: DriveSyncProps) {
   const { language, t } = useLocale()
   const [webClientId, setWebClientId] = useState(readClientId)
@@ -104,6 +109,7 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
   const [authorization, setAuthorization] = useState(() => readDriveSession(clientId))
   const [scriptReady, setScriptReady] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [restoring, setRestoring] = useState(false)
   const [status, setStatus] = useState<Message | null>(authorization
     ? 'Connected to Google Drive.' : 'Connect your Google account to sync dictionaries and novels.')
   const [conflict, setConflict] = useState<Conflict | null>(null)
@@ -127,6 +133,7 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
   const [timingCopyMessage, setTimingCopyMessage] = useState<Message | null>(null)
   const timingText = [timingReports.Upload, timingReports.Download].filter(Boolean).join('\n\n')
   const working = useRef(false)
+  const accountLookup = useRef<AbortController | null>(null)
   const declined = useRef<DriveFile | null>(null)
   const allowed = useRef(canApply)
   const refreshReader = useRef(onApplied)
@@ -136,9 +143,15 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
   useEffect(() => { allowed.current = canApply }, [canApply])
   useEffect(() => { refreshReader.current = onApplied }, [onApplied])
   useEffect(() => {
-    if (!open || !configured || scriptReady) return
-    void loadDriveAuthorization().then(() => setScriptReady(true), (error: Error) => setStatus(errorMessage(error)))
-  }, [open, configured, scriptReady])
+    if (!configured || scriptReady || (!open && !readDriveAccountHint(clientId))) return
+    let current = true
+    void loadDriveAuthorization().then(() => {
+      if (current) setScriptReady(true)
+    }, (error: Error) => {
+      if (current && open) setStatus(errorMessage(error))
+    })
+    return () => { current = false }
+  }, [open, configured, scriptReady, clientId])
 
   function reportError(error: unknown) {
     if (error instanceof DriveRequestError && error.status === 401) setAuthorization(null)
@@ -407,27 +420,44 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
 
   useEffect(() => {
     if (!authorization || readDriveAccountHint(clientId)) return
-    let current = true
+    const lookup = new AbortController()
+    accountLookup.current = lookup
     void new GoogleDrive(authorization.token).accountEmail().then((email) => {
-      if (current && email) saveDriveAccountHint(clientId, email)
+      if (!lookup.signal.aborted && email) saveDriveAccountHint(clientId, email)
     }).catch(() => { /* Sync also works without an account hint. */ })
-    return () => { current = false }
+    return () => lookup.abort()
   }, [authorization, clientId])
 
-  function connect(chooseAccount = false) {
+  useImperativeHandle(ref, () => ({
+    restoreConnection() {
+      if (authorization && authorization.expiresAt > Date.now()) return
+      const account = readDriveAccountHint(clientId)
+      if (account && clientId === (readClientId() || defaultDriveClientId)) connect(false, account)
+    },
+  }))
+
+  function connect(chooseAccount = false, rememberedAccount?: string) {
     if (working.current || !canConnect) return
-    try {
-      if (customClientId) localStorage.setItem(clientIdKey, customClientId)
-      else localStorage.removeItem(clientIdKey)
-    } catch {
-      setStatus('Could not save the Google Drive settings in this browser.')
-      return
+    if (rememberedAccount) {
+      setAuthorization(null)
+      setRestoring(true)
+      setStatus('Reconnecting to Google Drive…')
+    } else {
+      try {
+        if (customClientId) localStorage.setItem(clientIdKey, customClientId)
+        else localStorage.removeItem(clientIdKey)
+      } catch {
+        setStatus('Could not save the Google Drive settings in this browser.')
+        return
+      }
     }
     working.current = true
     setBusy(true)
-    void authorizeDrive(clientId, chooseAccount)
+    const request = rememberedAccount ? restoreDriveAuthorization(clientId, rememberedAccount)
+      : authorizeDrive(clientId, chooseAccount ? 'select_account' : '')
+    void request
       .then((access) => {
-        saveDriveAccountHint(clientId, null)
+        if (!rememberedAccount) saveDriveAccountHint(clientId, null)
         declined.current = null
         setConflict(null)
         setView('home')
@@ -435,9 +465,11 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
         setCloudNovels([])
         setAuthorization(access)
         setStatus('Connected to Google Drive.')
-      }, (error: Error) => setStatus(errorMessage(error)))
+      }, (error: Error) => setStatus(rememberedAccount
+        ? 'Could not reconnect to Google Drive automatically. Connect again.' : errorMessage(error)))
       .finally(() => {
         working.current = false
+        setRestoring(false)
         setBusy(false)
       })
   }
@@ -491,10 +523,13 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
           if (showingDictionary) return closeButton
           return <>
             <div className="drive-account-actions">
-              {authorization && (
+              {(authorization || readDriveAccountHint(clientId)) && (
                 <button className="btn" disabled={busy} onClick={() => {
+                  accountLookup.current?.abort()
                   saveDriveAccountHint(clientId, null)
+                  saveDriveSession(clientId, null)
                   setAuthorization(null)
+                  setConflict(null)
                   setView('home')
                   setVersions([])
                   setCloudNovels([])
@@ -585,7 +620,7 @@ export function DriveSync({ open, openNovels, canApply, recentNovelsForDrive, on
                 }))} />}
             </>
           )}
-          {!authorization && (
+          {!authorization && !restoring && (
             <>
               <label>
                 {t("Web client ID")}

@@ -11,7 +11,7 @@ import { AppearanceDialog } from './components/AppearanceDialog'
 import { BottomBar } from './components/BottomBar'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { DictPopup } from './components/DictPopup'
-import { DriveSync } from './components/DriveSync'
+import { DriveSync, type DriveSyncHandle } from './components/DriveSync'
 import { editTargetOfTokens, type EditTarget, type Role } from './components/editTarget'
 import { EntriesEditor, type EntriesSource } from './components/EntriesEditor'
 import { HistoryDialog } from './components/HistoryDialog'
@@ -184,6 +184,7 @@ export default function App() {
   const [storageNote, setStorageNote] = useState<Message | null>(null)
 
   const workspaceRef = useRef<WorkspaceHandle>(null)
+  const driveSyncRef = useRef<DriveSyncHandle>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dbInputRef = useRef<HTMLInputElement>(null)
   const savingFile = useRef(false)
@@ -558,6 +559,12 @@ export default function App() {
         pageLength: recent.pageLength, nameset: namesets.find((set) => set.id === recent.nameSetId)?.title ?? '',
         overrides: recent.overrides, chapters: loadChapterMarkers(recent.fingerprint) }
     }
+  }
+
+  function openDriveSync(novels = false) {
+    // Google may open a popup, so start renewal from the menu click.
+    driveSyncRef.current?.restoreConnection()
+    setDialog({ kind: 'drive', novels })
   }
 
   async function openDriveNovel(fingerprint: string, text: string, state: NovelReadingState) {
@@ -1309,7 +1316,7 @@ export default function App() {
           current.language === language ? current : { ...current, language })}
         onReconvert={handleReconvert}
         onReloadDict={handleReloadDict}
-        onDriveSync={() => setDialog({ kind: 'drive' })}
+        onDriveSync={() => openDriveSync()}
         onExportDict={handleExportDict}
         onImportDict={() => dbInputRef.current?.click()}
         onResetDict={() => setDialog({ kind: 'reset' })}
@@ -1354,6 +1361,7 @@ export default function App() {
       />
 
       <DriveSync
+        ref={driveSyncRef}
         open={dialog?.kind === 'drive'}
         openNovels={dialog?.kind === 'drive' && !!dialog.novels}
         recentNovelsForDrive={recentNovelsForDrive}
@@ -1394,7 +1402,7 @@ export default function App() {
           isBusy={recentHandles === null || isBusy}
           onOpen={(novel) => void openRecentNovel(novel)}
           onLocate={pickLocalNovel}
-          onDrive={() => setDialog({ kind: 'drive', novels: true })}
+          onDrive={() => openDriveSync(true)}
           onRemove={(fingerprint) => {
             removeRecentNovel(fingerprint)
             setRecentNovels(loadRecentNovels())
