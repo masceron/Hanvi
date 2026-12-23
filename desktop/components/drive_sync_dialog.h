@@ -69,6 +69,7 @@ private:
     };
 
     enum class View { Home, Dictionary, Versions, Novels };
+
     enum class AutomaticStage { Idle, Dictionary, Novels };
 
     struct NovelFile {
@@ -131,8 +132,11 @@ private:
     void update_transfer_progress(qint64 transferred, qint64 total);
 
     void start_timing(const QString &direction, qint64 list_ms, qint64 local_ms);
+
     void time_step(QString step);
+
     void finish_timing(const QString &message);
+
     void refresh_timing_log();
 
     void finish(const QString &message = {}, bool notify = false);

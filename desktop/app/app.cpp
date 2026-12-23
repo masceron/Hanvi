@@ -310,8 +310,9 @@ QJsonObject drive_novel_reading(const RecentNovel &novel, const QString &text) {
     auto offset = novel.source_offset;
     if (offset < 0) {
         const auto pages = paginate_q(text, std::clamp(novel.page_length, 1000, 50000));
-        offset = pages.isEmpty() ? 0
-            : pages.at(std::min<qsizetype>(novel.page, pages.size() - 1)).data() - text.constData();
+        offset = pages.isEmpty()
+                     ? 0
+                     : pages.at(std::min<qsizetype>(novel.page, pages.size() - 1)).data() - text.constData();
     }
     const auto nameset = std::ranges::find(hanvi::name_sets, novel.name_set_id, &hanvi::NameSet::index);
     const auto title = novel.title.isEmpty() ? QFileInfo(novel.path).fileName() : novel.title;
@@ -325,8 +326,9 @@ QJsonObject drive_novel_reading(const RecentNovel &novel, const QString &text) {
 
 bool import_drive_novel(RecentNovel &novel, const QString &text, const QJsonObject &state) {
     novel.title = state.value("title").toString().trimmed().left(256);
-    if (novel.title.isEmpty() || !state.value("overrides").isArray() || !state.value("chapters").isArray()) return
-            false;
+    if (novel.title.isEmpty() || !state.value("overrides").isArray() || !state.value("chapters").isArray())
+        return
+                false;
     novel.page_length = std::clamp(state.value("pageLength").toInt(5000), 1000, 50000);
     novel.source_offset = std::clamp<qint64>(state.value("offset").toInteger(), 0, text.size() - 1);
     novel.text_signature = novel_text_signature(text);

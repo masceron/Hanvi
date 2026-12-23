@@ -8,7 +8,9 @@ namespace hanvi {
 
     // The limit applies to the plain bytes. A frame can be slightly larger.
     size_t drive_payload_bound(size_t limit);
+
     std::string compress_drive_payload(std::string_view plain, size_t limit);
+
     std::string decompress_drive_payload(std::string_view compressed, size_t limit);
 
     // Returns an empty string if the snapshot cannot be compressed.

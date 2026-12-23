@@ -56,11 +56,15 @@ void MainWindow::setup_recent_novels_menu() {
         for (const auto &novel: novels) {
             auto *item = new QListWidgetItem(recent_title(novel), list);
             const bool from_drive = is_cached_drive_novel(novel.path);
-            const auto location = from_drive ? tr("Google Drive")
-                : QDir::toNativeSeparators(QFileInfo(novel.path).absolutePath());
+            const auto location = from_drive
+                                      ? tr("Google Drive")
+                                      : QDir::toNativeSeparators(QFileInfo(novel.path).absolutePath());
             item->setData(Qt::AccessibleDescriptionRole, location);
             item->setToolTip(QStringLiteral("<p>%1<br>%2</p>").arg(item->text().toHtmlEscaped(),
-                (from_drive ? location : QDir::toNativeSeparators(novel.path)).toHtmlEscaped()));
+                                                                   (from_drive
+                                                                        ? location
+                                                                        : QDir::toNativeSeparators(novel.path)).
+                                                                   toHtmlEscaped()));
             if (from_drive) item->setForeground(drive_color);
         }
         connect(list, &QListWidget::itemSelectionChanged, &dialog, [list, remove = view.remove_recent_entry] {
@@ -104,8 +108,9 @@ void MainWindow::rebuild_recent_novels() {
         }
         auto *action = menu->addAction(label.replace(u'&', QStringLiteral("&&")));
         if (from_drive) action->setIcon(drive_icon);
-        action->setToolTip(hanvi::plain_text_tooltip(from_drive ? tr("Google Drive")
-                                                               : QDir::toNativeSeparators(novel.path)));
+        action->setToolTip(hanvi::plain_text_tooltip(from_drive
+                                                         ? tr("Google Drive")
+                                                         : QDir::toNativeSeparators(novel.path)));
         connect(action, &QAction::triggered, this, [this, path = novel.path] { open_recent_novel(path); });
     }
     menu->addSeparator();

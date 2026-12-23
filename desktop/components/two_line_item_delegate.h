@@ -8,7 +8,8 @@
 class TwoLineItemDelegate final : public QStyledItemDelegate {
 public:
     explicit TwoLineItemDelegate(QObject *parent, bool show_chevron = false)
-        : QStyledItemDelegate(parent), show_chevron_(show_chevron) {}
+        : QStyledItemDelegate(parent), show_chevron_(show_chevron) {
+    }
 
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &) const override {
         return {1, 26 + 2 * option.fontMetrics.height()};

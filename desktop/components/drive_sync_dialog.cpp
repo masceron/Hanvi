@@ -452,7 +452,8 @@ void DriveSyncDialog::start_timing(const QString &direction, qint64 list_ms, qin
 
 void DriveSyncDialog::time_step(QString step) {
     if (!transfer_timer_.isValid()) return;
-    if (!timing_step_.isEmpty()) timing_lines_.append(QStringLiteral("%1: %2 ms").arg(timing_step_).arg(step_timer_.elapsed()));
+    if (!timing_step_.isEmpty()) timing_lines_.append(
+        QStringLiteral("%1: %2 ms").arg(timing_step_).arg(step_timer_.elapsed()));
     timing_step_ = std::move(step);
     step_timer_.start();
     if (!timing_step_.isEmpty()) refresh_timing_log();
@@ -509,7 +510,8 @@ void DriveSyncDialog::sync_automatically() {
 }
 
 void DriveSyncDialog::sync_on_exit() {
-    if (exiting_ || !can_apply_() || (oauth_.token().isEmpty() && oauth_.refreshToken().isEmpty()) || callback_.isListening()) return;
+    if (exiting_ || !can_apply_() || (oauth_.token().isEmpty() && oauth_.refreshToken().isEmpty()) || callback_.
+        isListening()) return;
     exiting_ = true;
     const QScopeGuard resume([this] { exiting_ = false; });
     QEventLoop loop;
@@ -794,7 +796,7 @@ void DriveSyncDialog::reconcile(Operation operation, const std::optional<RemoteF
         return;
     }
     if (exiting_ || (automatic && (declined_version_ == remote ||
-                                  QApplication::applicationState() != Qt::ApplicationActive))) {
+                                   QApplication::applicationState() != Qt::ApplicationActive))) {
         finish(tr("Drive has a different dictionary. Open Google Drive Sync to choose a copy."), true);
         return;
     }
@@ -881,7 +883,8 @@ void DriveSyncDialog::download(const RemoteFile &remote, std::function<void(cons
                                  time_step(QStringLiteral("Read downloaded bytes and verify checksum"));
                                  const auto bytes = reply.readAll();
                                  if (transfer_timer_.isValid())
-                                     timing_lines_.append(QStringLiteral("Drive file: %1 MB").arg(megabytes(bytes.size())));
+                                     timing_lines_.append(
+                                         QStringLiteral("Drive file: %1 MB").arg(megabytes(bytes.size())));
                                  if (hash(bytes) != remote.hash) {
                                      finish(tr("The Drive copy changed during the download. Check again."));
                                      return;
@@ -894,12 +897,16 @@ void DriveSyncDialog::download(const RemoteFile &remote, std::function<void(cons
                                      auto sqlite = QByteArray::fromStdString(hanvi::decompress_drive_snapshot(bytes));
                                      const auto decompress_ms = timer.restart();
                                      const bool valid = is_sqlite(sqlite) && hash(sqlite) == sqlite_hash;
-                                     return DecodedSnapshot{valid ? std::move(sqlite) : QByteArray{}, decompress_ms, timer.elapsed()};
+                                     return DecodedSnapshot{
+                                         valid ? std::move(sqlite) : QByteArray{}, decompress_ms, timer.elapsed()
+                                     };
                                  }).then(this, [this, handler](const DecodedSnapshot &decoded) {
                                      time_step({});
                                      if (transfer_timer_.isValid() && decoded.decompress_ms >= 0) {
-                                         timing_lines_.append(QStringLiteral("  zstd decompression: %1 ms").arg(decoded.decompress_ms));
-                                         timing_lines_.append(QStringLiteral("  Verify SQLite checksum: %1 ms").arg(decoded.hash_ms));
+                                         timing_lines_.append(
+                                             QStringLiteral("  zstd decompression: %1 ms").arg(decoded.decompress_ms));
+                                         timing_lines_.append(
+                                             QStringLiteral("  Verify SQLite checksum: %1 ms").arg(decoded.hash_ms));
                                      }
                                      if (decoded.bytes.isEmpty()) finish(tr("Could not verify the Drive dictionary."));
                                      else handler(decoded.bytes);
@@ -975,8 +982,9 @@ void DriveSyncDialog::upload_snapshot(const QByteArray &local_hash, const std::o
             {"hanviSqliteSha256", QString::fromLatin1(snapshot.sqlite_hash)},
             {"hanviLineage", expected ? expected->lineage : QUuid::createUuid().toString(QUuid::WithoutBraces)},
         };
-        if (std::ranges::find(files, parent_id, &RemoteFile::id) != files.end()) properties.insert(
-            "hanviParent", parent_id);
+        if (std::ranges::find(files, parent_id, &RemoteFile::id) != files.end())
+            properties.insert(
+                "hanviParent", parent_id);
         metadata.insert("appProperties", properties);
         time_step(QStringLiteral("Start resumable upload"));
         request(init, "POST", QJsonDocument(metadata).toJson(QJsonDocument::Compact),
