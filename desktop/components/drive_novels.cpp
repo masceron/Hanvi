@@ -214,48 +214,48 @@ void DriveSyncDialog::find_novel_files(NovelFilesHandler handler, const QString 
             });
 }
 
+QList<DriveSyncDialog::NovelCopy> DriveSyncDialog::latest_novel_copies(const QList<NovelFile> &files) {
+    // The listing is newest first, so keep the first checkpoint for each available text.
+    QList<NovelCopy> novels;
+    QSet<QString> seen;
+    for (const auto &state: files) {
+        const auto match = reading_name.match(state.name);
+        if (!match.hasMatch()) continue;
+        const auto fingerprint = match.captured(1);
+        if (seen.contains(fingerprint)) continue;
+        const auto name = text_name(fingerprint);
+        const auto text = std::ranges::find_if(files, [&](const auto &file) {
+            return is_novel_text(file, name);
+        });
+        if (text == files.end()) continue;
+        novels.append({fingerprint, match.captured(2), *text, state});
+        seen.insert(fingerprint);
+    }
+    return novels;
+}
+
 void DriveSyncDialog::refresh_novels(const QString &message) {
     find_novel_files([this, message](const auto &files) {
         const QSignalBlocker selection_updates(ui_->novel_list);
         const bool first_load = novels_.isEmpty();
-        const auto current = novels_.value(ui_->novel_list->currentRow()).reading.id;
+        const auto current = novels_.value(ui_->novel_list->currentRow()).fingerprint;
         QSet<QString> selected;
         for (const auto *item: ui_->novel_list->selectedItems())
-            selected.insert(novels_.at(ui_->novel_list->row(item)).reading.id);
+            selected.insert(novels_.at(ui_->novel_list->row(item)).fingerprint);
         ui_->novel_list->clear();
-        novels_.clear();
-        QSet<QString> seen;
-        for (const auto &state: files) {
-            const auto match = reading_name.match(state.name);
-            if (!match.hasMatch() || seen.contains(state.name)) continue;
-            const auto fingerprint = match.captured(1);
-            const auto file_name = text_name(fingerprint);
-            const auto text = std::ranges::find_if(files, [&](const auto &file) {
-                return is_novel_text(file, file_name);
-            });
-            if (text == files.end()) continue;
-            seen.insert(state.name);
-            const auto device = match.captured(2);
-            novels_.append({fingerprint, device, *text, state});
+        novels_ = latest_novel_copies(files);
+        for (const auto &novel: novels_) {
+            const auto &state = novel.reading;
             const auto time = QDateTime::fromString(state.modified, Qt::ISODate).toLocalTime();
-            const auto title = state.title.isEmpty() ? fingerprint.left(8) : state.title.simplified().left(256);
+            const auto title = state.title.isEmpty() ? novel.fingerprint.left(8) : state.title.simplified().left(256);
             const auto date = time.isValid() ? QLocale().toString(time, QLocale::ShortFormat) : tr("Unknown date");
-            auto device_label = state.device_label;
-            const auto short_id = device.left(8);
-            if (device_label.isEmpty()) {
-                device_label = tr("Device %1").arg(short_id);
-            } else if (std::ranges::any_of(files, [&](const auto &other) {
-                return other.name != state.name && other.device_label == device_label &&
-                       reading_name.match(other.name).captured(1) == fingerprint;
-            })) {
-                device_label += QStringLiteral(" (%1)").arg(short_id);
-            }
+            const auto device_label = state.device_label.isEmpty() ? tr("Device %1").arg(novel.device.left(8)) : state.device_label;
             const auto details = QStringLiteral("%1 · %2").arg(date, device_label);
             auto *item = new QListWidgetItem(title, ui_->novel_list);
             item->setData(Qt::AccessibleDescriptionRole, details);
             item->setToolTip(QStringLiteral("<p>%1<br>%2</p>").arg(title.toHtmlEscaped(), details.toHtmlEscaped()));
-            if (state.id == current) ui_->novel_list->setCurrentItem(item, QItemSelectionModel::NoUpdate);
-            item->setSelected(selected.contains(state.id));
+            if (novel.fingerprint == current) ui_->novel_list->setCurrentItem(item, QItemSelectionModel::NoUpdate);
+            item->setSelected(selected.contains(novel.fingerprint));
         }
         if (first_load && !novels_.isEmpty()) ui_->novel_list->setCurrentRow(0);
         ui_->status->clear();

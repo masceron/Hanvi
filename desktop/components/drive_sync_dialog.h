@@ -181,6 +181,8 @@ private:
 
     void refresh_novels(const QString &message = {});
 
+    static QList<NovelCopy> latest_novel_copies(const QList<NovelFile> &files);
+
     void find_novel_files(NovelFilesHandler handler, const QString &page = {}, QList<NovelFile> found = {});
 
     void publish_novels(QList<RecentNovel> recent, const QList<NovelFile> &files, const QString &device,

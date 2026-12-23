@@ -65,14 +65,6 @@ export interface CloudNovel {
   state: NovelDriveFile
 }
 
-export function cloudNovelDeviceLabel(copy: CloudNovel, novels: CloudNovel[]) {
-  const label = copy.state.appProperties?.hanviDevice?.trim()
-  if (!label) return ''
-  const ambiguous = novels.some((other) => other.fingerprint === copy.fingerprint && other.device !== copy.device &&
-    other.state.appProperties?.hanviDevice?.trim() === label)
-  return ambiguous ? `${label} (${copy.device.slice(0, 8)})` : label
-}
-
 function findText(files: NovelDriveFile[], fingerprint: string) {
   const name = textName(fingerprint)
   return files.find((file) => file.name === name && /^[a-f0-9]{64}$/.test(file.sha256Checksum) &&
@@ -80,13 +72,15 @@ function findText(files: NovelDriveFile[], fingerprint: string) {
 }
 
 export function listCloudNovels(files: NovelDriveFile[]): CloudNovel[] {
+  // The Drive list is newest first, so the first complete copy supplies the reading position.
   const copies = new Map<string, CloudNovel>()
   for (const state of files) {
     const match = readingName.exec(state.name)
-    if (!match || copies.has(state.name)) continue
+    if (!match) continue
     const [, fingerprint, device] = match
+    if (copies.has(fingerprint)) continue
     const text = findText(files, fingerprint)
-    if (text) copies.set(state.name, { fingerprint, device, text, state })
+    if (text) copies.set(fingerprint, { fingerprint, device, text, state })
   }
   return [...copies.values()]
 }

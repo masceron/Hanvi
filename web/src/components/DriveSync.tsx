@@ -7,7 +7,7 @@ import { core } from '../core/client'
 import { authorizeDrive, defaultDriveClientId, DriveRequestError, GoogleDrive, loadDriveAuthorization,
   readDriveAccountHint, readDriveSession, restoreDriveAuthorization, sameDriveFile, saveDriveAccountHint, saveDriveSession,
   type DriveBaseline, type DriveFile } from '../core/drive'
-import { cloudNovelDeviceLabel, deleteCloudNovel, listCloudNovels, publishNovels, readCloudNovel, readCloudNovelText, type CloudNovel,
+import { deleteCloudNovel, listCloudNovels, publishNovels, readCloudNovel, readCloudNovelText, type CloudNovel,
   type NovelReadingState } from '../core/driveNovels'
 import { timeDriveStep, type DriveTiming } from '../core/driveTiming'
 import { download, sanitizeFileNamePart } from '../download'
@@ -119,9 +119,9 @@ export function DriveSync({ ref, open, openNovels, canApply, recentNovelsForDriv
   const [versionToDelete, setVersionToDelete] = useState<DriveFile | null>(null)
   const selectedVersion = versions.find((file) => file.id === versionId) ?? versions[0]
   const [cloudNovels, setCloudNovels] = useState<CloudNovel[]>([])
-  const [novelId, setNovelId] = useState('')
+  const [novelFingerprint, setNovelFingerprint] = useState('')
   const [novelToDelete, setNovelToDelete] = useState<CloudNovel | null>(null)
-  const selectedNovel = cloudNovels.find((copy) => copy.state.id === novelId) ?? cloudNovels[0]
+  const selectedNovel = cloudNovels.find((copy) => copy.fingerprint === novelFingerprint) ?? cloudNovels[0]
   const showingNovels = openNovels || view === 'novels'
   const browsingNovels = showingNovels && Boolean(authorization)
   const showingHome = !openNovels && Boolean(authorization) && view === 'home'
@@ -594,11 +594,11 @@ export function DriveSync({ ref, open, openNovels, canApply, recentNovelsForDriv
                   onClick={() => void syncRecentNovels()}>{t("Sync recent novels")}</button>
               </div>
               {selectedNovel && <DriveCardList label={t("Drive novels")} disabled={busy}
-                selectedId={selectedNovel.state.id} onSelect={setNovelId}
+                selectedId={selectedNovel.fingerprint} onSelect={setNovelFingerprint}
                 rows={cloudNovels.map((copy) => ({
-                  id: copy.state.id,
+                  id: copy.fingerprint,
                   title: copy.state.description || copy.fingerprint.slice(0, 8),
-                  details: `${formatDate(copy.state.modifiedTime)} · ${cloudNovelDeviceLabel(copy, cloudNovels) ||
+                  details: `${formatDate(copy.state.modifiedTime)} · ${copy.state.appProperties?.hanviDevice?.trim() ||
                     t(message("Device {0}", copy.device.slice(0, 8)))}`,
                 }))} />}
             </>
