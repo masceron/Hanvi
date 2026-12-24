@@ -13,7 +13,7 @@ namespace hanvi {
     // Dictionary edits made through io_* are kept in dict.db's history table, newest last, so they
     // can be listed and undone. Each action changed one key and holds its value before and after
     // (nullopt: absent), exactly as stored.
-    inline constexpr int HISTORY_LIMIT = 500;
+    inline constexpr int HISTORY_LIMIT = 1000;
 
     enum class HistoryKind { Name = 0, Phrase = 1, Variant = 2, SvReading = 3 };
 
