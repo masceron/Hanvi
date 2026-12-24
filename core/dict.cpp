@@ -35,10 +35,12 @@ namespace hanvi {
             return false;
         }
 
+#ifndef HANVI_SQLITE_DEFAULT_FOREIGN_KEYS
+        // Embedders can provide their own SQLite target with different defaults.
+        sqlite3_exec(g_db, "PRAGMA foreign_keys = ON;", nullptr, nullptr, nullptr);
+#endif
         // A plain rollback journal: WAL needs shared memory that not every target (e.g. browsers) has.
-        char *errmsg = nullptr;
-        sqlite3_exec(g_db, "PRAGMA foreign_keys = ON; PRAGMA journal_mode = DELETE;", nullptr, nullptr, &errmsg);
-        if (errmsg) sqlite3_free(errmsg);
+        sqlite3_exec(g_db, "PRAGMA journal_mode = DELETE;", nullptr, nullptr, nullptr);
 
         sqlite3_exec(
             g_db,

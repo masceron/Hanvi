@@ -59,6 +59,7 @@ set(OPENCC_DATA_FILES "${OPENCC_DATA_FILES}" PARENT_SCOPE)
 # ---- SQLite ------------------------------------------------------------------
 if (NOT TARGET sqlite3)
     add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../3rdparty/sqlite3" "${CMAKE_CURRENT_BINARY_DIR}/sqlite3")
+    set(hanvi_bundled_sqlite TRUE)
 endif ()
 
 # ---- CoreLogic ---------------------------------------------------------------
@@ -84,6 +85,9 @@ target_include_directories(CoreLogic SYSTEM PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/../3rdparty/sqlite3"
 )
 target_compile_definitions(CoreLogic PUBLIC Opencc_BUILT_AS_STATIC)
+if (hanvi_bundled_sqlite)
+    target_compile_definitions(CoreLogic PRIVATE HANVI_SQLITE_DEFAULT_FOREIGN_KEYS)
+endif ()
 target_link_libraries(CoreLogic
         PUBLIC  sqlite3
         PRIVATE libopencc hanvi_flags
