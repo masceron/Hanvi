@@ -62,12 +62,20 @@ void MainWindow::setup_contents() {
     activate->setContext(Qt::WidgetShortcut);
     connect(activate, &QShortcut::activated, this, [this, jump] { jump(ui->chapter_list->currentItem()); });
 
-    connect(ui->mark_chapter, &QPushButton::clicked, this, [this] {
-        const auto *tab = current_tab();
+    const auto mark_chapter = [this] {
+        auto *tab = current_tab();
         if (!tab || !tab->current_doc || session->document() != tab->current_doc) return;
         const auto *pane = tab->reading_pane ? tab->reading_pane : ui->vn_output;
-        if (const auto anchor = pane->passage_anchor()) edit_chapter_title(anchor->first, anchor->second);
-    });
+        if (const auto anchor = pane->passage_anchor()) {
+            if (!ui->contents->isChecked() && !tab->text_signature.isEmpty())
+                tab->chapters = load_chapter_markers(tab->text_signature);
+            edit_chapter_title(anchor->first, anchor->second);
+        }
+    };
+    connect(ui->mark_chapter, &QPushButton::clicked, this, mark_chapter);
+    auto *mark = new QShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_M), this);
+    mark->setAutoRepeat(false);
+    connect(mark, &QShortcut::activated, this, mark_chapter);
     connect(ui->rename_chapter, &QPushButton::clicked, this, [this] {
         if (const auto *item = ui->chapter_list->currentItem()) edit_chapter_title(chapter_offset(*item));
     });

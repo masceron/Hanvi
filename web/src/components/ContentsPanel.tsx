@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import type { ChapterMarker } from '../chapterMarkers'
 import { pageContainingOffset } from '../core/paginate'
 import { useLocale } from '../locale'
@@ -9,11 +9,12 @@ interface ContentsPanelProps {
   pages: string[]
   canMark: boolean
   getAnchor: () => ChapterMarker | undefined
+  onOpen: () => ChapterMarker[]
   onJump: (offset: number) => void
   onEdit: (offset: number, title: string | null) => boolean
 }
 
-export function ContentsPanel({ open, chapters, pages, canMark, getAnchor, onJump, onEdit }: ContentsPanelProps) {
+export function ContentsPanel({ open, chapters, pages, canMark, getAnchor, onOpen, onJump, onEdit }: ContentsPanelProps) {
   const { t } = useLocale()
   const [draft, setDraft] = useState<ChapterMarker | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
@@ -21,11 +22,34 @@ export function ContentsPanel({ open, chapters, pages, canMark, getAnchor, onJum
 
   if (open !== wasOpen) {
     setWasOpen(open)
-    if (open) {
+    if (!open) {
       setDraft(null)
       setSaveFailed(false)
     }
   }
+
+  function markChapter() {
+    const anchor = getAnchor()
+    if (!anchor) return
+    const markers = open ? chapters : onOpen()
+    setDraft(markers.find((chapter) => chapter.offset === anchor.offset) ?? anchor)
+    setSaveFailed(false)
+  }
+
+  const handleMarkShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (!canMark || !event.ctrlKey || !event.altKey || event.metaKey || event.shiftKey ||
+        event.getModifierState('AltGraph') || event.key.toLowerCase() !== 'm' || document.querySelector('.modal-backdrop')) return
+    const target = event.target
+    if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select'))) return
+    event.preventDefault()
+    if (!event.repeat) markChapter()
+  })
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => handleMarkShortcut(event)
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   function edit(offset: number, title: string | null) {
     const saved = onEdit(offset, title)
@@ -38,11 +62,9 @@ export function ContentsPanel({ open, chapters, pages, canMark, getAnchor, onJum
       <div className="contents-panel-header">
         <h2>{t('Contents')}</h2>
         <button className="btn btn-primary contents-mark" type="button" disabled={!canMark}
+          title={t('Mark chapter (Ctrl+Alt+M)')} aria-keyshortcuts="Control+Alt+M"
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            const anchor = getAnchor()
-            if (anchor) setDraft(chapters.find((chapter) => chapter.offset === anchor.offset) ?? anchor)
-          }}>
+          onClick={markChapter}>
           {t('Mark chapter')}
         </button>
       </div>

@@ -667,6 +667,9 @@
      </item>
      <item row="0" column="1">
       <widget class="QPushButton" name="mark_chapter">
+       <property name="toolTip">
+        <string>Mark chapter (Ctrl+Alt+M)</string>
+       </property>
        <property name="text">
         <string>Mark chapter</string>
        </property>

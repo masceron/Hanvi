@@ -202,6 +202,7 @@ export const vietnamese = {
   "Contents": "Mục lục",
   "Contents (Alt+Shift+L)": "Mục lục (Alt+Shift+L)",
   "Mark chapter": "Đánh dấu chương",
+  "Mark chapter (Ctrl+Alt+M)": "Đánh dấu chương (Ctrl+Alt+M)",
   "Chapter title": "Tên chương",
   "Chapter actions": "Tùy chọn chương",
   "Select a heading in the text, then choose Mark chapter.": "Chọn tiêu đề trong văn bản rồi bấm Đánh dấu chương.",

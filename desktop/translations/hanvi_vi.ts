@@ -814,6 +814,10 @@
         <translation>Đánh dấu chương</translation>
     </message>
     <message>
+        <source>Mark chapter (Ctrl+Alt+M)</source>
+        <translation>Đánh dấu chương (Ctrl+Alt+M)</translation>
+    </message>
+    <message>
         <source>Select a heading in the text, then choose Mark chapter.</source>
         <translation>Chọn tiêu đề trong văn bản rồi bấm Đánh dấu chương.</translation>
     </message>

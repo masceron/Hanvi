@@ -99,6 +99,7 @@ interface WorkspaceProps {
   onEditRequest: (target: EditTarget) => void
   onPageChange: (page: number) => void
   contentsOpen: boolean
+  onOpenContents: () => ChapterMarker[]
   onCloseContents: () => void
   onEditChapter: (offset: number, title: string | null) => boolean
   onJumpToSource: (offset: number) => void
@@ -127,6 +128,7 @@ export function Workspace({
   onEditRequest,
   onPageChange,
   contentsOpen,
+  onOpenContents,
   onCloseContents,
   onEditChapter,
   onJumpToSource,
@@ -522,7 +524,7 @@ export function Workspace({
       </section>
 
       <ContentsPanel open={contentsOpen} chapters={doc.chapters} pages={doc.pages} canMark={doc.document !== null}
-        getAnchor={currentChapterAnchor} onEdit={onEditChapter} onJump={(offset) => {
+        getAnchor={currentChapterAnchor} onOpen={onOpenContents} onEdit={onEditChapter} onJump={(offset) => {
           if (window.matchMedia('(max-width: 900px)').matches) onCloseContents()
           onJumpToSource(offset)
         }} />

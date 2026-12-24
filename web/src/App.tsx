@@ -930,14 +930,17 @@ export default function App() {
     void handleReconvert()
   }
 
-  function toggleContents() {
-    if (!contentsOpen && doc.pages.length === 0) return
+  function openContents() {
     const fingerprint = activeReading.current?.fingerprint
-    if (!contentsOpen && fingerprint) {
-      const chapters = loadChapterMarkers(fingerprint)
-      setDoc((current) => ({ ...current, chapters }))
-    }
-    setContentsOpen(!contentsOpen)
+    const chapters = fingerprint ? loadChapterMarkers(fingerprint) : doc.chapters
+    if (fingerprint) setDoc((current) => ({ ...current, chapters }))
+    setContentsOpen(true)
+    return chapters
+  }
+
+  function toggleContents() {
+    if (contentsOpen) setContentsOpen(false)
+    else if (doc.pages.length > 0) openContents()
   }
 
   function updateChapter(offset: number, title: string | null): boolean {
@@ -1341,6 +1344,7 @@ export default function App() {
         onEditRequest={handleEditRequest}
         onPageChange={handlePageChange}
         contentsOpen={contentsOpen}
+        onOpenContents={openContents}
         onCloseContents={() => setContentsOpen(false)}
         onEditChapter={updateChapter}
         onJumpToSource={jumpToSource}
