@@ -14,10 +14,17 @@ if (NOT HANVI_BUILD_OPENCC_DICTIONARIES)
     set(_opencc_patch_cmd PATCH_COMMAND ${CMAKE_COMMAND} -P "${_opencc_patch_script}")
 endif ()
 
+set(_opencc_revision origin/master)
+set(_opencc_shallow TRUE)
+if (NOT "$ENV{HANVI_OPENCC_REVISION}" STREQUAL "")
+    # CI resolves master once so the PGO key and both builds use the same source.
+    set(_opencc_revision "$ENV{HANVI_OPENCC_REVISION}")
+    set(_opencc_shallow FALSE)
+endif ()
 FetchContent_Declare(OpenCC
         GIT_REPOSITORY https://github.com/BYVoid/OpenCC.git
-        GIT_TAG        origin/master
-        GIT_SHALLOW    TRUE
+        GIT_TAG        ${_opencc_revision}
+        GIT_SHALLOW    ${_opencc_shallow}
         EXCLUDE_FROM_ALL
         ${_opencc_patch_cmd})
 

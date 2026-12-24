@@ -1,18 +1,20 @@
 # Trains the profile while configuring, so that its path can carry its contents: a new profile
 # changes every compile command and so rebuilds everything, which it must, as LTO can't link
 # objects compiled with different profiles. An instrumented HanviBench is built in pgo/ and
-# converts train/ once. It retrains when the texts or dict.db change; delete pgo/ to retrain
-# after changing the code.
+# converts train/ once. CI fingerprints all training inputs. Locally, it retrains when the
+# texts or dict.db change; delete pgo/ to retrain after changing the code.
 set(_pgo_dir "${CMAKE_BINARY_DIR}/pgo")
 set(_pgo_inputs "${PROJECT_SOURCE_DIR}/dict.db" ${_training_texts})
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_pgo_inputs})
 
-set(_signature "")
-foreach (_input IN LISTS _pgo_inputs)
-    file(SIZE "${_input}" _size)
-    file(TIMESTAMP "${_input}" _time "%s")
-    string(APPEND _signature "${_input} ${_size} ${_time}\n")
-endforeach ()
+set(_signature "$ENV{HANVI_PGO_CACHE_KEY}")
+if (_signature STREQUAL "")
+    foreach (_input IN LISTS _pgo_inputs)
+        file(SIZE "${_input}" _size)
+        file(TIMESTAMP "${_input}" _time "%s")
+        string(APPEND _signature "${_input} ${_size} ${_time}\n")
+    endforeach ()
+endif ()
 set(_trained_on "")
 if (EXISTS "${_pgo_dir}/hanvi.profdata" AND EXISTS "${_pgo_dir}/trained-on.txt")
     file(READ "${_pgo_dir}/trained-on.txt" _trained_on)
@@ -49,6 +51,8 @@ if (NOT _trained_on STREQUAL _signature)
                 "Configure with -DHANVI_PGO=OFF to build without it.")
     endif ()
     file(WRITE "${_pgo_dir}/trained-on.txt" "${_signature}")
+else ()
+    message(STATUS "PGO: reusing profile")
 endif ()
 
 file(SHA256 "${_pgo_dir}/hanvi.profdata" _hash)

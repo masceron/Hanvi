@@ -42,6 +42,7 @@ jobs:
     outputs:
       desktop: ${{ steps.filter.outputs.desktop }}
       web: ${{ steps.filter.outputs.web }}
+      opencc_revision: ${{ steps.opencc.outputs.revision }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -77,6 +78,15 @@ jobs:
               - '.github/workflows/build.yml'
               - '!**/README.md'
 
+      - name: Resolve OpenCC Revision
+        id: opencc
+        if: steps.filter.outputs.desktop == 'true' || steps.filter.outputs.web == 'true' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          revision=$(git ls-remote --exit-code https://github.com/BYVoid/OpenCC.git refs/heads/master | cut -f1)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
   build-desktop:
     name: Build Desktop (${{ matrix.artifact }})
     needs: changes
@@ -95,6 +105,10 @@ jobs:
             artifact: linux
 
     runs-on: ${{ matrix.os }}
+    env:
+      HANVI_OPENCC_REVISION: ${{ needs.changes.outputs.opencc_revision }}
+      PGO_BUILD_DIR: build
+      PGO_COMPILER: clang++
 
     steps:
       - &check_pgo_config
@@ -130,6 +144,7 @@ jobs:
           arch: ${{ matrix.qt_arch }}
           aqtsource: ${{ env.AQT_SOURCE }}
           modules: 'qtnetworkauth'
+          cache: true
 
       - name: Install LLVM-MinGW
         if: runner.os == 'Windows'
@@ -176,6 +191,32 @@ jobs:
           token: ${{ secrets.HANVI_PGO_CORPUS_TOKEN }}
           path: train
           persist-credentials: false
+
+      - &identify_pgo_profile
+        name: Identify PGO Profile
+        id: pgo_key
+        if: steps.pgo_corpus.outcome == 'success'
+        shell: bash
+        env:
+          PGO_SOURCE_HASH: ${{ hashFiles('CMakeLists.txt', 'core/**', 'bench/**', 'cmake/**', '3rdparty/sqlite3/**', 'dict.db', '.github/workflows/build.yml') }}
+        run: |
+          compiler_version=$("$PGO_COMPILER" --version)
+          corpus_revision=$(git -C train rev-parse HEAD)
+          key=$(printf '%s\n' "$RUNNER_OS" "$RUNNER_ARCH" "$PGO_BUILD_DIR" "$compiler_version" \
+            "$HANVI_OPENCC_REVISION" "$PGO_SOURCE_HASH" "$corpus_revision" | sha256sum)
+          key=${key%% *}
+          echo "HANVI_PGO_CACHE_KEY=$key" >> "$GITHUB_ENV"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      - &cache_pgo_profile
+        name: Cache PGO Profile
+        if: steps.pgo_corpus.outcome == 'success'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: hanvi-pgo-${{ steps.pgo_key.outputs.key }}
+          path: |
+            ${{ env.PGO_BUILD_DIR }}/pgo/hanvi.profdata
+            ${{ env.PGO_BUILD_DIR }}/pgo/trained-on.txt
 
       - name: Configure CMake
         env:
@@ -339,6 +380,10 @@ jobs:
     permissions:
       contents: read
       deployments: write
+    env:
+      HANVI_OPENCC_REVISION: ${{ needs.changes.outputs.opencc_revision }}
+      PGO_BUILD_DIR: cmake-build-wasm
+      PGO_COMPILER: em++
 
     steps:
       - *check_pgo_config
@@ -375,6 +420,8 @@ jobs:
           npm ci
 
       - *checkout_pgo_corpus
+      - *identify_pgo_profile
+      - *cache_pgo_profile
 
       - name: Build Web (Core WASM & Vite)
         env:
