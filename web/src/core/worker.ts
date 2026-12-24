@@ -3,7 +3,6 @@
 import * as Comlink from 'comlink'
 import createHanvi, { type MainModule } from './generated/hanvi.js'
 import { copyPacked } from './packed'
-import { timeDriveStep, type DriveTiming } from './driveTiming'
 import { sha256 } from './sha256'
 import type { Entry, HistoryAction, Lookup, NameSet, Priority, TokenOverride, UndoState } from './types'
 
@@ -175,18 +174,17 @@ function dictionaryHash(): Promise<string> {
   return driveHash.fingerprint
 }
 
-async function snapshotForDrive(expectedLocal: string, timings: DriveTiming[] = []): Promise<Uint8Array<ArrayBuffer>> {
-  const bytes = await timeDriveStep(timings, 'Create SQLite snapshot', snapshot)
-  const fingerprint = await timeDriveStep(timings, 'Hash SQLite snapshot', () => sha256(bytes))
-  if (fingerprint !== expectedLocal) throw new Error('The local dictionary changed. Check again.')
+async function snapshotForDrive(expectedLocal: string): Promise<Uint8Array<ArrayBuffer>> {
+  const bytes = snapshot()
+  if (await sha256(bytes) !== expectedLocal) throw new Error('The local dictionary changed. Check again.')
   return bytes
 }
 
-async function unpackDriveSnapshot(bytes: Uint8Array<ArrayBuffer>, sqliteSha256: string, timings: DriveTiming[] = []) {
+async function unpackDriveSnapshot(bytes: Uint8Array<ArrayBuffer>, sqliteSha256: string) {
   if (!sqliteSha256 && isSqlite(bytes)) return bytes
   await api.init()
-  const sqlite = await timeDriveStep(timings, 'zstd decompression (WASM)', () => hanvi.decompressDriveSnapshot(bytes))
-  if (!isSqlite(sqlite) || await timeDriveStep(timings, 'Verify SQLite checksum', () => sha256(sqlite)) !== sqliteSha256) {
+  const sqlite: Uint8Array<ArrayBuffer> = hanvi.decompressDriveSnapshot(bytes)
+  if (!isSqlite(sqlite) || await sha256(sqlite) !== sqliteSha256) {
     throw new Error('Could not verify the Drive dictionary.')
   }
   return sqlite
@@ -295,11 +293,10 @@ const api = {
   },
   driveFingerprint: () => withDriveDictionary(dictionaryHash),
   driveSnapshot: (expectedLocal: string) => withDriveDictionary(async () => {
-    const timings: DriveTiming[] = []
-    const sqlite = await snapshotForDrive(expectedLocal, timings)
-    const bytes = await timeDriveStep(timings, 'zstd compression (WASM)', () => hanvi.compressDriveSnapshot(sqlite))
+    const sqlite = await snapshotForDrive(expectedLocal)
+    const bytes: Uint8Array<ArrayBuffer> = hanvi.compressDriveSnapshot(sqlite)
     if (!bytes.byteLength) throw new Error('Could not compress the local dictionary.')
-    return Comlink.transfer({ bytes, sqliteSha256: expectedLocal, sqliteBytes: sqlite.byteLength, timings }, [bytes.buffer])
+    return Comlink.transfer({ bytes, sqliteSha256: expectedLocal }, [bytes.buffer])
   }),
   compressDriveNovel: async (plain: Uint8Array<ArrayBuffer>, limit: number) => {
     await api.init()
@@ -322,15 +319,12 @@ const api = {
     return Comlink.transfer(sqlite, [sqlite.buffer])
   },
   applyDriveSnapshot: (bytes: Uint8Array<ArrayBuffer>, expectedLocal: string, sqliteSha256: string) => withDriveDictionary(async () => {
-    const timings: DriveTiming[] = []
-    const local = await timeDriveStep(timings, 'Check current dictionary fingerprint', dictionaryHash)
-    if (local !== expectedLocal) throw new Error('The local dictionary changed. Check again.')
-    const sqlite = await unpackDriveSnapshot(bytes, sqliteSha256, timings)
-    await timeDriveStep(timings, 'Validate SQLite file (quick_check)', () => validateDictionary(sqlite))
-    await timeDriveStep(timings, 'Write dictionary to browser storage (OPFS)', () => store(sqlite))
-    await timeDriveStep(timings, 'Reopen SQLite and rebuild dictionaries', () => replaceDb(sqlite))
-    const fingerprint = await timeDriveStep(timings, 'Fingerprint the reopened dictionary', dictionaryHash)
-    return { fingerprint, sqliteBytes: sqlite.byteLength, timings }
+    if (await dictionaryHash() !== expectedLocal) throw new Error('The local dictionary changed. Check again.')
+    const sqlite = await unpackDriveSnapshot(bytes, sqliteSha256)
+    validateDictionary(sqlite)
+    await store(sqlite)
+    replaceDb(sqlite)
+    return dictionaryHash()
   }),
   // Goes back to the bundled dictionary, dropping the stored one with all edits.
   resetDb: async () => {
