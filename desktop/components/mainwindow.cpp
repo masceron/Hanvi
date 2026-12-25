@@ -154,6 +154,10 @@ void MainWindow::apply_appearance(const AppearanceSettings &settings, const bool
     ui->sv_output->set_line_height_percent(std::max(100, settings.line_height_percent - 15));
     ui->vn_output->set_line_height_percent(settings.line_height_percent);
 
+    for (auto *canvas: {ui->cn_input, ui->sv_output, ui->vn_output}) {
+        canvas->set_paragraph_spacing_px(settings.paragraph_spacing_px);
+    }
+
     update_chrome_icons();
 }
 

@@ -56,6 +56,8 @@ public:
 
     void set_line_height_percent(int percent);
 
+    void set_paragraph_spacing_px(int pixels);
+
     void set_font(const QFont &font);
 
     void set_theme(const ThemeColors &theme);
@@ -163,6 +165,7 @@ private:
     DocumentSession *session_ = nullptr;
     LanguageRole role_ = LanguageRole::Chinese;
     int line_height_percent_ = 100;
+    int paragraph_spacing_px_ = 0;
     QFont font_;
     ThemeColors theme_;
     int default_pixel_size_ = 0;
@@ -181,6 +184,8 @@ private:
     void rebuild_paragraph_data();
 
     void layout_all();
+
+    void position_paragraphs();
 
     void update_scroll_range() const;
 

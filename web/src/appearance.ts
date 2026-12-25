@@ -9,6 +9,7 @@ export interface AppearanceSettings {
   font: FontChoice
   fontSize: number
   lineHeight: number
+  paragraphSpacingPx: number
 }
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
@@ -17,12 +18,14 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   font: 'default',
   fontSize: 16,
   lineHeight: 1.65,
+  paragraphSpacingPx: 16,
 }
 
 export const FONT_SIZE_MIN = 12
 export const FONT_SIZE_MAX = 28
 export const LINE_HEIGHT_MIN = 1.2
 export const LINE_HEIGHT_MAX = 2.2
+export const PARAGRAPH_SPACING_MAX = 32
 
 const STORAGE_KEY = 'hanvi.appearance'
 
@@ -60,6 +63,10 @@ export function loadAppearance(): AppearanceSettings {
         typeof raw.lineHeight === 'number' && Number.isFinite(raw.lineHeight)
           ? Math.round(clamp(raw.lineHeight, LINE_HEIGHT_MIN, LINE_HEIGHT_MAX) * 20) / 20
           : DEFAULT_APPEARANCE.lineHeight,
+      paragraphSpacingPx:
+        typeof raw.paragraphSpacingPx === 'number' && Number.isFinite(raw.paragraphSpacingPx)
+          ? Math.round(clamp(raw.paragraphSpacingPx, 0, PARAGRAPH_SPACING_MAX))
+          : DEFAULT_APPEARANCE.paragraphSpacingPx,
     }
   } catch {
     return DEFAULT_APPEARANCE
@@ -103,6 +110,7 @@ export function applyAppearance(settings: AppearanceSettings) {
   root.style.setProperty('--reader-font-size-cn', `${settings.fontSize + 2}px`)
   root.style.setProperty('--reader-font-size-sv', `${Math.max(11, settings.fontSize - 1)}px`)
   root.style.setProperty('--reader-line-height', String(settings.lineHeight))
+  root.style.setProperty('--reader-paragraph-spacing', `${settings.paragraphSpacingPx}px`)
 
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
   if (meta) meta.content = THEME_META_COLORS[settings.theme]

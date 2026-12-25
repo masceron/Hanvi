@@ -2,6 +2,7 @@
 #include "ui_appearancedialog.h"
 
 #include <QButtonGroup>
+#include <QSignalBlocker>
 
 AppearanceDialog::AppearanceDialog(const AppearanceSettings &initial, QWidget *parent)
     : QDialog(parent), ui(new Ui::AppearanceDialog), current_(initial) {
@@ -21,6 +22,7 @@ AppearanceDialog::AppearanceDialog(const AppearanceSettings &initial, QWidget *p
 
     ui->font_size_slider->setRange(AppearanceSettings::kMinFontSize, AppearanceSettings::kMaxFontSize);
     ui->line_height_slider->setRange(AppearanceSettings::kMinLineHeight, AppearanceSettings::kMaxLineHeight);
+    ui->paragraph_spacing_slider->setMaximum(AppearanceSettings::kMaxParagraphSpacing);
 
     update_controls();
 
@@ -43,6 +45,11 @@ AppearanceDialog::AppearanceDialog(const AppearanceSettings &initial, QWidget *p
     connect(ui->line_height_slider, &QSlider::valueChanged, this, [this](const int value) {
         if (current_.line_height_percent == value) return;
         current_.line_height_percent = value;
+        apply_change();
+    });
+
+    connect(ui->paragraph_spacing_slider, &QSlider::valueChanged, this, [this](const int value) {
+        current_.paragraph_spacing_px = value;
         apply_change();
     });
 
@@ -77,12 +84,17 @@ void AppearanceDialog::update_controls() {
     ui->line_height_slider->blockSignals(false);
     ui->line_height_value->setText(QStringLiteral("%1%").arg(current_.line_height_percent));
 
+    const QSignalBlocker block_paragraph_spacing(ui->paragraph_spacing_slider);
+    ui->paragraph_spacing_slider->setValue(current_.paragraph_spacing_px);
+    ui->paragraph_spacing_value->setText(QStringLiteral("%1 px").arg(current_.paragraph_spacing_px));
+
     ui->reset_btn->setEnabled(current_ != AppearanceSettings{.language = current_.language});
 }
 
 void AppearanceDialog::apply_change() {
     ui->font_size_value->setText(QStringLiteral("%1 px").arg(current_.font_size));
     ui->line_height_value->setText(QStringLiteral("%1%").arg(current_.line_height_percent));
+    ui->paragraph_spacing_value->setText(QStringLiteral("%1 px").arg(current_.paragraph_spacing_px));
     ui->reset_btn->setEnabled(current_ != AppearanceSettings{.language = current_.language});
     emit settings_changed(current_);
 }

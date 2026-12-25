@@ -52,6 +52,10 @@
         <translation>Giãn dòng</translation>
     </message>
     <message>
+        <source>Paragraph spacing</source>
+        <translation>Khoảng cách đoạn</translation>
+    </message>
+    <message>
         <source>125%</source>
         <translation>125%</translation>
     </message>

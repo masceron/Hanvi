@@ -16,12 +16,14 @@ struct AppearanceSettings {
     FontChoice font = FontChoice::Default;
     int font_size = 16;
     int line_height_percent = 125;
+    int paragraph_spacing_px = 8;
     InterfaceLanguage language = InterfaceLanguage::English;
 
     static constexpr int kMinFontSize = 12;
     static constexpr int kMaxFontSize = 28;
     static constexpr int kMinLineHeight = 100;
     static constexpr int kMaxLineHeight = 200;
+    static constexpr int kMaxParagraphSpacing = 32;
 
     bool operator==(const AppearanceSettings &) const = default;
 };

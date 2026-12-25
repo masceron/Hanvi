@@ -53,6 +53,7 @@
   --reader-font-size-sv: 15px;
   --reader-font-size-vn: 16px;
   --reader-line-height: 1.65;
+  --reader-paragraph-spacing: 16px;
 
   color-scheme: dark;
   font-family: 'Segoe UI', Tahoma, system-ui, -apple-system, sans-serif;
@@ -567,7 +568,15 @@ body {
 }
 
 .token-paragraph {
-  margin: 0 0 16px 0;
+  margin: 0;
+}
+
+.token-paragraph:empty {
+  min-block-size: 1lh;
+}
+
+.token-paragraph:not(:empty) + .token-paragraph:not(:empty) {
+  margin-block-start: var(--reader-paragraph-spacing);
 }
 
 .token {

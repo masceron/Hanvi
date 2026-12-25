@@ -6,6 +6,7 @@ import {
   FONT_SIZE_MIN,
   LINE_HEIGHT_MAX,
   LINE_HEIGHT_MIN,
+  PARAGRAPH_SPACING_MAX,
   type AppearanceSettings,
   type FontChoice,
   type ThemeId,
@@ -36,7 +37,8 @@ export function AppearanceDialog({ settings, onChange, onClose }: AppearanceDial
     settings.theme === DEFAULT_APPEARANCE.theme &&
     settings.font === DEFAULT_APPEARANCE.font &&
     settings.fontSize === DEFAULT_APPEARANCE.fontSize &&
-    settings.lineHeight === DEFAULT_APPEARANCE.lineHeight
+    settings.lineHeight === DEFAULT_APPEARANCE.lineHeight &&
+    settings.paragraphSpacingPx === DEFAULT_APPEARANCE.paragraphSpacingPx
 
   function update(patch: Partial<AppearanceSettings>) {
     onChange({ ...settings, ...patch })
@@ -187,10 +189,51 @@ export function AppearanceDialog({ settings, onChange, onClose }: AppearanceDial
           </div>
         </div>
 
+        <div className="appearance-group">
+          <div className="appearance-row-header">
+            <label htmlFor="appearance-paragraph-spacing" className="appearance-label">
+              {t("Paragraph spacing")}
+            </label>
+            <span className="appearance-value">{settings.paragraphSpacingPx}px</span>
+          </div>
+          <div className="appearance-slider-row">
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={settings.paragraphSpacingPx <= 0}
+              onClick={() => update({ paragraphSpacingPx: settings.paragraphSpacingPx - 1 })}
+              aria-label={t("Decrease paragraph spacing")}
+            >
+              −
+            </button>
+            <input
+              id="appearance-paragraph-spacing"
+              type="range"
+              min={0}
+              max={PARAGRAPH_SPACING_MAX}
+              step={1}
+              value={settings.paragraphSpacingPx}
+              onChange={(e) => update({ paragraphSpacingPx: Number(e.target.value) })}
+            />
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={settings.paragraphSpacingPx >= PARAGRAPH_SPACING_MAX}
+              onClick={() => update({ paragraphSpacingPx: settings.paragraphSpacingPx + 1 })}
+              aria-label={t("Increase paragraph spacing")}
+            >
+              +
+            </button>
+          </div>
+        </div>
+
         <div className="appearance-preview">
           <div className="role-cn">伴随着房门被推开的响动，少年抬头望去。</div>
           <div className="role-vn">
-            Cùng với tiếng vang phòng cửa bị đẩy ra, thiếu niên ngẩng đầu nhìn lại.
+            <p className="token-paragraph">
+              Cùng với tiếng vang phòng cửa bị đẩy ra, thiếu niên ngẩng đầu nhìn lại.
+            </p>
+            <p className="token-paragraph">“Ai đó?”</p>
           </div>
         </div>
       </div>

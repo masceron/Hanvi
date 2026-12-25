@@ -130,6 +130,9 @@ AppearanceSettings load_appearance() {
             AppearanceSettings::kMinLineHeight,
             AppearanceSettings::kMaxLineHeight);
     }
+    settings.paragraph_spacing_px = std::clamp(
+        obj.value(QStringLiteral("paragraphSpacingPx")).toInt(settings.paragraph_spacing_px),
+        0, AppearanceSettings::kMaxParagraphSpacing);
     return settings;
 }
 
@@ -145,6 +148,7 @@ bool save_appearance(const AppearanceSettings &settings) {
     obj.insert(QStringLiteral("font"), font_to_string(settings.font));
     obj.insert(QStringLiteral("fontSize"), settings.font_size);
     obj.insert(QStringLiteral("lineHeightPercent"), settings.line_height_percent);
+    obj.insert(QStringLiteral("paragraphSpacingPx"), settings.paragraph_spacing_px);
     obj.insert(QStringLiteral("language"), settings.language == InterfaceLanguage::Vietnamese
                                                ? QStringLiteral("vi")
                                                : QStringLiteral("en"));

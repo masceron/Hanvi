@@ -61,9 +61,21 @@ void TokenCanvas::set_line_height_percent(const int percent) {
     layout_all();
 }
 
+void TokenCanvas::set_paragraph_spacing_px(const int pixels) {
+    if (paragraph_spacing_px_ == pixels) return;
+
+    const int scroll = scroll_value();
+    const auto *top = scroll > 0 && !layouts_.empty() ? &layouts_[find_paragraph_at_y(scroll + 0.5)] : nullptr;
+    const qreal offset = top ? std::max(0.0, scroll - top->y) : 0.0;
+    paragraph_spacing_px_ = pixels;
+    position_paragraphs();
+    if (top) set_scroll_value(qRound(top->y + offset));
+}
+
 void TokenCanvas::set_font(const QFont &font) {
-    font_ = font;
     default_pixel_size_ = font.pixelSize() > 0 ? font.pixelSize() : 16;
+    if (font_ == font) return;
+    font_ = font;
     layout_all();
 }
 
@@ -308,16 +320,13 @@ void TokenCanvas::layout_all() {
     if (avail_width <= 0) return;
 
     last_layout_width_ = avail_width;
-    qreal current_y = margin_;
     const qreal line_scale = line_height_percent_ / 100.0;
     const QFontMetricsF fm(font_);
     const qreal empty_line_h = fm.lineSpacing() * line_scale;
 
     for (auto &pl: layouts_) {
         if (pl.text.isEmpty()) {
-            pl.y = current_y;
             pl.height = empty_line_h;
-            current_y += empty_line_h;
             pl.layout_valid = true;
             continue;
         }
@@ -338,10 +347,22 @@ void TokenCanvas::layout_all() {
 
         pl.text_layout->endLayout();
 
-        pl.y = current_y;
         pl.height = line_y;
-        current_y += line_y;
         pl.layout_valid = true;
+    }
+
+    position_paragraphs();
+}
+
+void TokenCanvas::position_paragraphs() {
+    qreal current_y = margin_;
+    bool previous_has_text = false;
+    for (auto &pl: layouts_) {
+        const bool has_text = !pl.text.isEmpty();
+        if (previous_has_text && has_text) current_y += paragraph_spacing_px_;
+        pl.y = current_y;
+        current_y += pl.height;
+        previous_has_text = has_text;
     }
 
     total_height_ = current_y + margin_;
