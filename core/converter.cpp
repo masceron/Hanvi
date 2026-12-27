@@ -15,14 +15,14 @@ namespace hanvi {
 
         struct Progress {
             const std::function<void(int)> &progress_callback = nullptr;
-            int next_val = 2500;
+            int next_val = 10000;
             int current = 0;
 
             void update(const int n) {
                 current += n;
                 if (progress_callback && current >= next_val) {
                     progress_callback(current);
-                    next_val += 2500;
+                    next_val += 10000;
                 }
             }
         };
