@@ -197,10 +197,12 @@ void DriveSyncDialog::find_novel_files(NovelFilesHandler handler, const QString 
                     const auto id = file.value("id").toString();
                     if (id.isEmpty() || std::ranges::find(found, id, &NovelFile::id) != found.end()) continue;
                     found.append({
-                        id, file.value("name").toString(), file.value("description").toString(),
-                        file.value("modifiedTime").toString(), file.value("sha256Checksum").toString().toLatin1(),
-                        file.value("size").toString().toLongLong(),
-                        file.value("appProperties").toObject().value(device_property).toString().simplified()
+                        .id = id, .name = file.value("name").toString(), .title = file.value("description").toString(),
+                        .modified = file.value("modifiedTime").toString(),
+                        .checksum = file.value("sha256Checksum").toString().toLatin1(),
+                        .size = file.value("size").toString().toLongLong(),
+                        .device_label = file.value("appProperties").toObject().value(device_property).toString().
+                        simplified()
                     });
                 }
                 if (const auto next = list.value("nextPageToken").toString(); !next.isEmpty()) {
@@ -249,7 +251,9 @@ void DriveSyncDialog::refresh_novels(const QString &message) {
             const auto time = QDateTime::fromString(state.modified, Qt::ISODate).toLocalTime();
             const auto title = state.title.isEmpty() ? novel.fingerprint.left(8) : state.title.simplified().left(256);
             const auto date = time.isValid() ? QLocale().toString(time, QLocale::ShortFormat) : tr("Unknown date");
-            const auto device_label = state.device_label.isEmpty() ? tr("Device %1").arg(novel.device.left(8)) : state.device_label;
+            const auto device_label = state.device_label.isEmpty()
+                                          ? tr("Device %1").arg(novel.device.left(8))
+                                          : state.device_label;
             const auto details = QStringLiteral("%1 · %2").arg(date, device_label);
             auto *item = new QListWidgetItem(title, ui_->novel_list);
             item->setData(Qt::AccessibleDescriptionRole, details);
@@ -354,7 +358,7 @@ void DriveSyncDialog::upload_novel_file(const QString &name, const QString &titl
     if (!device_label.isEmpty()) metadata.insert("appProperties", QJsonObject{{device_property, device_label}});
     if (existing.isEmpty()) metadata.insert("parents", QJsonArray{"appDataFolder"});
     request(start, existing.isEmpty() ? "POST" : "PATCH", QJsonDocument(metadata).toJson(QJsonDocument::Compact),
-            [this, name, bytes, done](QNetworkReply &reply) {
+            [this, name, bytes, done](const QNetworkReply &reply) {
                 const QUrl session(QString::fromLatin1(reply.rawHeader("Location")));
                 if (session.scheme() != "https" || !session.host().endsWith(".googleapis.com") || !session.userInfo().
                     isEmpty()) {
@@ -378,7 +382,7 @@ void DriveSyncDialog::upload_novel_file(const QString &name, const QString &titl
 }
 
 void DriveSyncDialog::download_novel_file(const NovelFile &file, qint64 limit, const QByteArray &text_fingerprint,
-                                          std::function<void(QByteArray)> done) {
+                                          const std::function<void(QByteArray)> done) {
     const auto wire_limit = text_fingerprint.isEmpty() ? limit : static_cast<qint64>(hanvi::drive_payload_bound(limit));
     if (file.size <= 0 || file.size > wire_limit) {
         finish(tr("Invalid novel file on Drive."));

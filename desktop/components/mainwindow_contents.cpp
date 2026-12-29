@@ -35,7 +35,7 @@ void MainWindow::setup_contents() {
         if (!ui->contents->isChecked()) ui->contents_panel->hide();
     });
 
-    connect(ui->contents, &QPushButton::toggled, this, [this](bool open) {
+    connect(ui->contents, &QPushButton::toggled, this, [this](const bool open) {
         if (auto *tab = current_tab(); open && tab && !tab->text_signature.isEmpty())
             tab->chapters = load_chapter_markers(tab->text_signature);
         update_pagination_controls();

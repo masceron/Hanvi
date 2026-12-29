@@ -24,7 +24,7 @@ void MainWindow::show_novel_fixes() {
         view.fixes->clear();
         order.clear();
         for (size_t i = 0; i < tab->overrides.size(); ++i) order.push_back(i);
-        std::ranges::stable_sort(order, {}, [tab](size_t index) { return tab->overrides[index].offset; });
+        std::ranges::stable_sort(order, {}, [tab](const size_t index) { return tab->overrides[index].offset; });
         for (const size_t index: order) {
             const auto &fix = tab->overrides[index];
             const QString translation = fix.vn.empty() ? tr("Omitted") : to_qstring(fix.vn);

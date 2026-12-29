@@ -7,9 +7,7 @@
 
 #include <QApplication>
 #include <QDragEnterEvent>
-#include <QDropEvent>
 #include <QFileInfo>
-#include <QKeyEvent>
 #include <QMimeData>
 #include <QScrollBar>
 #include <QShortcut>

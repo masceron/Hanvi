@@ -20,7 +20,7 @@ findbar::findbar(QWidget *parent) : QWidget(parent), ui(new Ui::findbar) {
         if (all_pages()) emit next_requested();
         else emit search_requested(ui->search_box->text());
     });
-    connect(ui->all_pages, &QCheckBox::toggled, this, [this](bool checked) {
+    connect(ui->all_pages, &QCheckBox::toggled, this, [this](const bool checked) {
         ui->search_box->setPlaceholderText(checked ? tr("Find in novel...") : tr("Find in page..."));
         ui->search_box->setFocus();
         emit search_requested(search_text());
@@ -66,7 +66,7 @@ QString findbar::search_text() const {
     return ui->search_box->text();
 }
 
-void findbar::enable_all_pages(const bool enabled) {
+void findbar::enable_all_pages(const bool enabled) const {
     ui->all_pages->setVisible(enabled);
 }
 

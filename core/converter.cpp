@@ -424,14 +424,14 @@ namespace hanvi {
             const size_t end = next->start + next->length;
             const auto source = input.substr(next->start, next->length);
             if (next->kind == SourceTokenKind::Rule) {
-                const Rule &rule = *next->rule;
-                const size_t opening_length = rule.original_start.size();
+                const auto &[original_start, original_end, translation_start, translation_end] = *next->rule;
+                const size_t opening_length = original_start.size();
                 const auto body = source.substr(opening_length,
-                                                source.size() - opening_length - rule.original_end.size());
+                                                source.size() - opening_length - original_end.size());
 
                 progress.update(static_cast<int>(opening_length));
 
-                std::u16string t_start = rule.translation_start;
+                std::u16string t_start = translation_start;
                 if (cap_next && !t_start.empty()) {
                     t_start[0] = to_upper_char16(t_start[0]);
                     cap_next = false;
@@ -441,16 +441,16 @@ namespace hanvi {
                 const auto text = convert_recursive_plain(body, pos + opening_length, cap_next, progress, overrides,
                                                           in_quote, in_single_quote, planned);
 
-                progress.update(static_cast<int>(rule.original_end.size()));
+                progress.update(static_cast<int>(original_end.size()));
 
                 if (!t_start.empty()) {
                     out += t_start;
                     out += u' ';
                 }
                 out += text;
-                if (!rule.translation_end.empty()) {
+                if (!translation_end.empty()) {
                     if (!out.empty() && out.back() != u' ') out += u' ';
-                    out += rule.translation_end;
+                    out += translation_end;
                 }
                 append_space(end);
                 continue;

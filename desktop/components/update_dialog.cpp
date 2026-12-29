@@ -127,7 +127,7 @@ std::optional<UpdateDialog::Update> UpdateDialog::read_manifest(const QByteArray
     return Update{build, commit, *archive, asset(filename.chopped(3) + "-update.tar.zst")};
 }
 
-QNetworkReply *UpdateDialog::get(const QUrl &url, int timeout) {
+QNetworkReply *UpdateDialog::get(const QUrl &url, const int timeout) {
     QNetworkRequest request(url);
     request.setRawHeader("Cache-Control", "no-cache");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::UserVerifiedRedirectPolicy);
@@ -144,14 +144,14 @@ QNetworkReply *UpdateDialog::get(const QUrl &url, int timeout) {
     return reply;
 }
 
-void UpdateDialog::set_busy(bool busy) {
+void UpdateDialog::set_busy(const bool busy) {
     busy_ = busy;
     ui_->download->setEnabled(!busy && update_.has_value());
     ui_->install->setEnabled(!busy && update_ && update_->installer);
     if (!busy) ui_->transfer_progress->hide();
 }
 
-void UpdateDialog::check(bool interactive) {
+void UpdateDialog::check(const bool interactive) {
     if (interactive) {
         show();
         raise();
@@ -259,7 +259,7 @@ void UpdateDialog::prepare_archive(const std::shared_ptr<QTemporaryDir> &stage, 
     };
     QtConcurrent::run([stage, archive] {
         return decompress_update_archive(archive, stage->filePath("update.tar"));
-    }).then(this, [this, stage, tar, build, failed](bool ready) {
+    }).then(this, [this, stage, tar, build, failed](const bool ready) {
         if (ready) unpack(stage, tar, build);
         else failed();
     }).onFailed(this, failed);
@@ -271,13 +271,13 @@ void UpdateDialog::unpack(const std::shared_ptr<QTemporaryDir> &stage, const QSt
     auto *process = new QProcess(this);
     process->setStandardOutputFile(QProcess::nullDevice());
     process->setStandardErrorFile(QProcess::nullDevice());
-    connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
+    connect(process, &QProcess::errorOccurred, this, [this, process](const QProcess::ProcessError error) {
         if (error != QProcess::FailedToStart) return;
         process->deleteLater();
         ui_->status->setText(tr("Could not start the system tar tool."));
         set_busy(false);
     });
-    connect(process, &QProcess::finished, this, [this, process, stage, build](int code, QProcess::ExitStatus status) {
+    connect(process, &QProcess::finished, this, [this, process, stage, build](const int code, const QProcess::ExitStatus status) {
         process->deleteLater();
         if (code != 0 || status != QProcess::NormalExit) {
             ui_->status->setText(tr("Could not unpack the verified update."));
@@ -289,7 +289,7 @@ void UpdateDialog::unpack(const std::shared_ptr<QTemporaryDir> &stage, const QSt
     process->start(archive_tool(), {"-xf", archive, "-C", stage->path()});
 }
 
-void UpdateDialog::start_installer(const std::shared_ptr<QTemporaryDir> &stage, qint64 build) {
+void UpdateDialog::start_installer(const std::shared_ptr<QTemporaryDir> &stage, const qint64 build) {
     const QDir staging(stage->path());
     const QFileInfo executable(staging.filePath(QStringLiteral("Hanvi/") + portable_executable()));
     if (!executable.isExecutable() || executable.isSymLink() || executable.dir().canonicalPath() != staging.
@@ -339,7 +339,7 @@ void UpdateDialog::start_installer(const std::shared_ptr<QTemporaryDir> &stage, 
     QCoreApplication::quit();
 }
 
-void UpdateDialog::save_archive(const Asset &asset, qint64 build, const QString &path, std::function<void()> verified) {
+void UpdateDialog::save_archive(const Asset &asset, const qint64 build, const QString &path, std::function<void()> verified) {
     const auto archive = std::make_shared<ArchiveDownload>(path);
     if (!archive->file.open(QIODevice::WriteOnly)) {
         ui_->status->setText(tr("Could not open the update download destination."));

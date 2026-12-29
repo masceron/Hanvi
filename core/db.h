@@ -26,7 +26,7 @@ namespace hanvi {
 
     bool db_set_sv_reading(std::u16string_view key, const std::optional<std::u16string_view> &value);
 
-    // The key's weight in segment_weights (a word frequency, whether or not the key is an entry).
+    // The key's weight in segment_weights (a word frequency, whether the key is an entry).
     std::optional<int> db_segment_weight(std::u16string_view key);
 
     bool nameset_db_insert(int set_id, std::u16string_view key, std::u16string_view value);

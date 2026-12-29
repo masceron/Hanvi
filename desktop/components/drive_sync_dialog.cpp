@@ -148,7 +148,7 @@ DriveSyncDialog::DriveSyncDialog(QString dictionary_path, DictionaryAccess &acce
     oauth_.setRequestedScopeTokens({scope});
     oauth_.setPkceMethod(QOAuth2AuthorizationCodeFlow::PkceMethod::S256);
     oauth_.setReplyHandler(&callback_);
-    oauth_.setModifyParametersFunction([](QAbstractOAuth::Stage stage, QMultiMap<QString, QVariant> *parameters) {
+    oauth_.setModifyParametersFunction([](const QAbstractOAuth::Stage stage, QMultiMap<QString, QVariant> *parameters) {
         if (stage == QAbstractOAuth::Stage::RequestingAuthorization) {
             parameters->insert("access_type", "offline");
             parameters->insert("prompt", "consent select_account");
@@ -181,7 +181,7 @@ DriveSyncDialog::DriveSyncDialog(QString dictionary_path, DictionaryAccess &acce
         }
         const auto operation = std::exchange(after_authorization_, Operation::Check);
         const auto selected = std::exchange(selected_after_authorization_, std::nullopt);
-        const auto connected = [this, operation, selected](bool saved) {
+        const auto connected = [this, operation, selected](const bool saved) {
             ui_->session_only->setVisible(!saved);
             ui_->status->setText(tr("Connected to Google Drive."));
             busy_ = false;
@@ -214,7 +214,7 @@ DriveSyncDialog::DriveSyncDialog(QString dictionary_path, DictionaryAccess &acce
 
     poll_.setInterval(60'000);
     connect(&poll_, &QTimer::timeout, this, &DriveSyncDialog::sync_automatically);
-    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](const Qt::ApplicationState state) {
         if (state == Qt::ApplicationActive && !exiting_) sync_automatically();
     });
     connect(ui_->connect_google, &QPushButton::clicked, this, &DriveSyncDialog::connect_google);
@@ -272,7 +272,7 @@ void DriveSyncDialog::show_sync() {
     activateWindow();
 }
 
-void DriveSyncDialog::switch_view(View view) {
+void DriveSyncDialog::switch_view(const View view) {
     if (view != view_ && (view == View::Novels || view_ == View::Novels || view_ == View::Versions))
         ui_->status->clear();
     view_ = view;
@@ -338,7 +338,7 @@ void DriveSyncDialog::forget_sign_in(const QString &message) {
     show_versions({});
     busy_ = true;
     refresh_controls();
-    store_refresh_token({}, [this, message](bool removed) {
+    store_refresh_token({}, [this, message](const bool removed) {
         finish(removed ? message : message + u' ' + tr("Could not clear the saved sign-in from the system keyring."));
     });
 }
@@ -419,7 +419,7 @@ void DriveSyncDialog::refresh_controls() {
     ui_->disconnect->setEnabled(!busy_);
 }
 
-void DriveSyncDialog::finish(const QString &message, bool notify) {
+void DriveSyncDialog::finish(const QString &message, const bool notify) {
     busy_ = false;
     ui_->transfer_progress->hide();
     const bool changed = !message.isEmpty() && message != ui_->status->text();
@@ -462,7 +462,7 @@ void DriveSyncDialog::sync_on_exit() {
     if (busy_) loop.exec(QEventLoop::ExcludeUserInputEvents);
 }
 
-void DriveSyncDialog::update_transfer_progress(qint64 transferred, qint64 total) {
+void DriveSyncDialog::update_transfer_progress(const qint64 transferred, const qint64 total) {
     ui_->transfer_progress->setRange(0, total > 0 ? 100 : 0);
     if (total > 0) {
         const auto fraction = std::clamp(static_cast<double>(transferred) / static_cast<double>(total), 0.0, 1.0);
@@ -674,8 +674,8 @@ void DriveSyncDialog::prune_versions(QList<RemoteFile> expired, std::function<vo
     }, on_error);
 }
 
-void DriveSyncDialog::reconcile(Operation operation, const std::optional<RemoteFile> &remote,
-                                bool selected, bool older_version) {
+void DriveSyncDialog::reconcile(const Operation operation, const std::optional<RemoteFile> &remote,
+                                bool selected, const bool older_version) {
     if (!can_apply_()) {
         finish();
         return;
@@ -822,7 +822,7 @@ void DriveSyncDialog::download(const RemoteFile &remote, std::function<void(cons
                                  }).onFailed(this, [this] { finish(tr("Could not unpack the Drive dictionary.")); });
                              });
     connect(transfer, &QNetworkReply::downloadProgress, this,
-            [this, size = remote.size](qint64 received, qint64 total) {
+            [this, size = remote.size](const qint64 received, const qint64 total) {
                 update_transfer_progress(received, size > 0 ? size : total);
             });
 }
@@ -950,7 +950,7 @@ void DriveSyncDialog::upload_snapshot(const QByteArray &local_hash, const std::o
 }
 
 void DriveSyncDialog::apply(const RemoteFile &remote, const QByteArray &local_hash, const QByteArray &bytes,
-                            bool older_version) {
+                            const bool older_version) {
     if (!can_apply_()) {
         finish(tr("A Drive dictionary is available. Finish the current edit, then check again."));
         return;

@@ -8,7 +8,6 @@
 #include "qt_utils.h"
 #include "two_line_item_delegate.h"
 
-#include <QCloseEvent>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>

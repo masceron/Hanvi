@@ -133,7 +133,7 @@ HistoryDialog::HistoryDialog(QWidget *parent) : QDialog(parent) {
     populate(history_list());
 }
 
-void HistoryDialog::done(int result) {
+void HistoryDialog::done(const int result) {
     if (!undo_in_progress_) QDialog::done(result);
 }
 

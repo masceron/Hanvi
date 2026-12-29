@@ -31,19 +31,19 @@ QVariant EntriesModel::data(const QModelIndex &index, const int role) const {
         return {};
     }
 
-    const auto &item = items_[index.row()];
+    const auto &[original, translated] = items_[index.row()];
 
     if (role == Qt::DisplayRole) {
         if (index.column() == 0) {
-            return item.original;
+            return original;
         }
         if (index.column() == 1) {
             if (is_phrases_mode_) {
-                QString display = item.translated;
+                QString display = translated;
                 display.replace(u'\x1F', QStringLiteral(" / "));
                 return display;
             }
-            return item.translated;
+            return translated;
         }
     } else if (role == Qt::FontRole) {
         if (index.column() == 0) {
@@ -59,11 +59,11 @@ QVariant EntriesModel::data(const QModelIndex &index, const int role) const {
         }
     } else if (role == Qt::ToolTipRole) {
         if (index.column() == 1 && is_phrases_mode_) {
-            QString tooltip = item.translated;
+            QString tooltip = translated;
             tooltip.replace(u'\x1F', QStringLiteral("\n• "));
             return hanvi::plain_text_tooltip(QStringLiteral("• ") + tooltip);
         }
-        return hanvi::plain_text_tooltip(item.translated);
+        return hanvi::plain_text_tooltip(translated);
     }
 
     return {};
@@ -310,7 +310,7 @@ void entrieseditor::execute_query(const QString &filter) {
 void entrieseditor::handle_scroll(const int value) {
     if (is_updating_window_) return;
 
-    auto *sb = ui->entries_table->verticalScrollBar();
+    const auto *sb = ui->entries_table->verticalScrollBar();
     if (!sb) return;
 
     if (has_more_below_ && sb->maximum() > 0 && value >= sb->maximum() - 20) {

@@ -25,7 +25,7 @@ public:
 
     void set_search_text(const QString &text) const;
 
-    void enable_all_pages(bool enabled);
+    void enable_all_pages(bool enabled) const;
 
     [[nodiscard]] bool all_pages() const;
 

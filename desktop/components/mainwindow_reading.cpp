@@ -23,7 +23,7 @@ namespace {
     }
 }
 
-void NovelTab::set_text(const QString &text, bool normalized) {
+void NovelTab::set_text(const QString &text, const bool normalized) {
     input_text = normalized ? text : to_qstring(normalize_text(q_to_u16(text)));
     detached_source_path.clear();
     text_signature.clear();
@@ -47,7 +47,7 @@ void NovelTab::repaginate() {
 }
 
 int NovelTab::page_at_offset(const size_t offset) const {
-    const auto next = std::ranges::upper_bound(pages, offset, {}, [start = input_text.constData()](QStringView page) {
+    const auto next = std::ranges::upper_bound(pages, offset, {}, [start = input_text.constData()](const QStringView page) {
         return static_cast<size_t>(page.data() - start);
     });
     return std::max(0, static_cast<int>(next - pages.cbegin()) - 1);

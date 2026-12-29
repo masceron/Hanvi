@@ -92,7 +92,7 @@ void MainWindow::paste_from_clipboard(const bool append) {
             cur->input_text += u'\n';
         }
         // Jump to the first nonblank line, including any indentation on that line.
-        const auto content = std::ranges::find_if_not(chapter, [](QChar ch) { return ch.isSpace(); });
+        const auto content = std::ranges::find_if_not(chapter, [](const QChar ch) { return ch.isSpace(); });
         const auto line_start = chapter.lastIndexOf(u'\n', content - chapter.cbegin()) + 1;
         cur->repagination_offset = static_cast<size_t>(cur->input_text.size() + line_start);
         cur->input_text += chapter;
@@ -398,7 +398,7 @@ void MainWindow::setup_hamburger_menu(const QString &dictionary_path, Dictionary
 
     updates_ = new UpdateDialog(this);
     connect(ui->check_for_updates, &QAction::triggered, updates_, [dialog = updates_] { dialog->check(true); });
-    connect(updates_, &UpdateDialog::availability_changed, this, [this](bool available) {
+    connect(updates_, &UpdateDialog::availability_changed, this, [this](const bool available) {
         ui->check_for_updates->setText(available ? tr("Update available…") : tr("Check for updates…"));
         if (available) ui->statusbar->showMessage(tr("A Hanvi update is available."), 10'000);
     });

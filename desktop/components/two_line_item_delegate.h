@@ -7,7 +7,7 @@
 
 class TwoLineItemDelegate final : public QStyledItemDelegate {
 public:
-    explicit TwoLineItemDelegate(QObject *parent, bool show_chevron = false)
+    explicit TwoLineItemDelegate(QObject *parent, const bool show_chevron = false)
         : QStyledItemDelegate(parent), show_chevron_(show_chevron) {
     }
 
