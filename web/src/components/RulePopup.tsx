@@ -4,11 +4,12 @@ import { Modal } from './Modal'
 
 interface RulePopupProps {
   rule: Rule
+  onEdit: () => void
   onClose: () => void
 }
 
 // Read-only view of the grammar rule a token matched, e.g. 被…了 → bị…rồi.
-export function RulePopup({ rule, onClose }: RulePopupProps) {
+export function RulePopup({ rule, onEdit, onClose }: RulePopupProps) {
   const { t } = useLocale()
   return (
     <Modal
@@ -43,6 +44,7 @@ export function RulePopup({ rule, onClose }: RulePopupProps) {
             </tr>
           </tbody>
         </table>
+        <button className="btn" onClick={onEdit}>{t("Edit selected text")}</button>
       </div>
     </Modal>
   )

@@ -1,8 +1,9 @@
 import { useLocale } from '../locale'
+import { errorMessage } from '../i18n'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { core } from '../core/client'
 import { GLOBAL, Priority, type Lookup, type NameSet, type Token } from '../core/types'
-import { CloseIcon } from '../icons/SvgIcons'
+import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from '../icons/SvgIcons'
 import { Modal } from './Modal'
 
 interface DictPopupProps {
@@ -10,26 +11,65 @@ interface DictPopupProps {
   text: string
   tokens?: Token[]
   initialPicks?: ReadonlyMap<number, string>
-  canChooseCharacter?: boolean
   activeNameSet: NameSet | null
   // vn null goes back to the dictionary's translation.
   onOverride?: (token: Token, vn: string | null) => void
   onClose: (changed: boolean) => void
 }
 
-function editableCharacters(text: string, tokens: Token[]) {
-  const tokenStarts = new Map<number, Token>()
-  let offset = 0
+const ideograph = /^[\p{Unified_Ideograph}〇\uF900-\uFAFF\u{2F800}-\u{2FA1F}]$/u
+
+// The picker counts code points. Occurrence fixes use UTF-16 offsets and require an exact token.
+function containingToken(tokens: Token[], offset: number, length: number) {
   for (const token of tokens) {
-    if (token.cn) tokenStarts.set(offset, token)
-    offset += token.cn.length
+    if (offset < token.cn.length) {
+      if (!token.isRule && offset + length <= token.cn.length) return { token, offset }
+      return undefined
+    }
+    offset -= token.cn.length
   }
-  offset = 0
-  return Array.from(text, (character, index) => {
-    const token = tokenStarts.get(offset)
-    offset += character.length
-    return { character, index, token: token?.cn === character ? token : undefined }
-  }).filter(({ character }) => /^[\p{Unified_Ideograph}〇\uF900-\uFAFF\u{2F800}-\u{2FA1F}]$/u.test(character))
+}
+
+// Translate the pieces separately, then save the reviewed result against the original token.
+function SplitTranslation({ parts, onApply }: { parts: string[]; onApply: (vn: string) => void }) {
+  const { t } = useLocale()
+  const [draft, setDraft] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  async function preview() {
+    setLoading(true)
+    setError('')
+    try {
+      const translations = await Promise.all(parts.map((part) => core.convertPlain(part, [])))
+      setDraft(translations.map((part) => part.trim()).filter(Boolean).join(' '))
+    } catch (err) {
+      setError(t("Conversion error: {0}", errorMessage(err)))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  if (draft === null) {
+    return (
+      <>
+        <button className="btn" disabled={loading} onClick={preview}>{t("Split for this occurrence")}</button>
+        {error && <div role="alert">{error}</div>}
+      </>
+    )
+  }
+  return (
+    <form className="dict-sv-edit" onSubmit={(event) => {
+      event.preventDefault()
+      if (draft.trim()) onApply(draft.trim())
+    }}>
+      <label>{t("Translation for {0}", parts.join(' | '))}</label>
+      <input className="dict-input" aria-label={t("Vietnamese")} value={draft}
+        onChange={(event) => setDraft(event.target.value)} />
+      <button className="btn btn-primary" disabled={!draft.trim()}>{t("Use here")}</button>
+      <button type="button" className="btn" onClick={() => setDraft(null)}>{t("Cancel")}</button>
+    </form>
+  )
 }
 
 // Capitalization modes of the desktop popup: 0 lowercases everything, 1-3 capitalize that many
@@ -75,16 +115,19 @@ function CapitalizeRow({ value, onChange }: { value: string; onChange: (text: st
   )
 }
 
-export function DictPopup({ text, tokens = [], initialPicks, canChooseCharacter, activeNameSet, onOverride, onClose }: DictPopupProps) {
+export function DictPopup({ text, tokens = [], initialPicks, activeNameSet, onOverride, onClose }: DictPopupProps) {
   const { t } = useLocale()
   const changed = useRef(false)
   const pendingSvSave = useRef<Promise<void> | null>(null)
   const [savingSv, setSavingSv] = useState(false)
-  const [picker, setPicker] = useState<number | 'open' | null>(null)
+  const [range, setRange] = useState<{ start: number; end: number } | null>(null)
   const [picks, setPicks] = useState(initialPicks)
-  const characters = canChooseCharacter || picker !== null ? editableCharacters(text, tokens) : []
-  const character = typeof picker === 'number' ? characters[picker] : undefined
-  const token = character ? character.token : tokens.length === 1 ? tokens[0] : undefined
+  const characters = Array.from(text)
+  const canSelect = characters.length > 1 && characters.some((char) => ideograph.test(char))
+  const selected = range ? characters.slice(range.start, range.end).join('') : text
+  const offset = range ? characters.slice(0, range.start).join('').length : 0
+  const containing = containingToken(tokens, offset, selected.length)
+  const token = containing?.token.cn === selected ? containing.token : undefined
   const picked = token ? picks?.get(token.id) ?? null : null
 
   function runSvSave(save: () => Promise<void>) {
@@ -106,35 +149,55 @@ export function DictPopup({ text, tokens = [], initialPicks, canChooseCharacter,
     onOverride?.(token, vn)
   }
 
-  const characterControls = characters.length > 0 && characters[0].character !== text && (
+  const characterControls = canSelect && (
     <>
-      {character ? (
-        <button className="btn" disabled={savingSv} onClick={() => setPicker(null)}>
-          {t("Back to phrase")}
-        </button>
-      ) : (
-        <button className="btn" aria-expanded={picker !== null} disabled={savingSv}
-          onClick={() => setPicker(picker === null ? 'open' : null)}>
-          {t("Characters")}
-        </button>
-      )}
-      {picker !== null && (
-        <div className="dict-character-list" role="group" aria-label={t("Characters")}>
-          {characters.map((item, index) => (
-            <button key={item.index} className="btn dict-character" disabled={savingSv}
-              aria-label={t("Edit character {0}, position {1}", item.character, item.index + 1)}
-              aria-pressed={index === picker} onClick={() => setPicker(index)}>
-              {item.character}
-            </button>
-          ))}
+      <div className="dict-character-list" role="group" aria-label={t("Characters")}>
+        {characters.map((char, index) => ideograph.test(char) ? (
+          <button key={index} className="btn dict-character" disabled={savingSv}
+            aria-label={t("Edit character {0}, position {1}", char, index + 1)}
+            aria-pressed={range !== null && index >= range.start && index < range.end}
+            onClick={() => setRange({ start: index, end: index + 1 })}>
+            {char}
+          </button>
+        ) : <span key={index}>{char}</span>)}
+      </div>
+      {range ? (
+        <div className="dict-range-actions">
+          <button className="btn" aria-label={t("Expand selection left")}
+            disabled={savingSv || range.start === 0 || !ideograph.test(characters[range.start - 1])}
+            onClick={() => setRange({ ...range, start: range.start - 1 })}>
+            <ChevronLeftIcon />
+          </button>
+          <button className="btn" disabled={savingSv} onClick={() => setRange(null)}>
+            {t("Back to phrase")}
+          </button>
+          <button className="btn" aria-label={t("Expand selection right")}
+            disabled={savingSv || range.end === characters.length || !ideograph.test(characters[range.end])}
+            onClick={() => setRange({ ...range, end: range.end + 1 })}>
+            <ChevronRightIcon />
+          </button>
         </div>
+      ) : <span className="dict-character-hint">{t("Select a character to edit part of this phrase")}</span>}
+      {range && containing && !token && onOverride && (
+        <SplitTranslation
+          parts={[
+            containing.token.cn.slice(0, containing.offset),
+            selected,
+            containing.token.cn.slice(containing.offset + selected.length),
+          ].filter(Boolean)}
+          onApply={(vn) => {
+            changed.current = true
+            pick(containing.token, vn)
+            setRange(null)
+          }}
+        />
       )}
     </>
   )
 
   return (
     <Modal
-      title={character ? t("Edit character") : t("Change name / phrase")}
+      title={range && range.end === range.start + 1 ? t("Edit character") : t("Change name / phrase")}
       className="dict-popup"
       onClose={async () => {
         await pendingSvSave.current
@@ -145,8 +208,8 @@ export function DictPopup({ text, tokens = [], initialPicks, canChooseCharacter,
       )}
     >
       <DictEntryEditor
-        key={character ? character.index : text}
-        text={character?.character ?? text}
+        key={range ? `${range.start}:${range.end}` : text}
+        text={selected}
         picked={picked}
         activeNameSet={activeNameSet}
         onPick={token && onOverride ? (vn) => pick(token, vn) : undefined}
@@ -335,8 +398,7 @@ function DictEntryEditor({ text, picked, activeNameSet, onPick, onChanged, savin
   return (
     <div className="popup-body dict-editor">
       <div className="dict-hero-card">
-        <div className="dict-original">{text}</div>
-        {characterControls}
+        {characterControls || <div className="dict-original">{text}</div>}
         <div className="dict-sv-pill">
           <span className="dict-sv-label">{t("Sino-Vietnamese")}</span>
           <span className="dict-sv-text">{currentSv === '' ? t("No reading") : (entry?.svReading ?? '…')}</span>

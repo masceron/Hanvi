@@ -26,7 +26,7 @@ import { Workspace, type WorkspaceHandle } from './components/Workspace'
 import { convert, core } from './core/client'
 import { countChineseChars } from './core/chinese'
 import { DEFAULT_PAGE_LENGTH, normalizePageLength, pageContainingOffset, pageStartOffset, paginate } from './core/paginate'
-import type { DocumentState, NameSet, ReadingScroll, Rule, Token, TokenOverride } from './core/types'
+import type { DocumentState, NameSet, ReadingScroll, Token, TokenOverride } from './core/types'
 import { readClipboard, writeClipboard } from './clipboard'
 import { copyChapterMarkers, editChapterMarker, loadChapterMarkers, mergeChapterMarkers } from './chapterMarkers'
 import type { NovelReadingState } from './core/driveNovels'
@@ -50,7 +50,7 @@ type CoreStatus =
 type Dialog =
   | { kind: 'drive'; novels?: boolean }
   | { kind: 'dict'; text: string; tokens?: Token[]; picks: Map<number, string> }
-  | { kind: 'rule'; rule: Rule }
+  | Extract<EditTarget, { kind: 'rule' }>
   | { kind: 'entries'; source: EntriesSource }
   | { kind: 'namesets' }
   | { kind: 'history' }
@@ -792,7 +792,7 @@ export default function App() {
 
   const handleEditRequest = useCallback((target: EditTarget) => {
     if (target.kind === 'rule') {
-      setDialog({ kind: 'rule', rule: target.rule })
+      setDialog(target)
       return
     }
     const picks = new Map<number, string>()
@@ -1380,13 +1380,15 @@ export default function App() {
           text={dialog.text}
           tokens={dialog.tokens}
           initialPicks={dialog.picks}
-          canChooseCharacter={isMobile}
           activeNameSet={activeNameset}
           onOverride={handleOverride}
           onClose={dialogClosed}
         />
       )}
-      {dialog?.kind === 'rule' && <RulePopup rule={dialog.rule} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'rule' && (
+        <RulePopup rule={dialog.rule} onClose={() => setDialog(null)}
+          onEdit={() => handleEditRequest({ kind: 'text', text: dialog.text })} />
+      )}
       {dialog?.kind === 'entries' && (
         <EntriesEditor source={dialog.source} activeNameSet={activeNameset} onClose={dialogClosed} />
       )}

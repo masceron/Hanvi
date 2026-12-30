@@ -3,7 +3,7 @@ import type { Paragraph, Rule, Token } from '../core/types'
 export type Role = 'cn' | 'sv' | 'vn'
 
 // Whole-token selections carry their original boundaries for occurrence picks.
-export type EditTarget = { kind: 'text'; text: string; tokens?: Token[] } | { kind: 'rule'; rule: Rule }
+export type EditTarget = { kind: 'text'; text: string; tokens?: Token[] } | { kind: 'rule'; rule: Rule; text: string }
 
 // The token a TokenView span shows: the paragraph's index is on its <p>, the token's on the span.
 export function tokenOfSpan(span: HTMLElement, paragraphs: Paragraph[]): Token {
@@ -24,9 +24,13 @@ export function editTarget(
     if (canvas.contains(range.commonAncestorContainer)) {
       const pieces = selectedPieces(canvas, paragraphs, range)
       const rule = pieces.find((piece) => piece.token.rule)?.token.rule
-      if (rule) return { kind: 'rule', rule }
-      const text = pieces.map((piece) => chineseOf(piece, role)).join('')
-      if (text) return { kind: 'text', text }
+      const parts = pieces.map((piece) => chineseOf(piece, role))
+      const text = parts.join('')
+      if (rule) return { kind: 'rule', rule, text }
+      if (text) {
+        const wholeTokens = pieces.every((piece, i) => piece.token.cn === parts[i])
+        return { kind: 'text', text, tokens: wholeTokens ? pieces.map((piece) => piece.token) : undefined }
+      }
     }
   }
 
@@ -37,9 +41,9 @@ export function editTarget(
 // Chinese.
 export function editTargetOfTokens(tokens: Token[]): EditTarget | null {
   const rule = tokens.find((t) => t.rule)?.rule
-  if (rule) return { kind: 'rule', rule }
   const text = tokens.map((t) => t.cn).join('')
   if (!text) return null
+  if (rule) return { kind: 'rule', rule, text }
   return { kind: 'text', text, tokens }
 }
 
@@ -70,11 +74,12 @@ function chineseOf({ token, start, end }: Piece, role: Role): string {
   if (role === 'sv') {
     // One Hán Việt syllable per character: keep the characters whose syllables are selected.
     const words = token.sv.split(' ')
-    if (words.length === token.cn.length) {
+    const characters = Array.from(token.cn)
+    if (words.length === characters.length) {
       let text = ''
       let offset = 0
       words.forEach((word, i) => {
-        if (offset + word.length > start && offset < end) text += token.cn[i]
+        if (offset + word.length > start && offset < end) text += characters[i]
         offset += word.length + 1
       })
       return text
