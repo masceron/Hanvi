@@ -1,7 +1,7 @@
 import { useLocale } from '../locale'
 import { useEffect, useState, type RefObject } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from '../icons/SvgIcons'
-import type { FlatToken, TokenSelection } from '../mobile'
+import { selectedChinese, type FlatToken, type TokenSelection } from '../mobile'
 
 interface MobileSelectionToolbarProps {
   selection: TokenSelection | null
@@ -13,8 +13,8 @@ interface MobileSelectionToolbarProps {
 }
 
 // The width is set here, not in the stylesheet: positioning needs it before the toolbar renders.
-const TOOLBAR_WIDTH = 205
-const TOOLBAR_HEIGHT = 38
+const TOOLBAR_WIDTH = 252
+const TOOLBAR_HEIGHT = 44
 
 export function MobileSelectionToolbar({
   selection,
@@ -95,9 +95,9 @@ export function MobileSelectionToolbar({
 
   if (!selection || !pos || !pos.visible) return null
 
-  const numTokens = selection.endIndex - selection.startIndex + 1
-  const canExpandLeft = selection.startIndex > 0
-  const canExpandRight = selection.endIndex < flatTokens.length - 1
+  const text = selectedChinese(flatTokens, selection)
+  const canExpandLeft = selection.startOffset !== undefined || selection.startIndex > 0
+  const canExpandRight = selection.endOffset !== undefined || selection.endIndex < flatTokens.length - 1
 
   return (
     <div
@@ -139,7 +139,7 @@ export function MobileSelectionToolbar({
         aria-label={t("Edit selected text")}
       >
         <span>{t("Edit")}</span>
-        {numTokens > 1 && <span className="mobile-toolbar-count">({numTokens})</span>}
+        <span className="mobile-toolbar-source" lang="zh">{text}</span>
       </button>
 
       <button

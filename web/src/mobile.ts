@@ -11,8 +11,38 @@ export interface FlatToken {
 export interface TokenSelection {
   startIndex: number
   endIndex: number
+  // UTF-16 offsets within the first and last tokens. Omitted edges select the whole token.
+  startOffset?: number
+  endOffset?: number
   anchorIndex: number
   activeRole: Role
+}
+
+export function selectedChinese(tokens: FlatToken[], selection: TokenSelection): string {
+  const { startIndex, endIndex, startOffset, endOffset } = selection
+  return tokens.slice(startIndex, endIndex + 1).map(({ token }, index) =>
+    token.cn.slice(index === 0 ? startOffset : undefined, startIndex + index === endIndex ? endOffset : undefined)
+  ).join('')
+}
+
+// The initial tap selects a word. Each arrow adds one source code point, even inside a word.
+export function expandSelection(tokens: FlatToken[], selection: TokenSelection, step: -1 | 1): TokenSelection | null {
+  const { startIndex, endIndex, startOffset, endOffset } = selection
+  if (step === -1) {
+    const index = startOffset === undefined ? startIndex - 1 : startIndex
+    const text = tokens[index]?.token.cn
+    if (!text) return null
+    const end = startOffset ?? text.length
+    const last = Array.from(text.slice(0, end)).at(-1)!
+    const start = end - last.length
+    return { ...selection, startIndex: index, startOffset: start || undefined }
+  }
+  const index = endOffset === undefined ? endIndex + 1 : endIndex
+  const text = tokens[index]?.token.cn
+  if (!text) return null
+  const start = endOffset ?? 0
+  const end = start + String.fromCodePoint(text.codePointAt(start)!).length
+  return { ...selection, endIndex: index, endOffset: end === text.length ? undefined : end }
 }
 
 export function isMobileBrowser(): boolean {

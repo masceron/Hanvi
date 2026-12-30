@@ -1888,8 +1888,6 @@ body {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  align-items: center;
-  white-space: pre-wrap;
   gap: 6px;
   width: 100%;
   max-height: 144px;
@@ -1901,22 +1899,7 @@ body {
   min-width: 44px;
   min-height: 44px;
   padding: 0 8px;
-  font: 600 26px 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
-}
-
-.dict-character-hint {
-  color: var(--text-secondary);
-  font-size: 13px;
-  text-align: center;
-}
-
-.dict-range-actions {
-  display: flex;
-  gap: 6px;
-}
-
-.dict-range-actions .btn {
-  min-height: 40px;
+  font: 600 20px 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
 }
 
 .btn.dict-character[aria-pressed='true'] {
@@ -1946,12 +1929,6 @@ body {
 .dict-sv-edit .dict-input {
   flex: 1 1 140px;
   min-width: 0;
-}
-
-.dict-sv-edit label {
-  width: 100%;
-  text-align: center;
-  overflow-wrap: anywhere;
 }
 
 .dict-sv-label {
@@ -2670,9 +2647,8 @@ body.resizing-rows * {
   font-weight: 600;
   padding: 6px 8px;
   border-radius: 15px;
-  width: 80px;
-  min-width: 80px;
-  max-width: 80px;
+  flex: 1;
+  min-width: 0;
   box-sizing: border-box;
 }
 
@@ -2680,9 +2656,11 @@ body.resizing-rows * {
   background-color: var(--accent-purple-hover);
 }
 
-.mobile-toolbar-count {
-  font-size: 12px;
-  opacity: 0.9;
+.mobile-toolbar-source {
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mobile-toolbar-close {

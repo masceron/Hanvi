@@ -26,12 +26,12 @@ import { Workspace, type WorkspaceHandle } from './components/Workspace'
 import { convert, core } from './core/client'
 import { countChineseChars } from './core/chinese'
 import { DEFAULT_PAGE_LENGTH, normalizePageLength, pageContainingOffset, pageStartOffset, paginate } from './core/paginate'
-import type { DocumentState, NameSet, ReadingScroll, Token, TokenOverride } from './core/types'
+import type { DocumentState, NameSet, ReadingScroll, Rule, Token, TokenOverride } from './core/types'
 import { readClipboard, writeClipboard } from './clipboard'
 import { copyChapterMarkers, editChapterMarker, loadChapterMarkers, mergeChapterMarkers } from './chapterMarkers'
 import type { NovelReadingState } from './core/driveNovels'
 import { appendText, download, sanitizeFileNamePart } from './download'
-import { useIsMobileBrowser, type FlatToken, type TokenSelection } from './mobile'
+import { expandSelection, selectedChinese, useIsMobileBrowser, type FlatToken, type TokenSelection } from './mobile'
 import { checkAppendTarget, setOpenNovelSource } from './openNovelSource'
 import {
   fingerprintText, loadNovelHandles, loadNovelText, loadRecentNovels, pickTextFileHandle, rememberRecentNovel,
@@ -50,7 +50,7 @@ type CoreStatus =
 type Dialog =
   | { kind: 'drive'; novels?: boolean }
   | { kind: 'dict'; text: string; tokens?: Token[]; picks: Map<number, string> }
-  | Extract<EditTarget, { kind: 'rule' }>
+  | { kind: 'rule'; rule: Rule }
   | { kind: 'entries'; source: EntriesSource }
   | { kind: 'namesets' }
   | { kind: 'history' }
@@ -792,7 +792,7 @@ export default function App() {
 
   const handleEditRequest = useCallback((target: EditTarget) => {
     if (target.kind === 'rule') {
-      setDialog(target)
+      setDialog({ kind: 'rule', rule: target.rule })
       return
     }
     const picks = new Map<number, string>()
@@ -823,8 +823,9 @@ export default function App() {
   const editSelection = useCallback(() => {
     const cur = selectionRef.current
     if (!cur) return false
-    const tokens = flatTokens.slice(cur.startIndex, cur.endIndex + 1).map((ft) => ft.token)
-    const target = editTargetOfTokens(tokens)
+    const target: EditTarget | null = cur.startOffset !== undefined || cur.endOffset !== undefined
+      ? { kind: 'text', text: selectedChinese(flatTokens, cur) }
+      : editTargetOfTokens(flatTokens.slice(cur.startIndex, cur.endIndex + 1).map((ft) => ft.token))
     if (target) handleEditRequest(target)
     return target !== null
   }, [flatTokens, handleEditRequest])
@@ -865,26 +866,25 @@ export default function App() {
       })
 
       // Only phones get the toolbar; other touch screens (a touch laptop) edit with a second tap.
-      if (isMobile) setStatusMessage('Tap ◀ / ▶ to expand selection, or tap the word to edit.')
+      if (isMobile) setStatusMessage('Tap ◀ / ▶ to add one character, or tap the word to edit.')
       else if (viaTouch) setStatusMessage('Tap the highlighted word again to edit it.')
     },
     [flatTokens, editSelection, isMobile],
   )
 
-  // Grows the selection by one token to the left (-1) or right (1).
+  // Keep the original word as the toolbar anchor while the selection grows.
   const handleExpand = useCallback(
     (step: -1 | 1) => {
       const cur = selectionRef.current
       if (!cur) return
-      const next =
-        step < 0 ? { ...cur, startIndex: cur.startIndex - 1 } : { ...cur, endIndex: cur.endIndex + 1 }
-      if (next.startIndex < 0 || next.endIndex >= flatTokens.length) return
+      const next = expandSelection(flatTokens, cur, step)
+      if (!next) return
       // Set here too, so a second tap before the next render grows it again.
       selectionRef.current = next
       setSelection(next)
-      setStatusMessage(message('Selected {0} words. Tap Edit to edit.', next.endIndex - next.startIndex + 1))
+      setStatusMessage(message('Selected {0} characters. Tap Edit to edit.', Array.from(selectedChinese(flatTokens, next)).length))
     },
-    [flatTokens.length],
+    [flatTokens],
   )
 
   const handleClearSelection = useCallback(() => {
@@ -1380,15 +1380,13 @@ export default function App() {
           text={dialog.text}
           tokens={dialog.tokens}
           initialPicks={dialog.picks}
+          canChooseCharacter={isMobile}
           activeNameSet={activeNameset}
           onOverride={handleOverride}
           onClose={dialogClosed}
         />
       )}
-      {dialog?.kind === 'rule' && (
-        <RulePopup rule={dialog.rule} onClose={() => setDialog(null)}
-          onEdit={() => handleEditRequest({ kind: 'text', text: dialog.text })} />
-      )}
+      {dialog?.kind === 'rule' && <RulePopup rule={dialog.rule} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'entries' && (
         <EntriesEditor source={dialog.source} activeNameSet={activeNameset} onClose={dialogClosed} />
       )}
