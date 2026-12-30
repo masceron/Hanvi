@@ -346,8 +346,12 @@ export function Workspace({
     if (inSource) {
       if (sourceIndex < 0 || doc.initialSourceOffset !== sourceMatches[sourceIndex]) return
     } else if (repaginated || positioned || !matches.length) return
-    workspaceRef.current?.querySelector(`.pane-${findRole} .search-match-active`)
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    for (const role of PANE_ROLES) {
+      const pane = paneContent(workspaceRef.current, role)
+      if (pane?.clientHeight) {
+        pane.querySelector('.search-match-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      }
+    }
   }, [doc.initialSourceOffset, doc.pages, findRole, inSource, sourceIndex, sourceMatches, matches, matchIndex, pageReady, rawDocs])
 
   const paragraphs = rawDocs ?? NO_PARAGRAPHS
@@ -393,7 +397,7 @@ export function Workspace({
             paragraphs={paragraphs}
             role={role}
             empty={empty}
-            searchHighlights={findRole === role ? searchHighlights : undefined}
+            searchHighlights={searchHighlights}
             onHoverToken={setHoveredTokenId}
             onClickToken={onClickToken}
             onEditRequest={onEditRequest}

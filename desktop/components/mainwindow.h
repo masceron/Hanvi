@@ -259,6 +259,8 @@ private:
 
     void show_findbar();
 
+    void sync_search_highlights(const TokenCanvas &source) const;
+
     void refresh_source_search();
 
     void step_source_search(int direction);

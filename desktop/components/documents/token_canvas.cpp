@@ -497,13 +497,14 @@ void TokenCanvas::paintEvent(QPaintEvent *event) {
 
         // 1. Search match highlights
         if (!search_matches_.empty()) {
-            for (size_t m_idx = 0; m_idx < search_matches_.size(); ++m_idx) {
-                const auto &m = search_matches_[m_idx];
-                if (m.paragraph == p) {
+            const auto first = std::ranges::lower_bound(search_matches_, p, {}, &SearchMatch::paragraph);
+            for (auto it = first; it != search_matches_.end() && it->paragraph == p; ++it) {
+                const auto &m = *it;
+                if (m.length > 0) {
                     QTextLayout::FormatRange fr;
                     fr.start = m.start_char;
                     fr.length = m.length;
-                    if (static_cast<int>(m_idx) == current_search_idx_) {
+                    if (it - search_matches_.begin() == current_search_idx_) {
                         fr.format.setBackground(theme_.search_active_bg);
                         fr.format.setForeground(theme_.search_active_text);
                         fr.format.setFontWeight(QFont::Bold);
@@ -512,8 +513,6 @@ void TokenCanvas::paintEvent(QPaintEvent *event) {
                         fr.format.setForeground(theme_.search_text);
                     }
                     format_ranges.append(fr);
-                } else if (m.paragraph > p) {
-                    break;
                 }
             }
         }
@@ -905,7 +904,34 @@ void TokenCanvas::scroll_to_token(const uint32_t token_id) const {
 void TokenCanvas::scroll_to_match(const int idx) const {
     if (idx < 0 || idx >= static_cast<int>(search_matches_.size())) return;
     const auto &m = search_matches_[idx];
-    scroll_to_char(m.paragraph, m.start_char);
+    if (m.length > 0) scroll_to_char(m.paragraph, m.start_char);
+}
+
+void TokenCanvas::show_aligned_matches(const TokenCanvas &source) {
+    search_matches_.clear();
+    search_matches_.reserve(source.search_matches_.size());
+    for (const auto &match: source.search_matches_) {
+        // Each layout keeps one span per token, even for a translation omitted by a pick.
+        // Use positions rather than IDs since the two ends of a rule share an ID.
+        auto &mapped = search_matches_.emplace_back(SearchMatch{.paragraph = match.paragraph});
+        if (match.paragraph >= layouts_.size()) continue;
+        const auto &from = source.layouts_[match.paragraph].spans;
+        const auto &to = layouts_[match.paragraph].spans;
+        if (from.size() != to.size()) continue;
+        const auto first = std::ranges::upper_bound(from, match.start_char, {}, [](const TokenSpan &span) {
+            return span.start_char + span.length;
+        });
+        const int end = match.start_char + match.length;
+        for (auto it = first; it != from.end() && it->start_char < end; ++it) {
+            const auto &span = to[it->token_index];
+            if (it->length == 0 || span.length == 0) continue;
+            if (mapped.length == 0) mapped.start_char = span.start_char;
+            mapped.length = span.start_char + span.length - mapped.start_char;
+        }
+    }
+    current_search_idx_ = source.current_search_idx_;
+    scroll_to_match(current_search_idx_);
+    viewport()->update();
 }
 
 int TokenCanvas::search(const QString &query) {

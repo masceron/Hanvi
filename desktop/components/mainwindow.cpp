@@ -75,7 +75,16 @@ void MainWindow::setup_reader_panes() {
             canvas->setFocus();
         });
         connect(canvas, &TokenCanvas::search_results_changed, bar, &findbar::set_matches_count);
+        connect(canvas, &TokenCanvas::search_results_changed, this,
+                [this, canvas = canvas] { sync_search_highlights(*canvas); });
     }
+
+    // All three layouts are ready here, including those rebuilt after the searched pane.
+    connect(session, &DocumentSession::document_changed, this, [this] {
+        if (const auto *pane = open_find_pane(); pane && !pane->bar->all_pages()) {
+            sync_search_highlights(*pane->canvas);
+        }
+    });
 
     connect(session, &DocumentSession::request_dict_popup, this, &MainWindow::on_request_dict_popup);
     connect(session, &DocumentSession::request_rule_popup, this, &MainWindow::on_request_rule_popup);
@@ -357,6 +366,12 @@ void MainWindow::show_findbar() {
     pane.bar->focus_input();
 }
 
+void MainWindow::sync_search_highlights(const TokenCanvas &source) const {
+    for (const auto &pane: find_panes) {
+        if (pane.canvas != &source) pane.canvas->show_aligned_matches(source);
+    }
+}
+
 void MainWindow::clear_source_search() {
     searched_source.clear();
     source_query.clear();
@@ -387,6 +402,7 @@ void MainWindow::refresh_source_search() {
     } else {
         ui->cn_input->show_source_match(0, 0);
     }
+    sync_search_highlights(*ui->cn_input);
 }
 
 void MainWindow::step_source_search(const int direction) {

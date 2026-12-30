@@ -112,6 +112,9 @@ public:
 
     void show_source_match(size_t offset, size_t length);
 
+    // Project another pane's results onto this pane without starting a second search.
+    void show_aligned_matches(const TokenCanvas &source);
+
     [[nodiscard]] int current_search_match_index() const noexcept { return current_search_idx_; }
     [[nodiscard]] int search_match_count() const noexcept { return static_cast<int>(search_matches_.size()); }
     [[nodiscard]] const QString &current_search_query() const noexcept { return search_query_; }
