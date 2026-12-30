@@ -625,6 +625,7 @@ namespace hanvi {
     }
 
     std::u16string canonicalize_variants(const std::u16string_view input) {
+        const std::shared_lock lock(sv_readings_mutex);
         if (input.empty() || variants.empty()) return std::u16string(input);
 
         std::u16string result;

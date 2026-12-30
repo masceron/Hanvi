@@ -174,8 +174,8 @@ function DictEntryEditor({ text, picked, activeNameSet, onPick, onChanged, savin
   characterControls }: DictEntryEditorProps) {
   const { t } = useLocale()
   const [entry, setEntry] = useState<Lookup | null>(null)
-  const [svDraft, setSvDraft] = useState<string | null>(null)
-  const [svError, setSvError] = useState(false)
+  const [draft, setDraft] = useState<{ kind: 'reading' | 'variant'; value: string } | null>(null)
+  const [saveError, setSaveError] = useState(false)
 
   const [storedName, setStoredName] = useState<string | null>(null)
   const [name, setName] = useState('')
@@ -215,23 +215,31 @@ function DictEntryEditor({ text, picked, activeNameSet, onPick, onChanged, savin
   const nameTarget = useNameSet && activeNameSet ? activeNameSet.id : GLOBAL
   const trimmedName = name.trim()
   const currentSv = entry?.svCharacterReading
-  const trimmedSv = svDraft?.trim()
-  const validSv = Boolean(trimmedSv) && !/[ \t\r\n]/.test(trimmedSv ?? '')
+  const canonical = entry?.variantOf ?? ''
+  const readingKey = !currentSv && canonical ? canonical : text
+  const value = draft?.value.trim() ?? ''
+  const editingVariant = draft?.kind === 'variant'
+  const valid = editingVariant
+    ? Array.from(value).length === 1 && value !== text && value !== canonical
+    : value !== '' && !/[ \t\r\n]/.test(value) && value !== currentSv
 
-  function saveSvReading() {
-    if (currentSv === undefined || !trimmedSv || !validSv || trimmedSv === currentSv || savingSv) return
-    setSvError(false)
+  function saveCharacter(removeVariant = false) {
+    if (!draft || savingSv || (!valid && !removeVariant)) return
+    setSaveError(false)
     runSvSave(async () => {
       try {
-        if (!await core.setSvReading(text, trimmedSv)) {
-          setSvError(true)
+        const saved = editingVariant
+          ? await core.setVariant(text, removeVariant ? '' : value)
+          : await core.setSvReading(readingKey, value)
+        if (!saved) {
+          setSaveError(true)
           return
         }
         onChanged()
-        setEntry((previous) => previous && { ...previous, svReading: trimmedSv, svCharacterReading: trimmedSv })
-        setSvDraft(null)
+        setEntry(await core.lookup(text))
+        setDraft(null)
       } catch {
-        setSvError(true)
+        setSaveError(true)
       }
     })
   }
@@ -341,45 +349,60 @@ function DictEntryEditor({ text, picked, activeNameSet, onPick, onChanged, savin
           <span className="dict-sv-label">{t("Sino-Vietnamese")}</span>
           <span className="dict-sv-text">{currentSv === '' ? t("No reading") : (entry?.svReading ?? '…')}</span>
         </div>
-        {currentSv !== undefined && svDraft === null && (
-          <button className="btn" title={t("Save the reading in the dictionary")} onClick={() => setSvDraft(currentSv)}>
-            {currentSv ? t("Edit reading…") : t("Add reading…")}
-          </button>
+        {currentSv !== undefined && !draft && (
+          <div className="dict-sv-edit">
+            <button className="btn" onClick={() => setDraft({ kind: 'variant', value: canonical })}>
+              {canonical ? t("Variant of {0}…", canonical) : t("Add variant…")}
+            </button>
+            <button className="btn" title={t("Save the reading in the dictionary")}
+              onClick={() => setDraft({ kind: 'reading', value: currentSv })}>
+              {currentSv ? t("Edit reading…") : canonical ? t("Add reading for {0}…", canonical) : t("Add reading…")}
+            </button>
+          </div>
         )}
-        {svDraft !== null && (
+        {draft && (
           <form
             className="dict-sv-edit"
             onSubmit={(e) => {
               e.preventDefault()
-              saveSvReading()
+              saveCharacter()
             }}
           >
+            {editingVariant && <label htmlFor="variant-input">{t("Standard character for {0}", text)}</label>}
             <input
+              id={editingVariant ? 'variant-input' : undefined}
               className="dict-input"
-              aria-label={t("Sino-Vietnamese dictionary reading")}
-              value={svDraft}
+              aria-label={editingVariant ? undefined : t("Sino-Vietnamese dictionary reading")}
+              value={draft.value}
               disabled={savingSv}
-              onChange={(e) => setSvDraft(e.target.value)}
+              onChange={(e) => {
+                setDraft({ ...draft, value: e.target.value })
+                setSaveError(false)
+              }}
               autoFocus
             />
-            <button className="btn btn-primary" disabled={savingSv || !validSv || trimmedSv === currentSv}>
-              {t("Save reading")}
+            <button className="btn btn-primary" disabled={savingSv || !valid}>
+              {editingVariant ? t("Save variant") : t("Save reading")}
             </button>
+            {editingVariant && canonical && (
+              <button type="button" className="btn btn-danger-outline" disabled={savingSv}
+                onClick={() => saveCharacter(true)}>{t("Remove variant")}</button>
+            )}
             <button
               type="button"
               className="btn"
               disabled={savingSv}
               onClick={() => {
-                setSvDraft(null)
-                setSvError(false)
+                setDraft(null)
+                setSaveError(false)
               }}
             >
               {t("Cancel")}
             </button>
           </form>
         )}
-        {trimmedSv && !validSv && <div role="status">{t("Enter one syllable without spaces.")}</div>}
-        {svError && <div role="alert">{t("Could not save the reading.")}</div>}
+        {draft && !editingVariant && /[ \t\r\n]/.test(value) && <div role="status">{t("Enter one syllable without spaces.")}</div>}
+        {saveError && <div role="alert">{editingVariant ? t("Could not save the variant.") : t("Could not save the reading.")}</div>}
       </div>
 
       <label

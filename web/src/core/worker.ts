@@ -382,6 +382,7 @@ const api = {
   },
 
   setSvReading: (key: string, value: string) => edit((): boolean => hanvi.setSvReading(key, value)),
+  setVariant: (key: string, canonical: string) => edit((): boolean => hanvi.setVariant(key, canonical)),
   insertEntry: (setId: number, key: string, value: string, priority: Priority) =>
     edit(() => hanvi.insertEntry(setId, key, value, priority)),
   removeEntry: (setId: number, key: string, priority: Priority) =>

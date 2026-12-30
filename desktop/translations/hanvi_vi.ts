@@ -193,6 +193,30 @@
         <source>Could not save the reading.</source>
         <translation>Không lưu được âm đọc.</translation>
     </message>
+    <message>
+        <source>Add variant…</source>
+        <translation>Thêm dị thể…</translation>
+    </message>
+    <message>
+        <source>Variant of %1…</source>
+        <translation>Dị thể của %1…</translation>
+    </message>
+    <message>
+        <source>Add reading for %1…</source>
+        <translation>Thêm âm đọc cho %1…</translation>
+    </message>
+    <message>
+        <source>Variant</source>
+        <translation>Dị thể</translation>
+    </message>
+    <message>
+        <source>Standard character for %1 (leave blank to remove the link)</source>
+        <translation>Chữ chuẩn của %1 (để trống để xóa liên kết)</translation>
+    </message>
+    <message>
+        <source>Choose a different Chinese character. Variant links must be direct.</source>
+        <translation>Chọn một chữ Hán khác. Liên kết dị thể phải trực tiếp.</translation>
+    </message>
 </context>
 <context>
     <name>DriveSyncDialog</name>

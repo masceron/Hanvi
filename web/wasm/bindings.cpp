@@ -209,7 +209,9 @@ namespace {
         val result = val::object();
         result.set("svReading", hanvi::sv_reading_text(key));
         if (hanvi::is_single_chinese_character(key)) {
-            result.set("svCharacterReading", hanvi::sv_character_reading(hanvi::utf16_code_point_at(key, 0)));
+            const auto cp = hanvi::utf16_code_point_at(key, 0);
+            result.set("svCharacterReading", hanvi::sv_character_reading(cp));
+            result.set("variantOf", hanvi::variant_of(cp));
         }
 
         const ExactResult global = dictionary.find_exact(key);
@@ -240,6 +242,10 @@ namespace {
 
     bool set_sv_reading(const std::u16string &key, const std::u16string &value) {
         return hanvi::io_set_sv_reading(key, value);
+    }
+
+    bool set_variant(const std::u16string &key, const std::u16string &canonical) {
+        return canonical.empty() ? io_remove_variant(key) : io_insert_variant(key, canonical);
     }
 
     void remove_entry(const int set_id, const std::u16string &key, const int priority) {
@@ -416,6 +422,7 @@ EMSCRIPTEN_BINDINGS (hanvi) {
     // Dictionary editing; priority is core's Priority (1 = phrase, 2 = name) and set id -1 is the global dictionary.
     emscripten::function("lookup", &lookup);
     emscripten::function("setSvReading", &set_sv_reading);
+    emscripten::function("setVariant", &set_variant);
     emscripten::function("insertEntry", &insert_entry);
     emscripten::function("removeEntry", &remove_entry);
     emscripten::function("removeMeaning", &remove_meaning);

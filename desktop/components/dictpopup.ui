@@ -99,6 +99,16 @@
           <number>6</number>
          </property>
          <item>
+          <widget class="QPushButton" name="edit_variant">
+           <property name="text">
+            <string>Add variant…</string>
+           </property>
+           <property name="autoDefault">
+            <bool>false</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
           <widget class="QLineEdit" name="sv_reading">
            <property name="sizePolicy">
             <sizepolicy hsizetype="Expanding" vsizetype="Preferred">

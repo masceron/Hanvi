@@ -45,6 +45,16 @@ namespace hanvi {
         }
     }
 
+    // Normalization and reading lookup follow one mapping. Keep both ends free of chains.
+    static bool write_variant(const std::u16string_view original, const std::u16string_view canonical) {
+        if (!is_single_chinese_character(original) || !is_single_chinese_character(canonical) ||
+            original == canonical || variants.contains(utf16_code_point_at(canonical, 0))) return false;
+        for (const auto &entry: variants) {
+            if (entry.second == original) return false;
+        }
+        return db_insert_variant(original, canonical);
+    }
+
     static bool write_entry(const HistoryKind kind, const int set_id, const std::u16string_view key,
                             const std::optional<std::u16string> &value) {
         switch (kind) {
@@ -56,7 +66,7 @@ namespace hanvi {
             case HistoryKind::Phrase:
                 return db_set_phrase(key, value);
             case HistoryKind::Variant:
-                return value ? db_insert_variant(key, *value) : db_remove_variant(key);
+                return value ? write_variant(key, *value) : db_remove_variant(key);
             case HistoryKind::SvReading:
                 return db_set_sv_reading(key, value);
         }
@@ -134,14 +144,13 @@ namespace hanvi {
         return edit_entry(HistoryKind::SvReading, -1, key, [&] { return db_set_sv_reading(key, value); });
     }
 
-    void io_insert_variant(const std::u16string_view original, const std::u16string_view canonical) {
-        if (original.empty() || canonical.empty()) return;
-        edit_entry(HistoryKind::Variant, -1, original, [&] { return db_insert_variant(original, canonical); });
+    bool io_insert_variant(const std::u16string_view original, const std::u16string_view canonical) {
+        return edit_entry(HistoryKind::Variant, -1, original, [&] { return write_variant(original, canonical); });
     }
 
-    void io_remove_variant(const std::u16string_view original) {
-        if (original.empty()) return;
-        edit_entry(HistoryKind::Variant, -1, original, [&] { return db_remove_variant(original); });
+    bool io_remove_variant(const std::u16string_view original) {
+        if (!is_single_chinese_character(original)) return false;
+        return edit_entry(HistoryKind::Variant, -1, original, [&] { return db_remove_variant(original); });
     }
 
     UndoState io_undo(const int id) {

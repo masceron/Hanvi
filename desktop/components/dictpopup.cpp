@@ -18,6 +18,7 @@ DictPopup::DictPopup(QWidget *parent) : QDialog(parent), ui(new Ui::DictPopup) {
 
     connect(ui->close_popup, &QPushButton::clicked, this, &DictPopup::reject);
     connect(ui->edit_sv_reading, &QPushButton::clicked, this, &DictPopup::edit_sv_reading);
+    connect(ui->edit_variant, &QPushButton::clicked, this, &DictPopup::edit_variant);
 
     connect(ui->delete_name, &QPushButton::clicked, this, [this] {
         if (only_here()) {
@@ -316,19 +317,50 @@ void DictPopup::update_sv_reading() const {
     ui->sv_reading->setText(to_qstring(hanvi::sv_reading_text(key)));
     const bool editable = hanvi::is_single_chinese_character(key);
     ui->edit_sv_reading->setVisible(editable);
-    int left_margin = 0;
-    if (editable) {
-        const auto reading = hanvi::sv_character_reading(hanvi::utf16_code_point_at(key, 0));
-        ui->edit_sv_reading->setText(reading.empty() ? tr("Add reading…") : tr("Edit reading…"));
-        left_margin = ui->edit_sv_reading->sizeHint().width() + ui->sv_reading_row->spacing();
+    ui->edit_variant->setVisible(editable);
+    if (!editable) {
+        ui->sv_reading->setTextMargins(0, 0, 0, 0);
+        return;
     }
-    ui->sv_reading->setTextMargins(left_margin, 0, 0, 0);
+    const auto cp = hanvi::utf16_code_point_at(key, 0);
+    const auto canonical = hanvi::variant_of(cp);
+    const auto reading = hanvi::sv_character_reading(cp);
+    ui->edit_variant->setText(canonical.empty() ? tr("Add variant…") : tr("Variant of %1…").arg(to_qstring(canonical)));
+    if (reading.empty() && !canonical.empty()) {
+        ui->edit_sv_reading->setText(tr("Add reading for %1…").arg(to_qstring(canonical)));
+    } else {
+        ui->edit_sv_reading->setText(reading.empty() ? tr("Add reading…") : tr("Edit reading…"));
+    }
+    const int difference = ui->edit_sv_reading->sizeHint().width() - ui->edit_variant->sizeHint().width();
+    ui->sv_reading->setTextMargins(qMax(0, difference), 0, qMax(0, -difference), 0);
+}
+
+void DictPopup::edit_variant() {
+    const QString original = ui->original->text();
+    const auto key = q_to_u16(original);
+    const QString current = to_qstring(hanvi::variant_of(hanvi::utf16_code_point_at(key, 0)));
+    bool ok = false;
+    const QString target = QInputDialog::getText(this, tr("Variant"),
+        tr("Standard character for %1 (leave blank to remove the link)").arg(original),
+        QLineEdit::Normal, current, &ok).trimmed();
+    if (!ok || target == current) return;
+    const bool saved = target.isEmpty() ? io_remove_variant(key) : io_insert_variant(key, q_to_u16(target));
+    if (!saved) {
+        QMessageBox::warning(this, tr("Variant"), tr("Choose a different Chinese character. Variant links must be direct."));
+        return;
+    }
+    changed = true;
+    update_sv_reading();
 }
 
 void DictPopup::edit_sv_reading() {
-    const QString original = ui->original->text();
-    const auto key = q_to_u16(original);
-    const auto current = to_qstring(hanvi::sv_character_reading(hanvi::utf16_code_point_at(key, 0)));
+    QString original = ui->original->text();
+    const auto cp = hanvi::utf16_code_point_at(q_to_u16(original), 0);
+    const auto current = to_qstring(hanvi::sv_character_reading(cp));
+    if (current.isEmpty()) {
+        const auto canonical = hanvi::variant_of(cp);
+        if (!canonical.empty()) original = to_qstring(canonical);
+    }
     bool ok = false;
     const QString reading = QInputDialog::getText(this, tr("Sino-Vietnamese Reading"),
                                                   tr("Dictionary reading for %1").arg(original),
@@ -338,7 +370,7 @@ void DictPopup::edit_sv_reading() {
         QMessageBox::warning(this, tr("Sino-Vietnamese Reading"), tr("Enter one syllable without spaces."));
         return;
     }
-    if (!hanvi::io_set_sv_reading(key, q_to_u16(reading))) {
+    if (!hanvi::io_set_sv_reading(q_to_u16(original), q_to_u16(reading))) {
         QMessageBox::warning(this, tr("Sino-Vietnamese Reading"), tr("Could not save the reading."));
         return;
     }

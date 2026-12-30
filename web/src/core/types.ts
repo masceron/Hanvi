@@ -77,6 +77,8 @@ export interface Lookup {
   svReading: string
   // Present only for a single Chinese character, and empty when its reading is missing.
   svCharacterReading?: string
+  // Empty for a character without a variant mapping.
+  variantOf?: string
   name: string | null
   // Whether `name` comes from the active nameset rather than the global names.
   nameFromNameSet: boolean

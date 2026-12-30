@@ -20,9 +20,9 @@ namespace hanvi {
 
     bool io_set_sv_reading(std::u16string_view key, std::u16string_view value);
 
-    void io_insert_variant(std::u16string_view original, std::u16string_view canonical);
+    bool io_insert_variant(std::u16string_view original, std::u16string_view canonical);
 
-    void io_remove_variant(std::u16string_view original);
+    bool io_remove_variant(std::u16string_view original);
 
     // Reverses a recorded edit while preserving compatible later changes.
     // Returns Undoable when it was undone, otherwise why not.

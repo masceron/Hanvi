@@ -176,6 +176,12 @@ namespace hanvi {
         return std::u16string(detail::find_sv_reading(cp).text);
     }
 
+    std::u16string variant_of(const char32_t cp) {
+        const std::shared_lock lock(sv_readings_mutex);
+        const auto it = variants.find(cp);
+        return it == variants.end() ? std::u16string{} : it->second;
+    }
+
     std::u16string sv_reading_text(const std::u16string_view text) {
         const std::shared_lock lock(sv_readings_mutex);
         std::u16string reading;
@@ -246,6 +252,7 @@ namespace hanvi {
     }
 
     static void load_variants(sqlite3 *db) {
+        const std::unique_lock lock(sv_readings_mutex);
         const SqliteStmt stmt(db, "SELECT original, canonical FROM variants");
         if (stmt.is_valid()) {
             while (stmt.step()) {
@@ -335,8 +342,8 @@ namespace hanvi {
         {
             std::unique_lock lock(sv_readings_mutex);
             sv_readings.clear();
+            variants.clear();
         }
-        variants.clear();
         std::iota(detail::punctuation_table.begin(), detail::punctuation_table.end(), 0);
         dictionary = Dictionary();
         name_sets.clear();

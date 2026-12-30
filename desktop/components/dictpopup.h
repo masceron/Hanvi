@@ -44,6 +44,8 @@ private:
 
     void edit_sv_reading();
 
+    void edit_variant();
+
     void update_sv_reading() const;
 
     bool changed = false;

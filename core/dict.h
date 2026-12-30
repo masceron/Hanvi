@@ -37,6 +37,9 @@ namespace hanvi {
 
     std::u16string sv_character_reading(char32_t cp);
 
+    // Empty when the character has no variant mapping.
+    std::u16string variant_of(char32_t cp);
+
     // Whether the file is an intact SQLite database with the tables a dictionary needs.
     bool is_dictionary_db(const std::string &path);
 
